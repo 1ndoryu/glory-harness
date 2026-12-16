@@ -38,6 +38,8 @@ archivadas en `Agente/planes/completados/`.
   autorizado ciclo local; SSH prohibido).
   Plan: `Agente/planes/plan-119A-7-agente-solido-bench-2026-09-11.md`.
 
+- [ ] `16CA-1` — **Bajar a cero los 372 hallazgos de `sentinela check --all`.** Plan: `../Agente/planes/plan-hallazgos-productos-2026-12-16.md` (ola 5). Bloques en orden: seguridad (50), async/red/BD (121), estructura (187), CSS (7), front (7). Hecho cuando `sentinela check --all` da 0, la compilación o el type-check pasan y las pruebas de lo tocado están en verde. · prioridad: media · urgencia: normal
+
 ## Bloqueos
 
 - Bloqueo `10AA-1` — refactor y auditoría de rendimiento (plan `Agente/planes/plan-refactor-rendimiento-2026-10-10.md`, planificado sin ejecutar): espera las decisiones D1 (coordinar con `119A-7` F2 en `tool.rs`/`runtime/`) y D2 (Sentinel en mantenimiento). Sin ellas no arranca F0; se desbloquea cuando la usuaria las decida.
@@ -56,3 +58,5 @@ archivadas en `Agente/planes/completados/`.
 - `Agente/planes/plan-refactor-rendimiento-2026-10-10.md` — `10AA-1` — refactor SOLID y rendimiento; planificado, sin ejecutar (F0 línea base al aprobar).
 - `Agente/planes/plan-119A-7-agente-solido-bench-2026-09-11.md` — `119A-7` — auditoría del núcleo vs referencias + bench propio; F2 en curso, F3–F5 pendientes.
 - `Agente/planes/plan-migracion-tauri-glib-2026-10-12.md` — `08AA-3` — migración Tauri a gtk4 para cerrar `glib 0.18.5`; activo en vigilancia (próxima revisión 2026-11-12).
+
+- `../Agente/planes/plan-hallazgos-productos-2026-12-16.md` — `16CA-1` — bajar a cero los hallazgos del gate; ola 5.
