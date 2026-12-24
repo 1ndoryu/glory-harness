@@ -27,6 +27,7 @@ import argparse
 import atexit
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -105,6 +106,24 @@ def comando_python(cmd, ws):
     return [cmd[0], str(arrastre), str(ws), modo] + resto
 
 
+def _menciona_linea(texto, exigido):
+    """`archivo:linea` también vale como "archivo, línea N" (el modelo lo escribe así)."""
+    if ":" not in exigido:
+        return exigido in texto
+    archivo, linea = exigido.rsplit(":", 1)
+    if not linea.isdigit():
+        return exigido in texto
+    delante = re.search(re.escape(archivo) + r"[^\n\d]{0,16}" + linea + r"\b", texto)
+    detras = re.search(r"\b" + linea + r"[^\n]{0,16}" + re.escape(archivo), texto)
+    return bool(delante or detras)
+
+
+def correr(cmd, **kw):
+    """Subprocess con salida UTF-8 tolerante: en Windows cp1252 rompe con tildes."""
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", **kw)
+
+
 def evaluar_check(check, ws, fixture, salida):
     tipo = check["tipo"]
     if tipo == "comando":
@@ -115,11 +134,11 @@ def evaluar_check(check, ws, fixture, salida):
         # fixture en cualquier instalación de Python (algunas arrancan sin cwd).
         env = dict(os.environ)
         env["PYTHONPATH"] = str(ws) + os.pathsep + env.get("PYTHONPATH", "")
-        r = subprocess.run(cmd, cwd=ws, capture_output=True, text=True, timeout=120, env=env)
+        r = correr(cmd, cwd=ws, timeout=120, env=env)
         detalle = (r.stdout + r.stderr).strip()[-200:]
         return r.returncode == 0, ("" if r.returncode == 0 else detalle)
     if tipo == "salida_contiene":
-        faltan = [t for t in check["texto"] if t not in salida]
+        faltan = [t for t in check["texto"] if not _menciona_linea(salida, t)]
         return not faltan, ("" if not faltan else f"falta en la salida: {faltan}")
     if tipo == "archivo_contiene":
         ruta = Path(ws) / check["ruta"]
@@ -153,7 +172,7 @@ def correr_harness(args, tarea, ws):
             cmd += ["--razonamiento", args.razonamiento]
     inicio = time.monotonic()
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=args.timeout)
+        r = correr(cmd, timeout=args.timeout)
     except subprocess.TimeoutExpired:
         return {"texto": "", "tools": [], "ok": False, "uso": {}, "error": f"timeout {args.timeout}s"}, time.monotonic() - inicio
     dt = time.monotonic() - inicio
