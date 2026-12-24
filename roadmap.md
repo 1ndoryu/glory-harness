@@ -10,6 +10,15 @@
 - Coste: sin presupuesto de API; cualquier prueba usa el modelo más barato de la API de opencode. Benchmarking con el mínimo de ejecuciones: sin margen de error ni repeticiones frecuentes (si se consigue una API gratis, se usará).
 - Referencias (código abierto): jcode (rendimiento), opencode (código sólido; escritorio completo), mini-swe-agent (benchmark: 38 con glm 5.3 flash, igual que Claude Code con el mismo modelo y por encima de Claude con gpt luna 6).
 
+**Bucle de trabajo (CLI).** El CLI avanza por vueltas de este bucle, no por una lista de tareas; cada vuelta lo afina. En cada vuelta:
+1. **Rendimiento vs jcode:** medir RAM y CPU de glory-harness frente a jcode en el mismo escenario (arranque, turno, tools, reposo); anotar la brecha y el cuello de botella.
+2. **Ejecución vs mini-swe-agent:** comparar el flujo de ejecución (turnos, tools, aprobaciones, errores, reintentos) y anotar las brechas.
+3. **Complitud vs opencode:** inventario de lo que tiene el CLI de opencode y le falta a glory-harness (comandos, pantallas, estados, atajos, sesiones, configuración); incluye la interfaz visual: copiar el CLI de opencode (`24CA-2`).
+4. **Revisión general:** `sentinela check --all`, logs, revisión de sesiones, arquitectura.
+5. **Bench mínimo y comparativa del progreso:** solo cuando se haya acumulado mucho trabajo; medir el avance con el mínimo de ejecuciones (coste). No se hace benchmark antes.
+
+El bucle se mejora en cada vuelta: los pasos y el criterio de medida se afinan con lo aprendido.
+
 **Contexto técnico.** Workspace Rust (`core` + `cli` + `desktop/src-tauri`) con UI Tauri 2; rama `main` y gate `sentinela check`. El front actual (`desktop/ui`) y `scripts/quality/` quedan como legacy fuera del gate (`.sentinelaignore`, 2026-12-24). El desktop corre nativo en Linux (`scripts/desktop-correr-linux.sh`, tmux `gh-desktop`); el navegador interno WebView2 es exclusivo de Windows.
 
 ## Siguiente bloque
