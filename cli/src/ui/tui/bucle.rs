@@ -3,6 +3,7 @@
 //!
 use super::gate::resolver_gate_aprobaciones;
 use super::render::dibujar;
+use super::teclado::{manejar_raton, manejar_tecla};
 use super::*;
 use crate::turno::TurnoResultado;
 use crate::ui::exportar::{guardar_export, render_markdown, ItemExport};
@@ -192,6 +193,43 @@ fn manejar_comando_tui(
 
 /// Worker del turno: dueño de la conversación (id + historial acumulado).
 /// Recibe las líneas del usuario, ejecuta `procesar_turno` y publica eventos
+/// Siguiente línea del TUI: el reenvío pendiente tras aprobar o la cola de
+/// entrada. `None` = canal cerrado (el bucle sale enviando `Fin`).
+async fn siguiente_linea_tui(
+    reintento: &mut Option<String>,
+    rx_entrada: &mut tokio::sync::mpsc::Receiver<String>,
+) -> Option<String> {
+    if let Some(linea) = reintento.take() {
+        return Some(linea);
+    }
+    rx_entrada.recv().await
+}
+
+/// Texto listo para el turno tras procesar un posible comando slash:
+/// `None` = salir del bucle; `Some(None)` = comando ya aplicado (saltar);
+/// `Some(Some(texto))` = enviar ese texto al turno.
+fn texto_tras_comando(
+    texto: &str,
+    tx_eventos: &tokio::sync::mpsc::UnboundedSender<EventoTui>,
+    conversacion_id: &mut Uuid,
+    transcripcion: &mut Vec<ItemExport>,
+    comandos: &[glory_harness_core::skill::ComandoSlash],
+    workspace: &Option<std::path::PathBuf>,
+) -> Option<Option<String>> {
+    if !texto.starts_with('/') {
+        return Some(Some(texto.to_string()));
+    }
+    match manejar_comando_tui(texto, tx_eventos, conversacion_id, transcripcion, comandos, workspace) {
+        ComandoTui::Salir => None,
+        /* [318A-16 F2] La plantilla expandida sustituye el texto y fluye
+         * como mensaje al turno. */
+        ComandoTui::Enviar(expandido) => Some(Some(expandido)),
+        /* NuevaConversacion, Exportar y Descartar ya aplicaron su estado o
+         * mostraron el aviso: siguiente línea sin turno. */
+        ComandoTui::NuevaConversacion | ComandoTui::Exportar | ComandoTui::Descartar => Some(None),
+    }
+}
+
 /// a la UI. El historial sale de la persistencia real (misma fuente que el
 /// REPL); los errores se muestran en vivo vía `EventoTui`.
 pub(crate) fn spawn_worker(
@@ -215,43 +253,26 @@ pub(crate) fn spawn_worker(
         let mut transcripcion: Vec<ItemExport> = Vec::new();
         loop {
             let es_reenvio = reintento.is_some();
-            let linea = match reintento.take() {
-                Some(linea) => linea,
-                None => {
-                    let Some(linea) = rx_entrada.recv().await else {
-                        let _ = tx_eventos.send(EventoTui::Fin);
-                        break;
-                    };
-                    linea
-                }
+            let Some(linea) = siguiente_linea_tui(&mut reintento, &mut rx_entrada).await else {
+                let _ = tx_eventos.send(EventoTui::Fin);
+                break;
             };
-            let mut texto = linea.trim().to_string();
+            let texto = linea.trim().to_string();
             if texto.is_empty() {
                 continue;
             }
-            if texto.starts_with('/') {
-                match manejar_comando_tui(
-                    &texto,
-                    &tx_eventos,
-                    &mut conversacion_id,
-                    &mut transcripcion,
-                    &comandos,
-                    &workspace,
-                ) {
-                    ComandoTui::Salir => {
-                        let _ = tx_eventos.send(EventoTui::Fin);
-                        break;
-                    }
-                    /* [318A-16 F2] La plantilla expandida sustituye el texto y
-                     * fluye como mensaje al turno. */
-                    ComandoTui::Enviar(expandido) => texto = expandido,
-                    /* NuevaConversacion, Exportar y Descartar ya aplicaron su
-                     * estado o mostraron el aviso: siguiente línea sin turno. */
-                    ComandoTui::NuevaConversacion
-                    | ComandoTui::Exportar
-                    | ComandoTui::Descartar => continue,
-                }
-            }
+            let Some(tras) = texto_tras_comando(
+                &texto,
+                &tx_eventos,
+                &mut conversacion_id,
+                &mut transcripcion,
+                &comandos,
+                &workspace,
+            ) else {
+                let _ = tx_eventos.send(EventoTui::Fin);
+                break;
+            };
+            let Some(texto) = tras else { continue };
             ejecutar_turno_tui(CtxTurnoTui {
                 persistencia: &persistencia,
                 runtime: &runtime,
@@ -418,6 +439,14 @@ pub(crate) fn relevar_evento(
             EventoTui::Estado(format!("{tool} requiere aprobación (modo predeterminado)"))
         }
         AgenteEvento::Error { mensaje, .. } => EventoTui::Error(mensaje.clone()),
+        /* Solo los Usage por llamada al LLM traen `provider`; el cierre del
+         * turno y la compactación emiten 0/0. */
+        AgenteEvento::Usage {
+            tokens_prompt,
+            tokens_complecion,
+            provider,
+            ..
+        } if provider.is_some() => EventoTui::Uso(*tokens_prompt, *tokens_complecion),
         _ => return,
     };
     let _ = tx.send(evt);
@@ -449,6 +478,7 @@ fn aplicar_evento_tui(
         EventoTui::ToolFin { tool, ok, resumen } => ui.tool_fin(&tool, ok, resumen),
         EventoTui::Error(e) => ui.estado = format!("✗ {e}"),
         EventoTui::Estado(e) => ui.estado = e,
+        EventoTui::Uso(prompt, complet) => ui.uso.sumar(prompt, complet),
         EventoTui::FinTurno => {
             ui.ocupado = false;
         }
@@ -458,95 +488,25 @@ fn aplicar_evento_tui(
     }
 }
 
-/// [059A-S3] Rueda del ratón: scroll manual (3 líneas por paso). Devuelve
-/// `false` si el ratón no aportó nada (para no repintar en vano).
-fn manejar_raton(ui: &mut UiEstado, m: crossterm::event::MouseEvent) -> bool {
-    match m.kind {
-        MouseEventKind::ScrollUp => {
-            ui.siguiendo_final = false;
-            ui.scroll_manual = ui.scroll_manual.saturating_add(3);
-            true
-        }
-
-        MouseEventKind::ScrollDown => {
-            if ui.scroll_manual > 3 {
-                ui.scroll_manual -= 3;
-            } else {
-                ui.scroll_manual = 0;
-                ui.siguiendo_final = true;
-            }
-            true
-        }
-        _ => false,
-    }
-}
-
-/// [059A-S3] Maneja una tecla de la TUI. `Esc`/`Ctrl+C` cortan (fin de
-/// sesión); `Enter` envía el texto pendiente por `.await` (no `blocking_send`:
-/// esto se ejecuta dentro del runtime y bloqueando paniquea — bug real
-/// 02-09-2026). Devuelve `false` para salir del bucle.
-async fn manejar_tecla(
+/// Atiende un evento de terminal: ratón (scroll) o tecla. `false` = salir
+/// del bucle (Esc/Ctrl+C).
+async fn atender_evento(
+    ev: Event,
     ui: &mut UiEstado,
-    historial: &mut [String],
+    historial: &mut Vec<String>,
     historial_idx: &mut usize,
     tx_entrada: &tokio::sync::mpsc::Sender<String>,
-    k: crossterm::event::KeyEvent,
 ) -> bool {
-    match k.code {
-        KeyCode::Enter => {
-            let texto = std::mem::take(&mut ui.entrada);
-            ui.cursor = 0;
-            if !texto.trim().is_empty() {
-                let _ = tx_entrada.send(texto).await;
-            }
+    match ev {
+        Event::Mouse(m) => {
+            manejar_raton(ui, m);
+            true
         }
-        KeyCode::Backspace => ui.retroceder(),
-        KeyCode::Left => ui.cursor = ui.cursor.saturating_sub(1),
-        KeyCode::Right => ui.cursor = (ui.cursor + 1).min(ui.entrada.chars().count()),
-        KeyCode::Home => ui.cursor = 0,
-        KeyCode::End => ui.cursor = ui.entrada.chars().count(),
-        KeyCode::Esc => return false,
-        KeyCode::Char(c) if k.modifiers.contains(KeyModifiers::CONTROL) && c == 'c' => {
-            return false;
+        Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
+            manejar_tecla(ui, historial, historial_idx, tx_entrada, k).await
         }
-        KeyCode::Up => {
-            // Si el historial está vacío, `get` devuelve None y no ocurre
-            // nada (el check externo era redundante).
-            *historial_idx = historial_idx.saturating_sub(1);
-            if let Some(prev) = historial.get(*historial_idx) {
-                ui.entrada = prev.clone();
-                ui.cursor = ui.entrada.chars().count();
-            }
-        }
-        KeyCode::Down => {
-            if *historial_idx + 1 < historial.len() {
-                *historial_idx += 1;
-                if let Some(sig) = historial.get(*historial_idx) {
-                    ui.entrada = sig.clone();
-                    ui.cursor = ui.entrada.chars().count();
-                }
-            } else {
-                *historial_idx = historial.len();
-                ui.entrada.clear();
-                ui.cursor = 0;
-            }
-        }
-        KeyCode::PageUp => {
-            ui.siguiendo_final = false;
-            ui.scroll_manual = ui.scroll_manual.saturating_add(10);
-        }
-        KeyCode::PageDown => {
-            if ui.scroll_manual > 10 {
-                ui.scroll_manual -= 10;
-            } else {
-                ui.scroll_manual = 0;
-                ui.siguiendo_final = true;
-            }
-        }
-        KeyCode::Char(c) => ui.insertar(c),
-        _ => {}
+        _ => true,
     }
-    true
 }
 
 /// Bucle de UI: drena eventos del worker, lee teclado con `poll(50ms)` y
@@ -574,24 +534,9 @@ pub(crate) async fn bucle_ui(
 
         /* 2) Teclado y ratón (con timeout para que el repintado siga vivo). */
         if event::poll(Duration::from_millis(50)).map_err(|e| format!("error de terminal: {e}"))? {
-            match event::read().map_err(|e| format!("error de terminal: {e}"))? {
-                Event::Mouse(m) => {
-                    manejar_raton(&mut ui, m);
-                }
-                Event::Key(k)
-                    if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat)
-                        && !manejar_tecla(
-                            &mut ui,
-                            &mut historial,
-                            &mut historial_idx,
-                            &tx_entrada,
-                            k,
-                        )
-                        .await =>
-                {
-                    return Ok(());
-                }
-                _ => {}
+            let ev = event::read().map_err(|e| format!("error de terminal: {e}"))?;
+            if !atender_evento(ev, &mut ui, &mut historial, &mut historial_idx, &tx_entrada).await {
+                return Ok(());
             }
         }
 
