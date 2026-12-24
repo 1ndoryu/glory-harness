@@ -14,7 +14,7 @@
 
 ## Siguiente bloque
 
-- Núcleo + CLI: foco actual; tareas por definir.
+- [ ] `24CA-2` — **CLI visual: copiar la interfaz de opencode.** Rehacer la interfaz visual del CLI para que sea lo más parecido posible al de opencode (el CLI más completo que ha visto la usuaria; el de jcode se ve falto). Solo lo visual: no cambia el comportamiento del núcleo. Requiere plan (pendiente de escribir). Hecho cuando el CLI reproduzca visualmente a opencode (layout, paneles, colores, estados y atajos visibles) y la usuaria lo valide en terminal real.
 
 ## Pendientes
 
