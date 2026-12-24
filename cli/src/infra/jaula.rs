@@ -87,6 +87,31 @@ fn es_peligroso_para_cmd(c: char) -> bool {
     )
 }
 
+/// Cierra el token en curso al ver un espacio: lo empuja y limpia el actual.
+fn cerrar_token(argv: &mut Vec<String>, actual: &mut String, en_token: &mut bool) {
+    if *en_token {
+        argv.push(std::mem::take(actual));
+        *en_token = false;
+    }
+}
+
+/// Consume un carácter dentro de comillas: `true` si iba dentro de comillas.
+fn consumir_en_comilla(
+    c: char,
+    comilla: &mut Option<char>,
+    actual: &mut String,
+) -> Result<bool, String> {
+    let Some(q) = *comilla else { return Ok(false) };
+    if c == q {
+        *comilla = None;
+    } else if c.is_control() {
+        return Err("carácter de control dentro de comillas".to_string());
+    } else {
+        actual.push(c);
+    }
+    Ok(true)
+}
+
 /// Trocea sin shell: espacios separan, `'...'`/`"..."` agrupan (las comillas
 /// se consumen). Rechaza comillas sin cerrar y caracteres de control/NUL.
 pub fn dividir_argv(comando: &str) -> Result<Vec<String>, String> {
@@ -95,14 +120,7 @@ pub fn dividir_argv(comando: &str) -> Result<Vec<String>, String> {
     let mut comilla: Option<char> = None;
     let mut en_token = false;
     for c in comando.chars() {
-        if let Some(q) = comilla {
-            if c == q {
-                comilla = None;
-            } else if c.is_control() {
-                return Err("carácter de control dentro de comillas".to_string());
-            } else {
-                actual.push(c);
-            }
+        if consumir_en_comilla(c, &mut comilla, &mut actual)? {
             continue;
         }
         match c {
@@ -111,10 +129,7 @@ pub fn dividir_argv(comando: &str) -> Result<Vec<String>, String> {
                 en_token = true;
             }
             c if c.is_ascii_whitespace() => {
-                if en_token {
-                    argv.push(std::mem::take(&mut actual));
-                    en_token = false;
-                }
+                cerrar_token(&mut argv, &mut actual, &mut en_token);
             }
             c if c.is_control() => {
                 return Err("carácter de control fuera de comillas".to_string());
