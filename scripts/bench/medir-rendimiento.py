@@ -14,6 +14,8 @@ import pty
 import statistics
 import struct
 import subprocess
+import sys
+import tempfile
 import termios
 import time
 
@@ -29,27 +31,45 @@ def asegurar_jcode():
     subprocess.run(["tar", "xzf", JCODE_TGZ, "-C", os.path.dirname(JCODE)], check=True)
 
 
-def correr(binario, args):
-    """Ejecuta el binario y devuelve (segundos, RSS máximo en KB, código)."""
+def correr(binario, args, capturar=False):
+    """Ejecuta el binario y devuelve (segundos, RSS máximo en KB, código, salida)."""
     t0 = time.monotonic()
+    r = w = None
+    if capturar:
+        r, w = os.pipe()
     pid = os.fork()
     if pid == 0:
-        fd = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(fd, 1)
-        os.dup2(fd, 2)
+        if capturar:
+            os.close(r)
+            os.dup2(w, 1)
+            os.dup2(w, 2)
+            os.close(w)
+        else:
+            fd = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(fd, 1)
+            os.dup2(fd, 2)
         try:
             os.execv(binario, [binario] + args)
         finally:
             os._exit(127)
+    datos = b""
+    if capturar:
+        os.close(w)
+        while True:
+            trozo = os.read(r, 65536)
+            if not trozo:
+                break
+            datos += trozo
+        os.close(r)
     _, estado, uso = os.wait4(pid, 0)
     dt = time.monotonic() - t0
-    return dt, uso.ru_maxrss, os.waitstatus_to_exitcode(estado)
+    return dt, uso.ru_maxrss, os.waitstatus_to_exitcode(estado), datos
 
 
 def arranque(binario, etiqueta, reps):
     tiempos, rss = [], []
     for _ in range(reps):
-        dt, kb, _ = correr(binario, ["--version"])
+        dt, kb, _, _ = correr(binario, ["--version"])
         tiempos.append(dt)
         rss.append(kb)
     return etiqueta, statistics.median(tiempos), max(rss)
@@ -106,13 +126,81 @@ def reposo(binario, etiqueta, segundos, args):
     return etiqueta, rss, cpu, salida
 
 
+def turno(binario, etiqueta, modo, tools, reps):
+    """Mide un turno completo contra el mock local (coste $0)."""
+    puerto = 18080
+    mock = subprocess.Popen(
+        [
+            sys.executable,
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock_llm.py"),
+            "--puerto",
+            str(puerto),
+            "--modo",
+            modo,
+            "--tools",
+            str(tools),
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    time.sleep(0.5)
+    fixture = tempfile.mkdtemp(prefix="gh-fixture-")
+    with open(os.path.join(fixture, "fixture.txt"), "w") as f:
+        f.write("hola\n")
+    anterior = os.environ.get("GLORY_API_URL")
+    os.environ["GLORY_API_URL"] = f"http://127.0.0.1:{puerto}/v1/chat/completions"
+    tiempos, rss = [], []
+    codigo = 0
+    salida = b""
+    try:
+        for _ in range(reps):
+            dt, kb, codigo, salida = correr(
+                binario,
+                [
+                    "run",
+                    "--provider",
+                    "glory",
+                    "--modelo",
+                    "commandcode",
+                    "--dir",
+                    fixture,
+                    "--prompt",
+                    "di ok",
+                ],
+                capturar=True,
+            )
+            tiempos.append(dt)
+            rss.append(kb)
+    finally:
+        if anterior is None:
+            os.environ.pop("GLORY_API_URL", None)
+        else:
+            os.environ["GLORY_API_URL"] = anterior
+        mock.terminate()
+        mock.wait(timeout=5)
+    return etiqueta, statistics.median(tiempos), max(rss), codigo, salida
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--reposo", type=int, default=30)
     ap.add_argument("--solo", default="", help="solo este binario (glory-harness|jcode)")
+    ap.add_argument("--turno", default="", help="mide turno contra el mock (simple|tools)")
     args = ap.parse_args()
     asegurar_jcode()
+    if args.turno:
+        if not os.path.exists(GH):
+            print(f"glory-harness: no existe {GH}")
+            return
+        tools = 10 if args.turno == "tools" else 0
+        _, t, kb, codigo, salida = turno(GH, "glory-harness", args.turno, tools, args.reps)
+        cola = salida.decode("utf-8", "replace").strip().splitlines()[-1:]
+        print(
+            f"glory-harness turno {args.turno}: {t * 1000:.0f} ms, RSS {kb} KB, "
+            f"código {codigo}, salida: {' | '.join(cola)}"
+        )
+        return
     for binario, etiqueta, tui in (
         (GH, "glory-harness", ["chat", "--tui"]),
         (JCODE, "jcode", []),
