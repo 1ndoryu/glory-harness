@@ -5,26 +5,28 @@
 **Orden.** 1) Núcleo + CLI funcionando bien (foco actual). 2) App de escritorio, cuando el CLI funcione bien.
 
 **Reglas de medida (todo lo medible):**
-- Rendimiento: superar a jcode (https://jcode.sh/) en uso de RAM y CPU.
-- Benchmarks: superar a mini-swe-agent (https://github.com/swe-agent/mini-swe-agent), opencode y jcode.
-- Coste: sin presupuesto de API; cualquier prueba usa el modelo más barato de la API de opencode. Comparar tokens y turnos con el mismo modelo y reducirlos sin sacrificar inteligencia ni tiempo. Benchmarking con el mínimo de ejecuciones: sin margen de error ni repeticiones frecuentes (si se consigue una API gratis, se usará).
-- Referencias (código abierto): jcode (rendimiento), opencode (código sólido; escritorio completo), mini-swe-agent (benchmark: 38 con glm 5.3 flash, igual que Claude Code con el mismo modelo y por encima de Claude con gpt luna 6).
+- Rendimiento: superar a `jcode` (https://jcode.sh/) en uso de RAM y CPU bajo los mismos escenarios fijos.
+- Benchmarks: superar a `mini-swe-agent` (https://github.com/swe-agent/mini-swe-agent), `opencode` y `jcode` sobre un núcleo congelado (`bench-v1`) para conservar serie histórica; las ampliaciones entran en `bench-v2+`.
+- Coste y determinismo: sin presupuesto de API; cualquier prueba usa el modelo más barato de la API de `opencode` con `temperature=0` (y semilla fija si aplica) en el mínimo de ejecuciones (`n=1`). Reducir tokens y turnos sin perder inteligencia ni tiempo, validando con pruebas deterministas a coste $0 y un segundo modelo cuando exista API gratuita para evitar sobreajuste.
+- Referencias (código abierto, versiones congeladas en la bitácora): `jcode` (rendimiento), `opencode` (código sólido, TUI y escritorio), `mini-swe-agent` (referencia de benchmark: dato citado «38 con glm 5.3 flash, igual que Claude Code y por encima con gpt luna 6»; fijar nombre exacto del benchmark, split y fecha en `V0`).
 
-**Bucle de trabajo (CLI).** El CLI avanza por vueltas de este bucle, no por una lista de tareas; cada vuelta lo afina. En cada vuelta:
-1. **Rendimiento vs jcode:** medir RAM y CPU de glory-harness frente a jcode en el mismo escenario (arranque, turno, tools, reposo); anotar la brecha y el cuello de botella.
-2. **Ejecución vs mini-swe-agent:** comparar el flujo de ejecución (turnos, tools, aprobaciones, errores, reintentos) y anotar las brechas.
-3. **Complitud vs opencode:** inventario de lo que tiene el CLI de opencode y le falta a glory-harness (comandos, pantallas, estados, atajos, sesiones, configuración); incluye la interfaz visual: copiar el CLI de opencode (`24CA-2`).
-4. **Coste de API:** comparar el uso de tokens y turnos con el mismo modelo frente a las referencias; reducir tokens o turnos sin sacrificar inteligencia ni tiempo.
-5. **Revisión general:** `sentinela check --all`, logs, revisión de sesiones, arquitectura.
-6. **Bench mínimo y comparativa del progreso:** solo cuando se haya acumulado mucho trabajo; investigar benches públicos y construir nuestro propio bench (barato, eficiente, rápido y útil para medir), que también se mejora en cada vuelta; medir el avance con el mínimo de ejecuciones (coste). No se hace benchmark antes.
-
-El bucle se mejora en cada vuelta: los pasos y el criterio de medida se afinan con lo aprendido.
+**Bucle de trabajo (CLI, dos velocidades).** El CLI avanza por vueltas acotadas registradas en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), sin backlog de tareas ni planes pesados; cada vuelta cierra con `sentinela close "glory-harness" --tarea V<N>`:
+- **Vuelta corta (`V<N>`, 1 foco, 1–2 cambios acotados):**
+  1. **Detectar en 1 eje o en uso real (dogfooding):** rotar el foco (`rendimiento` vs `jcode`, `ejecución` vs `mini-swe-agent`, `paridad selectiva` vs `opencode` —incluye la paridad visual de TUI—, `coste` de API o fallos en trabajo real), sin re-auditar los 5 frentes cada vez.
+  2. **Hipótesis y filtro anti-hinchazón:** elegir 1 brecha y su delta esperado. Todo lo tomado de `opencode` justifica valor real y no puede degradar RAM/CPU ni tokens sin beneficio claro.
+  3. **Implementar y probar a coste $0:** pruebas deterministas de lo tocado (tools, errores, reintentos, compactación, TUI con fixtures/replay) y `sentinela check` solo sobre lo tocado.
+  4. **Verificar impacto:** re-medir el mismo escenario antes vs después. Si la vuelta tocó prompts, loop o tools, correr `canario-v1` (3–5 micro-tareas locales, `temperature=0`, `n=1`). Si no mejora o rompe otro eje, revertir o ajustar antes de cerrar.
+  5. **Cerrar y afinar:** anotar commit y deltas en la bitácora y ajustar el protocolo si alguna medición no aportó señal.
+- **Hito de contraste (cada 5–10 vueltas acumuladas):**
+  1. **Bench propio versionado:** correr `bench-v1` frente a las referencias con el mismo modelo (más un segundo modelo si hay cuota gratuita); nuevas tareas van a `bench-v2+`.
+  2. **Revisión estructural:** `sentinela check --all`, logs, sesiones largas y arquitectura.
+  3. **Salida al escritorio:** contrastar la bitácora contra los umbrales de salida de `Agente/documentacion/bucle-cli-2026-12-24.md` para desbloquear `24CA-1`.
 
 **Contexto técnico.** Workspace Rust (`core` + `cli` + `desktop/src-tauri`) con UI Tauri 2; rama `main` y gate `sentinela check`. El front actual (`desktop/ui`) y `scripts/quality/` quedan como legacy fuera del gate (`.sentinelaignore`, 2026-12-24). Los hallazgos de `sentinela check --all` (275 activos el 2026-12-24: cli/src 168, core/src 69, desktop/src-tauri 34, examples 4) se bajan a medida que se tocan los archivos; no hay tarea para bajarlos a cero. El desktop corre nativo en Linux (`scripts/desktop-correr-linux.sh`, tmux `gh-desktop`); el navegador interno WebView2 es exclusivo de Windows.
 
 ## Siguiente bloque
 
-- [ ] `24CA-2` — **CLI visual: copiar la interfaz de opencode.** Rehacer la interfaz visual del CLI para que sea lo más parecido posible al de opencode (el CLI más completo que ha visto la usuaria; el de jcode se ve falto). Solo lo visual: no cambia el comportamiento del núcleo. Requiere plan (pendiente de escribir). Hecho cuando el CLI reproduzca visualmente a opencode (layout, paneles, colores, estados y atajos visibles) y la usuaria lo valide en terminal real.
+El CLI avanza por vueltas del bucle (`V0` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md)), sin tareas individuales ni planes; la antigua `24CA-2` (paridad visual del CLI con `opencode`) queda absorbida en el foco de paridad selectiva del bucle.
 
 ## Pendientes
 
