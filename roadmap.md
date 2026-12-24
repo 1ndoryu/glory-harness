@@ -19,7 +19,7 @@
   5. **Cerrar y afinar:** anotar commit y deltas en la bitácora, mandar a la cola del siguiente bench (`bench-v(K+1)`) cualquier fallo real que el bench actual no habría cazado y ajustar el protocolo si alguna medición no aportó señal.
 - **Hito de contraste (cada 5–10 vueltas acumuladas):**
   1. **Medir en el bench vigente (`bench-vK`):** correr el núcleo congelado frente a las referencias con el mismo modelo (más un segundo modelo si hay cuota gratuita) para medir progreso real con la misma vara.
-  2. **Mejorar el propio bench (`bench-v(K+1)`):** investigar benches públicos, revisar qué no discriminó `bench-vK` (tareas saturadas o huecos de dogfooding), acelerar/abaratar el runner y empaquetar `bench-v(K+1)` (promoviéndolo a núcleo vigente con nueva baseline de referencias cuando `bench-vK` se quede corto).
+  2. **Mejorar el propio bench (`bench-v(K+1)`):** investigar benches públicos, podar tareas saturadas o con poca señal y reemplazarlas (tamaño, tiempo y coste acotados; entra una tarea mejor, sale una inútil) con huecos reales de dogfooding y validación automática sin juez LLM, acelerando/abaratando el runner; promover `bench-v(K+1)` a núcleo vigente con nueva baseline de referencias cuando `bench-vK` pierda poder de comparación.
   3. **Revisión estructural:** `sentinela check --all`, logs, sesiones largas y arquitectura.
   4. **Salida al escritorio:** contrastar la bitácora contra los umbrales de salida de `Agente/documentacion/bucle-cli-2026-12-24.md` para desbloquear `24CA-1`.
 
