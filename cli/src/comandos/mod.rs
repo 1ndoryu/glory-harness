@@ -4,6 +4,7 @@
 pub mod daemon;
 pub mod mcp_cli;
 pub mod memoria;
+pub mod models;
 pub mod notificar;
 pub mod run;
 pub mod sesion;
