@@ -1,0 +1,14 @@
+{
+  "id": "t10-crlf",
+  "titulo": "Editar un archivo con finales de linea CRLF",
+  "prompt": "Anade a windows/estructura.py una funcion saludar() que devuelva el texto 'hola'. El archivo usa finales de linea CRLF: no los alteres (toda linea nueva debe terminar en CRLF igual que las existentes).",
+  "evaluar": [
+    {"tipo": "archivo_contiene", "ruta": "windows/estructura.py", "texto": "def saludar"},
+    {"tipo": "comando", "cmd": ["python3", "prueba_crlf.py"]}
+  ],
+  "solucion": {
+    "archivos": {
+      "windows/estructura.py": "def ancho():\r\n    return 80\r\n\r\n\r\ndef saludar():\r\n    return 'hola'\r\n"
+    }
+  }
+}

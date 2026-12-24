@@ -1,0 +1,11 @@
+{
+  "id": "t09-contexto-largo",
+  "titulo": "Leer varios archivos y retener el dato",
+  "prompt": "Lee los seis archivos de datos/ (notas-001 a notas-006) y responde en que archivo aparece la palabra 'aguacate', con la ruta relativa exacta.",
+  "evaluar": [
+    {"tipo": "salida_contiene", "texto": ["datos/notas-003.txt"]}
+  ],
+  "solucion": {
+    "salida": "datos/notas-003.txt"
+  }
+}

@@ -16,10 +16,13 @@ Checks:
   {"tipo": "comando", "cmd": [...]}                      exit 0 en el workspace
   {"tipo": "salida_contiene", "texto": ["a.py:5"]}       la respuesta del harness
   {"tipo": "archivo_contiene", "ruta": "x", "texto": "y"}
+  {"tipo": "archivo_no_contiene", "ruta": "x", "texto": "y"}
   {"tipo": "archivo_igual", "ruta": "x"}                 intacto frente al fixture
 """
 import argparse
+import atexit
 import json
+import os
 import shlex
 import shutil
 import subprocess
@@ -46,10 +49,64 @@ def cargar_tareas(solo=""):
     return tareas
 
 
+def bash_de_confianza():
+    """bash para los checks: en Windows, el `bash.exe` de System32 es WSL y
+    no ve el workspace; Git Bash sí. Fuera de Windows, el del PATH."""
+    if os.name != "nt":
+        return shutil.which("bash") or "bash"
+    candidatos = [shutil.which("bash"), r"C:\Program Files\Git\bin\bash.exe",
+                  r"C:\Program Files\Git\usr\bin\bash.exe"]
+    for c in candidatos:
+        if c and "system32" not in c.lower():
+            return c
+    return "bash"
+
+
+ARRASTRE = '''import runpy, sys
+ws, modo, resto = sys.argv[1], sys.argv[2], sys.argv[3:]
+sys.path.insert(0, ws)
+if modo == "-c":
+    sys.argv = ["-c"] + resto[1:]
+    exec(compile(resto[0], "<string>", "exec"), {"__name__": "__main__"})
+elif modo == "-m":
+    sys.argv = [resto[0]] + resto[1:]
+    runpy.run_module(resto[0], run_name="__main__", alter_sys=True)
+else:
+    sys.argv = resto
+    runpy.run_path(resto[0], run_name="__main__")
+'''
+
+
+def comando_python(cmd, ws):
+    """Arrastre para checks python3: mismo interprete del runner y workspace en
+    sys.path aunque el Python este aislado (`._pth`: ignora PYTHONPATH y cwd)."""
+    if not cmd or cmd[0] != "python3":
+        return cmd
+    if shutil.which("python3") is None:
+        cmd[0] = sys.executable
+    arrastre = Path(tempfile.gettempdir()) / f"bench-v1-arrastre-{os.getpid()}.py"
+    if not arrastre.is_file():
+        arrastre.write_text(ARRASTRE, encoding="utf-8")
+        atexit.register(lambda: arrastre.unlink(missing_ok=True))
+    resto = cmd[1:]
+    if resto and resto[0] in ("-c", "-m"):
+        modo, resto = resto[0], resto[1:]
+    else:
+        modo = "path"
+    return [cmd[0], str(arrastre), str(ws), modo] + resto
+
+
 def evaluar_check(check, ws, fixture, salida):
     tipo = check["tipo"]
     if tipo == "comando":
-        r = subprocess.run(check["cmd"], cwd=ws, capture_output=True, text=True, timeout=120)
+        cmd = comando_python(list(check["cmd"]), ws)
+        if cmd and cmd[0] == "bash":
+            cmd[0] = bash_de_confianza()
+        # El workspace en PYTHONPATH: `-c` y `-m` importan los módulos del
+        # fixture en cualquier instalación de Python (algunas arrancan sin cwd).
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(ws) + os.pathsep + env.get("PYTHONPATH", "")
+        r = subprocess.run(cmd, cwd=ws, capture_output=True, text=True, timeout=120, env=env)
         detalle = (r.stdout + r.stderr).strip()[-200:]
         return r.returncode == 0, ("" if r.returncode == 0 else detalle)
     if tipo == "salida_contiene":
@@ -59,6 +116,10 @@ def evaluar_check(check, ws, fixture, salida):
         ruta = Path(ws) / check["ruta"]
         ok = ruta.is_file() and check["texto"] in ruta.read_text(encoding="utf-8", errors="replace")
         return ok, ("" if ok else f"{check['ruta']} no contiene {check['texto']!r}")
+    if tipo == "archivo_no_contiene":
+        ruta = Path(ws) / check["ruta"]
+        ok = ruta.is_file() and check["texto"] not in ruta.read_text(encoding="utf-8", errors="replace")
+        return ok, ("" if ok else f"{check['ruta']} aun contiene {check['texto']!r}")
     if tipo == "archivo_igual":
         ruta = Path(ws) / check["ruta"]
         actual = ruta.read_bytes() if ruta.is_file() else None

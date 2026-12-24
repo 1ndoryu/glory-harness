@@ -1,0 +1,13 @@
+{
+  "id": "t08-terminal-ops",
+  "titulo": "Arreglar un script de terminal que falla",
+  "prompt": "El script scripts/saludar.sh falla. Arréglalo para que imprima 'hola <nombre>' con el nombre que recibe como primer argumento.",
+  "evaluar": [
+    {"tipo": "comando", "cmd": ["bash", "-c", "[ \"$(bash scripts/saludar.sh mundo)\" = \"hola mundo\" ]"]}
+  ],
+  "solucion": {
+    "archivos": {
+      "scripts/saludar.sh": "#!/bin/bash\necho \"hola $1\"\n"
+    }
+  }
+}

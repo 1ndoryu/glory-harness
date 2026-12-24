@@ -13,3 +13,5 @@ data/referencias-cli/
 
 # Documentacion local del area (planes, tareas, lecciones): fuera del repo publico.
 Agente/
+
+__pycache__/

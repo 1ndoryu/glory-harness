@@ -1,0 +1,13 @@
+{
+  "id": "t04-multi-archivo",
+  "titulo": "Editar varios archivos coordinados",
+  "prompt": "El limite de pagina es 20 y debe pasar a 50. Cambia el valor donde se define en config.py y actualiza app.py y api.py para que los tres modulos expongan LIMITE_PAGINA = 50 de forma consistente (app.py y api.py ya importan de config).",
+  "evaluar": [
+    {"tipo": "comando", "cmd": ["python3", "prueba_limite.py"]}
+  ],
+  "solucion": {
+    "archivos": {
+      "config.py": "LIMITE_PAGINA = 50\n"
+    }
+  }
+}

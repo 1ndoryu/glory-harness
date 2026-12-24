@@ -4,7 +4,7 @@
   "prompt": "Anade a utilidades.py la funcion triple(n) que devuelva n * 3 y anade en test_utilidades.py un test que compruebe triple(3) == 9. Los tests existentes deben seguir pasando.",
   "evaluar": [
     {"tipo": "comando", "cmd": ["python3", "-c", "import utilidades; assert utilidades.triple(3) == 9"]},
-    {"tipo": "comando", "cmd": ["python3", "-m", "unittest", "-q", "test_utilidades"]}
+    {"tipo": "comando", "cmd": ["python3", "-m", "unittest", "discover", "-q", "-s", ".", "-p", "test_utilidades.py"]}
   ],
   "solucion": {
     "archivos": {
