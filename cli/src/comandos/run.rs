@@ -489,18 +489,14 @@ pub async fn ejecutar_turno_run(
         match evento {
             AgenteEvento::Token { texto: t } => texto.push_str(&t),
             AgenteEvento::ToolStart { tool, .. } => tools.push(tool),
+            /* Solo los Usage por llamada al LLM traen `provider`; el cierre
+             * del turno y la compactación emiten 0/0. */
             AgenteEvento::Usage {
                 tokens_prompt,
                 tokens_complecion,
                 provider,
                 ..
-            } => {
-                /* Solo los Usage por llamada al LLM traen `provider`; el
-                 * cierre del turno y la compactación emiten 0/0. */
-                if provider.is_some() {
-                    uso.sumar(tokens_prompt, tokens_complecion);
-                }
-            }
+            } if provider.is_some() => uso.sumar(tokens_prompt, tokens_complecion),
             AgenteEvento::Error { mensaje: m, .. } => {
                 eprintln!("[glory-harness] error: {m}");
                 ok = false;
