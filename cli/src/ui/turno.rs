@@ -41,6 +41,9 @@ pub struct TurnoResultado {
     /// [318A-17 B3-F5] Resultados de las herramientas del turno (eventos
     /// `ToolResult`), para la transcripción que alimenta `/export`.
     pub herramientas: Vec<HerramientaEjecutada>,
+    /// Uso acumulado del turno (tokens y llamadas al LLM), para que el REPL
+    /// muestre el coste de cada turno como `run`.
+    pub uso: UsoTurno,
 }
 
 /// Ejecuta un turno sobre la conversación y consume el contrato `AgenteEvento`
@@ -70,10 +73,19 @@ pub async fn procesar_turno(
     let mut texto_respuesta = String::new();
     let mut tools = Vec::new();
     let mut herramientas = Vec::new();
+    let mut uso = UsoTurno::default();
     while let Some(evento) = rx.recv().await {
         match &evento {
             AgenteEvento::Token { texto: t } => texto_respuesta.push_str(t),
             AgenteEvento::ToolStart { tool, .. } => tools.push(tool.clone()),
+            /* Solo los Usage por llamada al LLM traen `provider`; el cierre
+             * del turno y la compactación emiten 0/0. */
+            AgenteEvento::Usage {
+                tokens_prompt,
+                tokens_complecion,
+                provider,
+                ..
+            } if provider.is_some() => uso.sumar(*tokens_prompt, *tokens_complecion),
             /* [318A-17 B3-F5] Captura de eventos del turno para `/export`:
              * cada tool cerrada entra con su estado (ok/error), resumen y
              * diff opcional, igual que verá el Markdown. */
@@ -100,6 +112,7 @@ pub async fn procesar_turno(
             texto: texto_respuesta,
             tools,
             herramientas,
+            uso,
         }),
         Ok(Err(err)) => Err(err.to_string()),
         Err(err) => Err(format!("el turno abortó con pánico: {err}")),
