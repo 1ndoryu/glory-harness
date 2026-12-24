@@ -268,6 +268,13 @@ async fn workspace_relativo_e_inexistente_fallan() {
         .unwrap();
     assert_eq!(res.status(), axum::http::StatusCode::BAD_REQUEST);
 
+    // Ruta absoluta inexistente del SO de esta corrida (en Linux `C:\...` no
+    // es absoluta y da 400 en vez del 404 que se prueba aqui).
+    let inexistente = if cfg!(windows) {
+        r"C:\no-existe-gh-test\x"
+    } else {
+        "/no-existe-gh-test/x"
+    };
     let app = super::super::web::router(Arc::clone(&state));
     let res = app
         .oneshot(peticion(
@@ -275,7 +282,10 @@ async fn workspace_relativo_e_inexistente_fallan() {
             Method::POST,
             format!("{base}/workspace"),
             &sid,
-            Some(r#"{"ruta":"C:\\no-existe-gh-test\\x"}"#.into()),
+            Some(format!(
+                r#"{{"ruta":{}}}"#,
+                serde_json::to_string(inexistente).unwrap()
+            )),
         ))
         .await
         .unwrap();

@@ -1,5 +1,8 @@
 [workspace]
-members = ["core", "cli", "desktop/src-tauri"]
+# El desktop Tauri (desktop/src-tauri) es su propio workspace: compilarlo
+# exige WebKitGTK/glib y el taller (66) no los tiene, asi que `cargo test
+# --workspace` y clippy del gate se quedaban rojos sin tocar core ni cli.
+members = ["core", "cli"]
 resolver = "2"
 
 [workspace.package]
