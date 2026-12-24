@@ -1,0 +1,321 @@
+//! Pruebas del servicio LLM (movidas de `mod.rs` para bajar el archivo de
+//! 450 líneas efectivas; mismo `use super::*` que el módulo padre).
+
+use super::*;
+use crate::llm::modelo::parsear_tool_calls;
+
+#[test]
+fn parsear_tool_calls_descarta_malformadas_y_sintetiza_id() {
+    // tool_call completa con id y nombre.
+    let completa = serde_json::json!({
+        "id": "call_abc",
+        "type": "function",
+        "function": { "name": "crear_tarea", "arguments": "{\"texto\":\"x\"}" }
+    });
+    // tool_call sin id (Laguna S 2.1 free): se sintetiza id.
+    let sin_id = serde_json::json!({
+        "type": "function",
+        "function": { "name": "crear_tarea", "arguments": "{\"texto\":\"y\"}" }
+    });
+    // tool_call sin nombre (malformada): se descarta.
+    let sin_nombre = serde_json::json!({
+        "id": "call_xyz",
+        "type": "function",
+        "function": { "name": "", "arguments": "{}" }
+    });
+    let resultado = parsear_tool_calls(vec![completa, sin_id, sin_nombre]);
+    assert_eq!(resultado.len(), 2, "la malformada sin nombre se descarta");
+    assert_eq!(resultado[0].id, "call_abc");
+    assert_eq!(resultado[0].nombre, "crear_tarea");
+    assert_eq!(resultado[1].nombre, "crear_tarea");
+    assert!(
+        !resultado[1].id.is_empty(),
+        "el id faltante se sintetiza (no vacío)"
+    );
+    assert_ne!(resultado[1].id, resultado[0].id, "ids sintetizados únicos");
+}
+
+#[test]
+fn parsear_tool_calls_argumentos_invalidos_son_objeto_vacio() {
+    let con_args_rotos = serde_json::json!({
+        "id": "call_1",
+        "function": { "name": "buscar", "arguments": "no-json" }
+    });
+    let resultado = parsear_tool_calls(vec![con_args_rotos]);
+    assert_eq!(resultado.len(), 1);
+    assert_eq!(resultado[0].argumentos, serde_json::json!({}));
+}
+
+#[test]
+fn catalogo_proveedores_expone_allowlist_sin_duplicar_tabla() {
+    // 039A-1 F4: la UI lista proveedores/modelos reales desde el núcleo.
+    let catalogo = catalogo_proveedores();
+    assert!(!catalogo.is_empty(), "el catálogo no está vacío");
+    let ids: Vec<&str> = catalogo.iter().map(|(id, _)| *id).collect();
+    for esperado in ["groq", "deepseek", "glory", "commandcode", "cerebras", "opencode-go"] {
+        assert!(ids.contains(&esperado), "falta proveedor {esperado}");
+    }
+    for (id, modelos) in &catalogo {
+        assert!(!modelos.is_empty(), "el proveedor {id} no tiene modelos");
+    }
+}
+
+#[test]
+fn es_error_transitorio_distingue_5xx_y_429_de_permanentes() {
+    // "503 Service Unavailable" (Display de reqwest incluye la razón).
+    let t503 = Error::Proveedor {
+        detalle: "commandcode 503 Service Unavailable: overloaded".into(),
+        causa: None,
+    };
+    assert!(es_error_transitorio(&t503));
+    let t500 = Error::Proveedor {
+        detalle: "groq 500 Internal Server Error: x".into(),
+        causa: None,
+    };
+    assert!(es_error_transitorio(&t500));
+    let t429 = Error::Proveedor {
+        detalle: "groq 429 Too Many Requests: limit".into(),
+        causa: None,
+    };
+    assert!(es_error_transitorio(&t429));
+    // Red / stream.
+    let red = Error::Proveedor {
+        detalle: "Error de red: timeout".into(),
+        causa: None,
+    };
+    assert!(es_error_transitorio(&red));
+    let stream = Error::Proveedor {
+        detalle: "Error leyendo el stream del proveedor: eof".into(),
+        causa: None,
+    };
+    assert!(es_error_transitorio(&stream));
+    // Permanentes: 4xx de auth/billing/schema y errores sin status.
+    let p400 = Error::Proveedor {
+        detalle: "commandcode 400 Bad Request: tool_call_id".into(),
+        causa: None,
+    };
+    assert!(!es_error_transitorio(&p400));
+    let p403 = Error::Proveedor {
+        detalle: "groq 403 Forbidden: Forbidden".into(),
+        causa: None,
+    };
+    assert!(!es_error_transitorio(&p403));
+    let p402 = Error::Proveedor {
+        detalle: "cerebras 402 Payment Required: x".into(),
+        causa: None,
+    };
+    assert!(!es_error_transitorio(&p402));
+    let sin_status = Error::Proveedor {
+        detalle: "No se pudo contactar un modelo IA disponible".into(),
+        causa: None,
+    };
+    assert!(!es_error_transitorio(&sin_status));
+}
+
+#[test]
+fn validar_mensajes_conserva_par_assistant_tool_calls_y_tool() {
+    let mensajes = vec![
+        AiMessage::texto("system", "sistema"),
+        AiMessage::texto("user", "crea una tarea"),
+        AiMessage {
+            role: "assistant".into(),
+            content: serde_json::Value::Null,
+            tool_calls: Some(vec![AiToolCall {
+                id: "call_1".into(),
+                nombre: "crear_tarea".into(),
+                argumentos: serde_json::json!({"texto": "x"}),
+            }]),
+            tool_call_id: None,
+        },
+        AiMessage {
+            role: "tool".into(),
+            content: serde_json::Value::String("ok".into()),
+            tool_calls: None,
+            tool_call_id: Some("call_1".into()),
+        },
+        AiMessage::texto("user", "termina"),
+    ];
+    let result = validar_mensajes(mensajes).expect("debe validar");
+    // assistant(tool_calls) + tool se conservan, en orden.
+    let idx_assistant = result.iter().position(|m| m.role == "assistant").unwrap();
+    let idx_tool = result.iter().position(|m| m.role == "tool").unwrap();
+    assert!(idx_assistant < idx_tool, "assistant precede a tool");
+    let tool = &result[idx_tool];
+    assert_eq!(tool.tool_call_id.as_deref(), Some("call_1"));
+}
+
+#[test]
+fn validar_mensajes_elimina_tool_huerfano_y_repara_id_vacio() {
+    // tool huérfano (sin assistant previo con tool_calls): se descarta.
+    let huerfano = vec![
+        AiMessage::texto("user", "hola"),
+        AiMessage {
+            role: "tool".into(),
+            content: serde_json::Value::String("residuo".into()),
+            tool_calls: None,
+            tool_call_id: Some("call_99".into()),
+        },
+    ];
+    let result = validar_mensajes(huerfano).expect("debe validar");
+    assert!(
+        !result.iter().any(|m| m.role == "tool"),
+        "tool huérfano se elimina"
+    );
+
+    // tool con id vacío precedido por assistant con tool_calls: se repara.
+    let reparar = vec![
+        AiMessage::texto("user", "haz algo"),
+        AiMessage {
+            role: "assistant".into(),
+            content: serde_json::Value::Null,
+            tool_calls: Some(vec![AiToolCall {
+                id: "call_7".into(),
+                nombre: "crear_tarea".into(),
+                argumentos: serde_json::json!({}),
+            }]),
+            tool_call_id: None,
+        },
+        AiMessage {
+            role: "tool".into(),
+            content: serde_json::Value::String("hecho".into()),
+            tool_calls: None,
+            tool_call_id: Some(String::new()),
+        },
+    ];
+    let result = validar_mensajes(reparar).expect("debe validar");
+    let tool = result.iter().find(|m| m.role == "tool").unwrap();
+    assert_eq!(tool.tool_call_id.as_deref(), Some("call_7"));
+}
+
+#[test]
+fn circuito_abre_tras_fallos_y_cierra_con_acierto() {
+    let servicio = LlmProviderService::new(LlavesProveedor::default());
+    // Sin fallos: abierto = false.
+    assert!(!servicio.proveedor_abierto("groq"));
+    // 2 fallos: aún cerrado (umbral 3).
+    servicio.registrar_fallo("groq");
+    servicio.registrar_fallo("groq");
+    assert!(!servicio.proveedor_abierto("groq"));
+    // 3er fallo: abre.
+    servicio.registrar_fallo("groq");
+    assert!(servicio.proveedor_abierto("groq"));
+    // Un acierto cierra y resetea.
+    servicio.registrar_acierto("groq");
+    assert!(!servicio.proveedor_abierto("groq"));
+}
+
+#[test]
+fn circuitos_son_independientes_por_proveedor() {
+    let servicio = LlmProviderService::new(LlavesProveedor::default());
+    for _ in 0..3 {
+        servicio.registrar_fallo("cerebras");
+    }
+    assert!(servicio.proveedor_abierto("cerebras"));
+    assert!(!servicio.proveedor_abierto("groq"));
+}
+
+/// Paridad con el original de task: `commandcode` sin key no candidatea
+/// con key vacía; glory sí (intento sin key defensivo).
+#[test]
+fn resolver_candidatos_glory_sin_key_es_primero_tras_solicitado() {
+    let candidatos = resolver_candidatos("glory", "commandcode");
+    assert_eq!(candidatos[0], ("glory", "commandcode"));
+    // La cadena no duplica el candidato solicitado.
+    let pares_glory: Vec<_> = candidatos.iter().filter(|(p, _)| *p == "glory").collect();
+    assert_eq!(
+        pares_glory.len(),
+        2,
+        "glory/commandcode + glory/glm-5.3-flash"
+    );
+}
+
+#[test]
+fn candidato_invalido_cae_a_la_cadena() {
+    let candidatos = resolver_candidatos("groq", "modelo-inexistente");
+    assert_eq!(candidatos[0], ("commandcode", "poolside/laguna-s-2.1-free"));
+}
+
+/* [20-09-2026] Dialecto Responses (muse-spark en OpenCode Go): otro
+ * endpoint que el chat; el resto de modelos Go sigue en chat. */
+#[test]
+fn dialecto_responses_solo_muse_spark_de_opencode_go() {
+    use crate::llm::modelo::{es_dialecto_responses, url_solicitud};
+    use crate::llm::modelo::RESPONSES_API_URL;
+    assert!(es_dialecto_responses(
+        "opencode-go",
+        "muse-spark-1.3-contributor"
+    ));
+    assert!(!es_dialecto_responses("opencode-go", "gpt-5-nano"));
+    assert!(!es_dialecto_responses("glory", "commandcode"));
+    assert_eq!(
+        url_solicitud("opencode-go", "muse-spark-1.3-contributor"),
+        RESPONSES_API_URL
+    );
+    assert!(url_solicitud("opencode-go", "gpt-5-nano").contains("chat/completions"));
+}
+
+/* [20-09-2026] Cuerpo Responses: items `input` tipados, sin temperature
+ * (los modelos de razonamiento la rechazan) y `reasoning.summary:auto`
+ * para pensamiento visible en vivo. */
+#[test]
+fn cuerpo_responses_sin_temperature_con_summary_auto() {
+    use crate::llm::red::construir_cuerpo_responses;
+    let mensajes = vec![
+        AiMessage::texto("system", "sé breve"),
+        AiMessage::texto("user", "di ok"),
+    ];
+    let opciones = AiChatOptions {
+        temperature: 0.2,
+        max_tokens: 512,
+        reasoning_effort: Some("medium".into()),
+        sesion_externa: None,
+    };
+    let body = construir_cuerpo_responses("muse-spark-1.3-contributor", &mensajes, &opciones, &[], true);
+    assert_eq!(body["model"], "muse-spark-1.3-contributor");
+    assert!(body.get("temperature").is_none(), "sin temperature");
+    assert!(body.get("messages").is_none(), "sin messages");
+    assert_eq!(body["reasoning"]["effort"], "medium");
+    assert_eq!(body["reasoning"]["summary"], "auto");
+    assert_eq!(body["max_output_tokens"], 512);
+    assert_eq!(body["stream"], true);
+    let input = body["input"].as_array().expect("input es array");
+    assert_eq!(input.len(), 2);
+    assert_eq!(input[0]["type"], "message");
+    assert_eq!(input[0]["role"], "system");
+}
+
+/* [20-09-2026] El historial con tool_calls viaja como items
+ * `function_call` + `function_call_output` (Responses no acepta el
+ * formato chat de `tool_calls` dentro del mensaje). */
+#[test]
+fn cuerpo_responses_mapea_tool_calls_a_items() {
+    use crate::llm::red::construir_cuerpo_responses;
+    let mut llamada = AiMessage::texto("assistant", "");
+    llamada.tool_calls = Some(vec![crate::llm::AiToolCall {
+        id: "call_1".into(),
+        nombre: "buscar".into(),
+        argumentos: serde_json::json!({"q": "x"}),
+    }]);
+    let mut resultado = AiMessage::texto("tool", "hecho");
+    resultado.tool_call_id = Some("call_1".into());
+    let opciones = AiChatOptions {
+        temperature: 0.2,
+        max_tokens: 512,
+        reasoning_effort: None,
+        sesion_externa: None,
+    };
+    let body = construir_cuerpo_responses(
+        "muse-spark-1.3-contributor",
+        &[llamada, resultado],
+        &opciones,
+        &[],
+        false,
+    );
+    let input = body["input"].as_array().expect("input es array");
+    assert_eq!(input.len(), 2);
+    assert_eq!(input[0]["type"], "function_call");
+    assert_eq!(input[0]["call_id"], "call_1");
+    assert_eq!(input[0]["name"], "buscar");
+    assert_eq!(input[1]["type"], "function_call_output");
+    assert_eq!(input[1]["output"], "hecho");
+}

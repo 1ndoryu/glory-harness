@@ -12,6 +12,7 @@ fn tiene_clave(llaves: &LlavesProveedor, id: &str) -> bool {
         "commandcode" => !llaves.commandcode.is_empty(),
         "opencode-go" => !llaves.opencode_go.is_empty(),
         "cerebras" => !llaves.cerebras.is_empty(),
+        "sybil" => !llaves.sybil.is_empty(),
         _ => false,
     }
 }
