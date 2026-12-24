@@ -78,6 +78,29 @@ const PROVIDERS: &[(&str, &str, &[&str])] = &[
         "https://api.cerebras.ai/v1/chat/completions",
         &["gemma-4-31b", "gpt-oss-120b"],
     ),
+    /* [24-12-2026] Sybil Hub (api.hub.sybil.com): gateway OpenAI-compatible
+     * gratuito temporalmente (hasta 2026-01-01; `unbilled: true` en
+     * GET /v1/models). Auth: Bearer con SYBIL_API_KEY. Catálogo verificado
+     * contra GET /v1/models el 24-12: incluye DeepSeek V4.1 Flash 1214,
+     * GLM-5.3-Flash, Qwen3.8-27B-FP8, gpt-oss-120b/20b y MiniMax M3.1 Flash. */
+    (
+        "sybil",
+        "https://api.hub.sybil.com/v1/chat/completions",
+        &[
+            "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+            "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+            "zai-org/GLM-5.3-Flash",
+            "Qwen/Qwen3.8-27B-FP8",
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b",
+            "MiniMaxAI/MiniMax-M3.1-Flash",
+            "deepseek-ai/DeepSeek-V4-Flash",
+            "Qwen/Qwen3-Coder-Next-FP8",
+            "Qwen/Qwen3.6-35B-A3B-FP8",
+            "google/gemma-4-31B-it",
+            "Qwen/Qwen3-8B",
+        ],
+    ),
 ];
 
 /// Catálogo público de proveedores (039A-1 F4): id + modelos del allowlist,
@@ -344,6 +367,9 @@ pub struct LlavesProveedor {
     /// [20-09-2026] OpenCode Go directo (opencode.ai/zen/go/v1).
     /// Env: OPENCODE_GO_API_KEY.
     pub opencode_go: Vec<String>,
+    /// [24-12-2026] Sybil Hub (api.hub.sybil.com), gratis hasta 2026-01-01.
+    /// Env: SYBIL_API_KEY.
+    pub sybil: Vec<String>,
 }
 
 impl LlavesProveedor {
@@ -368,12 +394,33 @@ impl LlavesProveedor {
             glory: env_list(&["GLORY_API_KEY", "GLORY_API", "EMPERO_API_KEY"]),
             commandcode: env_list(&["COMMAND_CODE_API_KEY"]),
             opencode_go: env_list(&["OPENCODE_GO_API_KEY"]),
+            sybil: env_list(&["SYBIL_API_KEY"]),
         }
     }
 }
 
 /// Valida roles y contenido, recorta a los últimos 25 mensajes y limita el
 /// contenido de texto a 12000 caracteres (paridad con PHP validarMensajes()).
+/// Repara el `tool_call_id` vacío/ausente de un mensaje `tool` copiando el id
+/// de la tool_call del assistant previo. `false` = huérfano de facto (mejor
+/// descartarlo que mandar un 400).
+fn reparar_id_tool(mensaje: &mut AiMessage, id_previo: &Option<String>) -> bool {
+    let id_ok = mensaje
+        .tool_call_id
+        .as_deref()
+        .is_some_and(|id| !id.trim().is_empty());
+    if id_ok {
+        return true;
+    }
+    match id_previo {
+        Some(id) => {
+            mensaje.tool_call_id = Some(id.clone());
+            true
+        }
+        None => false,
+    }
+}
+
 pub(crate) fn validar_mensajes(mensajes: Vec<AiMessage>) -> Result<Vec<AiMessage>, Error> {
     let validos: Vec<AiMessage> = mensajes
         .into_iter()
@@ -434,20 +481,8 @@ pub(crate) fn validar_mensajes(mensajes: Vec<AiMessage>) -> Result<Vec<AiMessage
         if mensaje.role == "tool" && !precedido_por_tool_calls {
             continue;
         }
-        if mensaje.role == "tool" {
-            let id_ok = mensaje
-                .tool_call_id
-                .as_deref()
-                .is_some_and(|id| !id.trim().is_empty());
-            if !id_ok {
-                if let Some(id) = id_tool_call_previo.clone() {
-                    mensaje.tool_call_id = Some(id);
-                } else {
-                    /* tool sin id y sin assistant previo con id: huérfano de
-                     * facto, mejor descartarlo que mandar un 400. */
-                    continue;
-                }
-            }
+        if mensaje.role == "tool" && !reparar_id_tool(&mut mensaje, &id_tool_call_previo) {
+            continue;
         }
         precedido_por_tool_calls = mensaje.role == "assistant"
             && mensaje.tool_calls.as_ref().is_some_and(|tc| !tc.is_empty());
