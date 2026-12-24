@@ -54,9 +54,10 @@ pub(crate) use glory_harness_core::evento::AgenteEvento;
 pub(crate) use glory_harness_core::runtime::AgentRuntime;
 
 pub(crate) use crate::run::{construir_harness_durable, OpcionesRun};
-pub(crate) use crate::turno::{historial_desde_persistencia, procesar_turno};
+pub(crate) use crate::turno::{historial_desde_persistencia, procesar_turno, UsoTurno};
 
 mod bucle;
+mod teclado;
 mod gate;
 mod render;
 mod texto;
@@ -106,6 +107,8 @@ enum EventoTui {
     Error(String),
     /// Estado/aviso transitorio (barra inferior).
     Estado(String),
+    /// Tokens de una llamada al LLM (prompt, completion) para el pie de uso.
+    Uso(u32, u32),
     /// El turno terminó (cierra el bloque del asistente y libera el estado).
     FinTurno,
     /// El worker terminó la sesión (comando `/salir` o canal cerrado).
@@ -135,6 +138,8 @@ struct UiEstado {
     cursor: usize,
     /// Estado/aviso transitorio que se pinta en la barra inferior.
     estado: String,
+    /// Uso acumulado de la sesión (tokens y llamadas al LLM).
+    uso: UsoTurno,
     /// ¿El asistente está respondiendo ahora mismo? (cabecera + borde prompt).
     ocupado: bool,
     salir: bool,
@@ -171,6 +176,7 @@ impl UiEstado {
             entrada: String::new(),
             cursor: 0,
             estado: String::new(),
+            uso: UsoTurno::default(),
             ocupado: false,
             salir: false,
             siguiendo_final: true,

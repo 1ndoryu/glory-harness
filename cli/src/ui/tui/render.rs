@@ -20,51 +20,63 @@ pub(crate) fn render_markdown_linea(l: &str) -> Line<'static> {
     let mut restante = l;
     while !restante.is_empty() {
         if let Some(pos) = restante.find("**") {
-            let (antes, despues) = restante.split_at(pos);
-            if !antes.is_empty() {
-                spans.push(Span::raw(antes.to_string()));
-            }
-            let despues = &despues[2..];
-            match despues.find("**") {
-                Some(cierre) => {
-                    let (negrita, resto) = despues.split_at(cierre);
-                    spans.push(Span::styled(
-                        negrita.to_string(),
-                        Style::default().add_modifier(Modifier::BOLD),
-                    ));
-                    restante = &resto[2..];
-                }
-                None => {
-                    spans.push(Span::raw("**".to_string()));
-                    restante = despues;
-                }
-            }
+            restante = tramo_negrita(restante, pos, &mut spans);
         } else if let Some(pos) = restante.find('`') {
-            let (antes, despues) = restante.split_at(pos);
-            if !antes.is_empty() {
-                spans.push(Span::raw(antes.to_string()));
-            }
-            let despues = &despues[1..];
-            match despues.find('`') {
-                Some(cierre) => {
-                    let (codigo, resto) = despues.split_at(cierre);
-                    spans.push(Span::styled(
-                        codigo.to_string(),
-                        Style::default().fg(Color::Yellow),
-                    ));
-                    restante = &resto[1..];
-                }
-                None => {
-                    spans.push(Span::raw("`".to_string()));
-                    restante = despues;
-                }
-            }
+            restante = tramo_codigo(restante, pos, &mut spans);
         } else {
             spans.push(Span::raw(restante.to_string()));
             break;
         }
     }
     Line::from(spans)
+}
+
+/// Tramo `**negrita**` (o `**` literal si no cierra): empuja los spans y
+/// devuelve el resto de la línea.
+fn tramo_negrita<'a>(restante: &'a str, pos: usize, spans: &mut Vec<Span<'static>>) -> &'a str {
+    let (antes, despues) = restante.split_at(pos);
+    if !antes.is_empty() {
+        spans.push(Span::raw(antes.to_string()));
+    }
+    let despues = &despues[2..];
+    match despues.find("**") {
+        Some(cierre) => {
+            let (negrita, resto) = despues.split_at(cierre);
+            spans.push(Span::styled(
+                negrita.to_string(),
+                Style::default().add_modifier(Modifier::BOLD),
+            ));
+            &resto[2..]
+        }
+        None => {
+            spans.push(Span::raw("**".to_string()));
+            despues
+        }
+    }
+}
+
+/// Tramo `` `código` `` (o backtick literal si no cierra): empuja los spans
+/// y devuelve el resto de la línea.
+fn tramo_codigo<'a>(restante: &'a str, pos: usize, spans: &mut Vec<Span<'static>>) -> &'a str {
+    let (antes, despues) = restante.split_at(pos);
+    if !antes.is_empty() {
+        spans.push(Span::raw(antes.to_string()));
+    }
+    let despues = &despues[1..];
+    match despues.find('`') {
+        Some(cierre) => {
+            let (codigo, resto) = despues.split_at(cierre);
+            spans.push(Span::styled(
+                codigo.to_string(),
+                Style::default().fg(Color::Yellow),
+            ));
+            &resto[1..]
+        }
+        None => {
+            spans.push(Span::raw("`".to_string()));
+            despues
+        }
+    }
 }
 
 /// [059A-S6] Asegura que `cache_filas` cubra los bloques cerrados para `ancho`
@@ -143,14 +155,7 @@ fn filas_de_bloque(msg: &Bloque, ancho: usize, cursor: bool) -> Vec<Line<'static
                 ),
                 Span::styled("· ", Style::default().fg(Color::DarkGray)),
             ]));
-            for linea_logica in msg.cuerpo.lines() {
-                for fila in envolver_con_prefijo(linea_logica, ancho, "  ") {
-                    filas.push(Line::from(Span::styled(
-                        fila,
-                        Style::default().fg(Color::Gray),
-                    )));
-                }
-            }
+            filas.extend(filas_de_usuario(&msg.cuerpo, ancho));
         }
         Rol::Asistente => {
             let mut cabecera = vec![
@@ -171,46 +176,75 @@ fn filas_de_bloque(msg: &Bloque, ancho: usize, cursor: bool) -> Vec<Line<'static
                 ));
             }
             filas.push(Line::from(cabecera));
-            for linea_logica in msg.cuerpo.lines() {
-                for fila in envolver_linea(linea_logica, ancho) {
-                    filas.push(render_markdown_linea(&fila));
-                }
-            }
-            for t in &msg.tools {
-                let (icono, color) = match t.estado {
-                    ToolEstado::EnCurso => (
-                        Span::styled("→", Style::default().fg(Color::DarkGray)),
-                        Color::DarkGray,
-                    ),
-                    ToolEstado::Ok => (
-                        Span::styled("✓", Style::default().fg(Color::Green)),
-                        Color::Green,
-                    ),
-                    ToolEstado::Error => (
-                        Span::styled("✗", Style::default().fg(Color::Red)),
-                        Color::Red,
-                    ),
-                };
-                let texto = if let Some(r) = &t.resumen {
-                    format!("{} {}", t.tool, r)
-                } else {
-                    t.tool.clone()
-                };
-                for (j, fila) in envolver_con_prefijo(&texto, ancho, "  ").iter().enumerate() {
-                    if j == 0 {
-                        filas.push(Line::from(vec![
-                            Span::raw("  "),
-                            icono.clone(),
-                            Span::raw(" "),
-                            Span::styled(fila.trim_start().to_string(), Style::default().fg(color)),
-                        ]));
-                    } else {
-                        filas.push(Line::from(Span::styled(
-                            fila.to_string(),
-                            Style::default().fg(color),
-                        )));
-                    }
-                }
+            filas.extend(filas_de_asistente(&msg.cuerpo, ancho));
+            filas.extend(filas_de_tools(&msg.tools, ancho));
+        }
+    }
+    filas
+}
+
+/// Filas del cuerpo del usuario: texto gris envuelto con sangría.
+fn filas_de_usuario(cuerpo: &str, ancho: usize) -> Vec<Line<'static>> {
+    let mut filas = Vec::new();
+    for linea_logica in cuerpo.lines() {
+        for fila in envolver_con_prefijo(linea_logica, ancho, "  ") {
+            filas.push(Line::from(Span::styled(
+                fila,
+                Style::default().fg(Color::Gray),
+            )));
+        }
+    }
+    filas
+}
+
+/// Filas del cuerpo del asistente: markdown ligero línea a línea.
+fn filas_de_asistente(cuerpo: &str, ancho: usize) -> Vec<Line<'static>> {
+    let mut filas = Vec::new();
+    for linea_logica in cuerpo.lines() {
+        for fila in envolver_linea(linea_logica, ancho) {
+            filas.push(render_markdown_linea(&fila));
+        }
+    }
+    filas
+}
+
+/// Filas de las tools de un bloque del asistente: icono de estado, nombre y
+/// resumen envueltos al ancho disponible.
+fn filas_de_tools(tools: &[ToolLinea], ancho: usize) -> Vec<Line<'static>> {
+    let mut filas = Vec::new();
+    for t in tools {
+        let (icono, color) = match t.estado {
+            ToolEstado::EnCurso => (
+                Span::styled("→", Style::default().fg(Color::DarkGray)),
+                Color::DarkGray,
+            ),
+            ToolEstado::Ok => (
+                Span::styled("✓", Style::default().fg(Color::Green)),
+                Color::Green,
+            ),
+            ToolEstado::Error => (
+                Span::styled("✗", Style::default().fg(Color::Red)),
+                Color::Red,
+            ),
+        };
+        let texto = if let Some(r) = &t.resumen {
+            format!("{} {}", t.tool, r)
+        } else {
+            t.tool.clone()
+        };
+        for (j, fila) in envolver_con_prefijo(&texto, ancho, "  ").iter().enumerate() {
+            if j == 0 {
+                filas.push(Line::from(vec![
+                    Span::raw("  "),
+                    icono.clone(),
+                    Span::raw(" "),
+                    Span::styled(fila.trim_start().to_string(), Style::default().fg(color)),
+                ]));
+            } else {
+                filas.push(Line::from(Span::styled(
+                    fila.to_string(),
+                    Style::default().fg(color),
+                )));
             }
         }
     }
@@ -372,8 +406,8 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &UiEstado) {
 
 /// [059A-S3] Barra inferior: ayuda por defecto o el estado actual (errores en
 /// rojo, lo demás en amarillo).
-fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str) {
-    let barra = if estado.is_empty() {
+fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str, uso: &UsoTurno) {
+    let mut barra = if estado.is_empty() {
         Line::from(Span::styled(
             "Enter enviar · /ayuda · ↑↓ historial · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale",
             Style::default().fg(Color::DarkGray),
@@ -385,6 +419,15 @@ fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str) {
             Style::default().fg(if es_error { Color::Red } else { Color::Yellow }),
         ))
     };
+    if uso.llamadas > 0 {
+        barra.spans.push(Span::styled(
+            format!(
+                "  ·  {} tok ↑ / {} tok ↓ ({} llam.)",
+                uso.tokens_prompt, uso.tokens_complecion, uso.llamadas
+            ),
+            Style::default().fg(Color::DarkGray),
+        ));
+    }
     f.render_widget(Paragraph::new(barra), area);
 }
 
@@ -411,5 +454,5 @@ pub(crate) fn dibujar(f: &mut Frame, ui: &mut UiEstado, cabecera: &str, estado: 
     pintar_cabecera(f, chunks[0], cabecera, ui.ocupado);
     pintar_mensajes(f, chunks[1], ui);
     pintar_prompt(f, chunks[2], ui);
-    pintar_barra_estado(f, chunks[3], estado);
+    pintar_barra_estado(f, chunks[3], estado, &ui.uso);
 }
