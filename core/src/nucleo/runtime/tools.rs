@@ -47,30 +47,26 @@ impl EmisorVivo {    pub(crate) fn nuevo() -> Self {
         if self.bufer.len() >= UMBRAL_VIVO_CHARS
             || self.ultimo_envio.elapsed().as_millis() >= INTERVALO_VIVO_MS
         {
-            let texto = std::mem::take(&mut self.bufer);
-            let n = texto.len();
-            match tx.try_send(AgenteEvento::Token { texto }) {
-                Ok(()) => {
-                    self.enviados += n;
-                    self.ultimo_envio = std::time::Instant::now();
-                }
-                /* Canal lleno o consumidor ido: el fragmento vuelve al búfer
-                 * (vacío tras el `take`) para reintentarlo o enviarlo al
-                 * cierre; NUNCA se pierde texto por emitir en vivo. */
-                Err(tokio::sync::mpsc::error::TrySendError::Full(valor)) => {
-                    /* Canal lleno: el `Token` no enviado vuelve al búfer
-                     * (vacío tras el `take`) para reintentarlo o enviarlo al
-                     * cierre; NUNCA se pierde texto por emitir en vivo. El
-                     * `if let` cubre el único variant posible (siempre se
-                     * envía `Token`); otro se soltaría sin más. */
-                    if let AgenteEvento::Token { texto } = valor {
-                        self.bufer = texto;
-                    }
-                }
-                /* Consumidor ido: se suelta (el cierre también fallará en
-                 * silencio con su `let _`; el turno ya terminó para la UI). */
-                Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {}
+            self.volcar(tx);
+        }
+    }
+
+    /// Envía el búfer como `Token` en vivo. Si el canal está lleno, el texto
+    /// vuelve al búfer (vacío tras el `take`) para reintentarlo o enviarlo
+    /// al cierre: NUNCA se pierde texto por emitir en vivo. Si el consumidor
+    /// se fue, se suelta (el cierre también fallará en silencio).
+    fn volcar(&mut self, tx: &Sender<AgenteEvento>) {
+        let texto = std::mem::take(&mut self.bufer);
+        let n = texto.len();
+        match tx.try_send(AgenteEvento::Token { texto }) {
+            Ok(()) => {
+                self.enviados += n;
+                self.ultimo_envio = std::time::Instant::now();
             }
+            Err(tokio::sync::mpsc::error::TrySendError::Full(AgenteEvento::Token { texto })) => {
+                self.bufer = texto;
+            }
+            Err(_) => {}
         }
     }
 }
@@ -93,8 +89,28 @@ pub(crate) struct LlamadaLlm<'a> {
     pub sesion: Option<Uuid>,
 }
 
+/// Resultado de una llamada al LLM del runtime: tool calls propuestas,
+/// razonamiento, prefijo ya emitido en vivo y tokens consumidos (para que el
+/// turno acumule su uso total real en el `Usage` de cierre y la auditoría).
+pub(crate) struct RespuestaLlm {
+    pub tool_calls: Vec<AiToolCall>,
+    pub razonamiento: String,
+    pub enviados_vivo: usize,
+    pub tokens_prompt: u32,
+    pub tokens_complecion: u32,
+}
+
 impl AgentRuntime {
+    /// Llamada LLM sin devolver el uso: la usa el subagente (su uso viaja en
+    /// los eventos `Usage` por llamada, no en el total del turno padre).
     pub(crate) async fn llm_llamada(&self, llamada: LlamadaLlm<'_>) -> Result<(Vec<AiToolCall>, String, usize)> {
+        let r = self.llm_llamada_con_uso(llamada).await?;
+        Ok((r.tool_calls, r.razonamiento, r.enviados_vivo))
+    }
+
+    /// Llamada LLM devolviendo también los tokens consumidos: el turno los
+    /// acumula para emitir un `Usage` de cierre con el total real.
+    pub(crate) async fn llm_llamada_con_uso(&self, llamada: LlamadaLlm<'_>) -> Result<RespuestaLlm> {
         let LlamadaLlm {
             mensajes,
             schemas,
@@ -164,7 +180,13 @@ impl AgentRuntime {
                 })
                 .await;
         }
-        Ok((resultado.tool_calls, resultado.razonamiento, vivo.enviados))
+        Ok(RespuestaLlm {
+            tool_calls: resultado.tool_calls,
+            razonamiento: resultado.razonamiento,
+            enviados_vivo: vivo.enviados,
+            tokens_prompt: resultado.tokens_prompt,
+            tokens_complecion: resultado.tokens_complecion,
+        })
     }
 
     /// [059A-S3] Wrap-up por límite de pasos: una última llamada SIN tools pide
@@ -176,6 +198,8 @@ impl AgentRuntime {
     pub(crate) async fn cierre_wrap_up(
         &self,
         estado: &mut super::turno::EstadoTurno,
+        tokens_prompt_total: &mut u32,
+        tokens_complecion_total: &mut u32,
         tx: &Sender<AgenteEvento>,
     ) -> Result<()> {
         if estado.respuesta_final.is_some() || tx.is_closed() {
@@ -191,7 +215,7 @@ impl AgentRuntime {
         /* [129A-2] El cierre va en batch (sin vivo): un `Token` al final. */
         let mut sin_razonamiento_vivo = |_: &str| {};
         let resultado = self
-            .llm_llamada(LlamadaLlm {
+            .llm_llamada_con_uso(LlamadaLlm {
                 mensajes: &mensajes_cierre,
                 schemas: &[],
                 on_token: &mut on_token,
@@ -201,10 +225,12 @@ impl AgentRuntime {
                 sesion: Some(estado.sesion_llm),
             })
             .await?;
+        *tokens_prompt_total += resultado.tokens_prompt;
+        *tokens_complecion_total += resultado.tokens_complecion;
         /* [129A-1] El cierre también razona: se conserva con el resto del
          * turno (el evento en vivo ya salió por `tx`). */
-        estado.guardar_razonamiento(resultado.1);
-        if resultado.0.is_empty() {
+        estado.guardar_razonamiento(resultado.razonamiento);
+        if resultado.tool_calls.is_empty() {
             let _ = tx
                 .send(AgenteEvento::Token {
                     texto: ultimo_contenido.clone(),
