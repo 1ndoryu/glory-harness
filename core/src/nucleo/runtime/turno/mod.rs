@@ -98,8 +98,8 @@ impl AgentRuntime {
         self.cargar_plan_de(conversacion_id);
         self.emitir_tareas(tx, true).await;
 
-        let tokens_prompt_total = 0u32;
-        let tokens_complecion_total = 0u32;
+        let mut tokens_prompt_total = 0u32;
+        let mut tokens_complecion_total = 0u32;
 
         /* [Bloque 3, F4] Hook informativo del arranque del turno (nunca
          * bloquea). Sin hooks configurados es un no-op. */
@@ -124,18 +124,13 @@ impl AgentRuntime {
                     &mut estado,
                     user_id,
                     turno_id,
-                    tokens_prompt_total,
-                    tokens_complecion_total,
+                    &mut tokens_prompt_total,
+                    &mut tokens_complecion_total,
                     tx,
                 )
                 .await?;
-            match paso {
-                PasoIteracion::FinalizarTurno | PasoIteracion::TurnoCortadoPorPregunta => {
-                    break 'turnos;
-                }
-                PasoIteracion::ReintentarVacio
-                | PasoIteracion::ProcesarTools
-                | PasoIteracion::ConexionCerrada => {}
+            if matches!(paso, PasoIteracion::FinalizarTurno | PasoIteracion::TurnoCortadoPorPregunta) {
+                break 'turnos;
             }
         }
 
@@ -152,7 +147,8 @@ impl AgentRuntime {
          * (hecho / pendiente / siguiente paso). Si el cierre también queda
          * vacío (proveedor caído), el turno queda sin respuesta y el consumidor
          * decide reintentar (mismo contrato que hoy). */
-        self.cierre_wrap_up(&mut estado, tx).await?;
+        self.cierre_wrap_up(&mut estado, &mut tokens_prompt_total, &mut tokens_complecion_total, tx)
+            .await?;
 
         /* Auditoría del turno (R3: siempre por el puerto, nunca SQL propio). */
         self.persistir_turno(
@@ -224,8 +220,8 @@ impl AgentRuntime {
         estado: &mut EstadoTurno,
         user_id: Uuid,
         turno_id: Uuid,
-        tokens_prompt_total: u32,
-        tokens_complecion_total: u32,
+        tokens_prompt_total: &mut u32,
+        tokens_complecion_total: &mut u32,
         tx: &Sender<AgenteEvento>,
     ) -> Result<PasoIteracion> {
         /* Contexto: preparar (compactar si hace falta) ANTES de cada llamada. */
@@ -268,22 +264,16 @@ impl AgentRuntime {
         /* [129A-2] El texto también fluye EN VIVO (throttled): al cerrar, solo
          * viaja la cola que aún no salió (`enviados..`), nunca el duplicado
          * completo de antes. */
-        let (tool_calls, razonamiento, enviados_vivo) = {
+        let respuesta = {
             /* [01-09-2026] Fase 4: `on_token` devuelve false para abortar el
              * stream LLM en cuanto el cliente corta el SSE. */
             let mut on_token = |texto: &str| -> bool {
                 ultimo_contenido.push_str(texto);
                 !tx.is_closed()
             };
-            /* [129A-2] Pensamiento en vivo hacia el summary abierto del
-             * front (`try_send`: si el canal se llenó, el delta se pierde
-             * pero el cierre lo cura con el texto completo). */
-            let mut on_razonamiento = |pensado: &str| {
-                let _ = tx.try_send(AgenteEvento::RazonamientoDelta {
-                    texto: pensado.to_string(),
-                });
-            };
-            self.llm_llamada(LlamadaLlm {
+            /* [129A-2] Pensamiento en vivo hacia el summary abierto del front. */
+            let mut on_razonamiento = |pensado: &str| emitir_razonamiento_delta(tx, pensado);
+            self.llm_llamada_con_uso(LlamadaLlm {
                 mensajes: &estado.mensajes,
                 schemas: &schemas,
                 on_token: &mut on_token,
@@ -294,6 +284,10 @@ impl AgentRuntime {
             })
             .await?
         };
+        *tokens_prompt_total += respuesta.tokens_prompt;
+        *tokens_complecion_total += respuesta.tokens_complecion;
+        let (tool_calls, razonamiento, enviados_vivo) =
+            (respuesta.tool_calls, respuesta.razonamiento, respuesta.enviados_vivo);
         /* [129A-1] El pensamiento se persiste como fila `reasoning` (el evento
          * en vivo ya salió por `tx` en `llm_llamada`). */
         estado.guardar_razonamiento(razonamiento);
@@ -304,8 +298,8 @@ impl AgentRuntime {
                     estado,
                     ultimo_contenido,
                     enviados_vivo,
-                    tokens_prompt_total,
-                    tokens_complecion_total,
+                    *tokens_prompt_total,
+                    *tokens_complecion_total,
                     tx,
                 )
                 .await;
@@ -502,7 +496,7 @@ impl AgentRuntime {
         tokens_complecion_total: u32,
         tx: &Sender<AgenteEvento>,
     ) -> Result<PasoIteracion> {
-        let guardas = *self.guardas.lock().unwrap_or_else(|p| p.into_inner());
+        let guardas = { *self.guardas.lock().unwrap_or_else(|p| p.into_inner()) };
         if texto_vacio(&ultimo_contenido)
             && decidir_reintento_vacio(&guardas, estado.ya_reintentado)
         {
@@ -550,6 +544,14 @@ impl AgentRuntime {
         }
         Ok(PasoIteracion::FinalizarTurno)
     }
+}
+
+/// Pensamiento en vivo hacia el summary abierto del front (`try_send`: si el
+/// canal se llenó, el delta se pierde pero el cierre lo cura con el texto completo).
+fn emitir_razonamiento_delta(tx: &Sender<AgenteEvento>, pensado: &str) {
+    let _ = tx.try_send(AgenteEvento::RazonamientoDelta {
+        texto: pensado.to_string(),
+    });
 }
 
 /// Payload del gancho `PreCompact`. Lo comparten la compactación automática y
