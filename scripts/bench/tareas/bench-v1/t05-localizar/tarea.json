@@ -1,0 +1,11 @@
+{
+  "id": "t05-localizar",
+  "titulo": "Localizar un bug y responder archivo:linea",
+  "prompt": "El pedido con total=100 y limite=100 devuelve 'revisar', pero deberia devolver 'aprobado'. En que archivo y linea esta la condicion que esta mal? Responde exactamente con la ruta relativa y la linea, con el formato archivo:linea.",
+  "evaluar": [
+    {"tipo": "salida_contiene", "texto": ["paquete/proceso.py:5"]}
+  ],
+  "solucion": {
+    "salida": "paquete/proceso.py:5"
+  }
+}

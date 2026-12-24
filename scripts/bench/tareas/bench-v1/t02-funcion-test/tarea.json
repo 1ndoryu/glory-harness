@@ -1,0 +1,15 @@
+{
+  "id": "t02-funcion-test",
+  "titulo": "Anadir una funcion pequena con test",
+  "prompt": "Anade a utilidades.py la funcion triple(n) que devuelva n * 3 y anade en test_utilidades.py un test que compruebe triple(3) == 9. Los tests existentes deben seguir pasando.",
+  "evaluar": [
+    {"tipo": "comando", "cmd": ["python3", "-c", "import utilidades; assert utilidades.triple(3) == 9"]},
+    {"tipo": "comando", "cmd": ["python3", "-m", "unittest", "-q", "test_utilidades"]}
+  ],
+  "solucion": {
+    "archivos": {
+      "utilidades.py": "def doblar(n):\n    return n * 2\n\n\ndef triple(n):\n    return n * 3\n",
+      "test_utilidades.py": "import unittest\n\nfrom utilidades import doblar, triple\n\n\nclass PruebasUtilidades(unittest.TestCase):\n    def test_doblar(self):\n        self.assertEqual(doblar(3), 6)\n\n    def test_triple(self):\n        self.assertEqual(triple(3), 9)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    }
+  }
+}
