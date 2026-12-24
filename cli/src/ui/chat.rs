@@ -148,19 +148,9 @@ async fn bucle_chat(
     let historial = historial_compartido();
     loop {
         let es_reenvio = reintento.is_some();
-        let linea = match reintento.take() {
-            Some(linea) => linea,
-            None => {
-                print!("gh> ");
-                let _ = std::io::stdout().flush();
-                match leer_linea(&mut rx_lineas).await {
-                    Some(linea) => linea,
-                    None => {
-                        println!();
-                        return Ok(()); // Ctrl+C o EOF
-                    }
-                }
-            }
+        let Some(linea) = siguiente_linea(&mut reintento, &mut rx_lineas).await else {
+            println!();
+            return Ok(()); // Ctrl+C o EOF
         };
         let mut texto = linea.trim().to_string();
         if texto.is_empty() {
@@ -305,14 +295,10 @@ fn lanzar_lector_lineas() -> tokio::sync::mpsc::Receiver<Option<String>> {
         loop {
             linea.clear();
             let leidas = std::io::stdin().lock().read_line(&mut linea);
-            match leidas {
-                Ok(0) | Err(_) => {
-                    let _ = tx_lineas.blocking_send(None);
-                    break;
-                }
-                Ok(_) => {
-                    let _ = tx_lineas.blocking_send(Some(std::mem::take(&mut linea)));
-                }
+            let fin = !matches!(leidas, Ok(n) if n > 0);
+            let envio = if fin { None } else { Some(std::mem::take(&mut linea)) };
+            if tx_lineas.blocking_send(envio).is_err() || fin {
+                break;
             }
         }
     });
@@ -393,6 +379,14 @@ async fn ejecutar_turno_chat(
             if !respuesta.tools.is_empty() {
                 eprintln!("  tools: {}", respuesta.tools.join(", "));
             }
+            if respuesta.uso.llamadas > 0 {
+                eprintln!(
+                    "  uso: {} prompt + {} completion tokens, {} llamada(s)",
+                    respuesta.uso.tokens_prompt,
+                    respuesta.uso.tokens_complecion,
+                    respuesta.uso.llamadas
+                );
+            }
             /* [069A-4] Sync post-turno (mejor esfuerzo con aviso). */
             // sentinel-disable-next-line sqlite-carga-N-consultas — sync post-turno: corre tras el run del que depende; fases secuenciales, no fan-out N+1.
             crate::memoria::sincronizar_memoria_tras_turno(
@@ -468,14 +462,7 @@ fn imprimir_evento_turno(evento: AgenteEvento) {
         AgenteEvento::SubagenteFin { ok, .. } => eprintln!("  └ subagente: {}", if ok { "fin" } else { "sin resumen" }),
         /* [Bloque 3, F1] `ask_user`: la pregunta se muestra y el turno
          * termina; el usuario responde como su siguiente mensaje. */
-        AgenteEvento::Pregunta { texto, opciones, .. } => {
-            eprintln!("  ? {texto}");
-            if !opciones.is_empty() {
-                for (i, opcion) in opciones.iter().enumerate() {
-                    eprintln!("    {}) {opcion}", i + 1);
-                }
-            }
-        }
+        AgenteEvento::Pregunta { texto, opciones, .. } => imprimir_pregunta(&texto, &opciones),
         AgenteEvento::ToolResult {
             tool,
             ok: false,
@@ -496,6 +483,28 @@ fn imprimir_evento_turno(evento: AgenteEvento) {
         AgenteEvento::Done { .. } => {}
         _ => {}
     }
+}
+
+/// Pinta la pregunta del agente y sus opciones numeradas (si las trae).
+fn imprimir_pregunta(texto: &str, opciones: &[String]) {
+    eprintln!("  ? {texto}");
+    for (i, opcion) in opciones.iter().enumerate() {
+        eprintln!("    {}) {opcion}", i + 1);
+    }
+}
+
+/// Siguiente línea del REPL: el reenvío pendiente tras aprobar, o el prompt
+/// `gh> ` leído de la entrada. `None` = Ctrl+C o EOF (el bucle sale limpio).
+async fn siguiente_linea(
+    reintento: &mut Option<String>,
+    rx_lineas: &mut tokio::sync::mpsc::Receiver<Option<String>>,
+) -> Option<String> {
+    if let Some(linea) = reintento.take() {
+        return Some(linea);
+    }
+    print!("gh> ");
+    let _ = std::io::stdout().flush();
+    leer_linea(rx_lineas).await
 }
 
 /// Línea siguiente del hilo de stdin del REPL. `None` = Ctrl+C o EOF (fin de
