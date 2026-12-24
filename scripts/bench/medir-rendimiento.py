@@ -195,7 +195,7 @@ def main():
             return
         tools = 10 if args.turno == "tools" else 0
         _, t, kb, codigo, salida = turno(GH, "glory-harness", args.turno, tools, args.reps)
-        cola = salida.decode("utf-8", "replace").strip().splitlines()[-1:]
+        cola = salida.decode("utf-8", "replace").strip().splitlines()[-3:]
         print(
             f"glory-harness turno {args.turno}: {t * 1000:.0f} ms, RSS {kb} KB, "
             f"código {codigo}, salida: {' | '.join(cola)}"
