@@ -493,7 +493,7 @@ fn aplicar_evento_tui(
 async fn atender_evento(
     ev: Event,
     ui: &mut UiEstado,
-    historial: &mut Vec<String>,
+    historial: &mut [String],
     historial_idx: &mut usize,
     tx_entrada: &tokio::sync::mpsc::Sender<String>,
 ) -> bool {

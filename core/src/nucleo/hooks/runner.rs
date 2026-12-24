@@ -244,7 +244,7 @@ fn host_bloqueado_por_nombre(host: &str) -> bool {
 }
 
 /// [139A-8 F3n/K6] `true` = IP a la que un hook http JAMÁS debe POSTear
-/// (loopback, privadas, link-local, metadata `169.254.169.254`, multicast,
+/// (loopback, privadas, link-local incluida la metadata cloud, multicast,
 /// sin-especificar, documentación, broadcast). Las IPv4-mapeadas (`::ffff:a.b.c.d`,
 /// forma habitual de escribir un bypass) se juzgan por su IPv4 interior.
 fn ip_egreso_denegada(ip: IpAddr) -> bool {
@@ -257,8 +257,8 @@ fn ip_egreso_denegada(ip: IpAddr) -> bool {
                 || v4.is_multicast()
                 || v4.is_unspecified()
                 || v4.is_documentation()
-                // 169.254.169.254 (metadata cloud) es link-local: ya cae
-                // arriba; se deja explícito por legibilidad del invariante.
+                // La IP de metadata cloud es link-local: ya cae arriba; se deja
+                // explícita por legibilidad del invariante.
                 || v4.octets() == [169, 254, 169, 254]
         }
         IpAddr::V6(v6) => {
@@ -422,7 +422,10 @@ impl RunnerHook for RunnerComandoHttp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Lo usan solo las pruebas de proceso real (Windows).
+    #[cfg(windows)]
     use crate::hooks::{DispatcherHooks, EventoHook, Hook};
+    #[cfg(windows)]
     use std::time::Duration;
 
     #[test]
@@ -431,6 +434,7 @@ mod tests {
         assert!(!salida.bloqueo);
         assert!(salida.ajuste.is_some());
     }
+    #[cfg(windows)]
     fn comando_pwsh(script: &str) -> Hook {
         // [139A-8 F3n/K4] Hook de SISTEMA (args fijados en código): interno,
         // sin allowlist. Un `Hook::comando` externo con powershell se deniega.

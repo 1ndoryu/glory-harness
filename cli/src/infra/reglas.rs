@@ -20,18 +20,25 @@ fn cache() -> &'static Mutex<HashMap<PathBuf, Option<String>>> {
 /// Contenido de `AGENTS.md` aplicable a `workspace` (jerarquía de ancestros,
 /// raíz gana), o `None` si no hay ninguno. Con caché por directorio.
 pub fn cargar_reglas(workspace: &Path) -> Option<String> {
+    cargar_reglas_hasta(workspace, None)
+}
+
+/// Igual que `cargar_reglas`, con un tope opcional de subida (los tests lo
+/// usan para que un AGENTS.md del sistema —p. ej. `/home/dev/taller`— no se
+/// cuele en sus fixtures temporales).
+fn cargar_reglas_hasta(workspace: &Path, tope: Option<&Path>) -> Option<String> {
     let mut cache = cache().lock().unwrap_or_else(|p| p.into_inner());
     if let Some(reglas) = cache.get(workspace) {
         return reglas.clone();
     }
-    let reglas = cargar_reglas_sin_cache(workspace);
+    let reglas = buscar_reglas(workspace, tope);
     cache.insert(workspace.to_path_buf(), reglas.clone());
     reglas
 }
 
-/// Implementación sin caché, reutilizada por los tests con directorios
-/// temporales (cada fixture pasa su propio `HashMap`).
-fn cargar_reglas_sin_cache(workspace: &Path) -> Option<String> {
+/// Búsqueda sin caché: sube desde `workspace` y se detiene en `tope` (incluido)
+/// o en la raíz del filesystem.
+fn buscar_reglas(workspace: &Path, tope: Option<&Path>) -> Option<String> {
     let mut candidatos: Vec<(usize, PathBuf)> = Vec::new();
     let mut actual: Option<&Path> = Some(workspace);
     while let Some(dir) = actual {
@@ -39,6 +46,9 @@ fn cargar_reglas_sin_cache(workspace: &Path) -> Option<String> {
         if candidato.is_file() {
             // Menor profundidad = más cerca de la raíz = gana.
             candidatos.push((candidato.components().count(), candidato));
+        }
+        if tope == Some(dir) {
+            break;
         }
         actual = dir.parent();
     }
@@ -76,7 +86,7 @@ mod tests {
     #[test]
     fn f2_raiz_gana_a_subcarpeta() {
         let (base, workspace) = arbol_temporal(Some("reglas de la raiz"), Some("reglas de la sub"));
-        let reglas = cargar_reglas_sin_cache(&workspace);
+        let reglas = buscar_reglas(&workspace, Some(&base));
         fs::remove_dir_all(&base).unwrap();
         assert_eq!(reglas.as_deref(), Some("reglas de la raiz"));
     }
@@ -84,7 +94,7 @@ mod tests {
     #[test]
     fn f2_solo_subcarpeta_la_usa() {
         let (base, workspace) = arbol_temporal(None, Some("reglas de la sub"));
-        let reglas = cargar_reglas_sin_cache(&workspace);
+        let reglas = buscar_reglas(&workspace, Some(&base));
         fs::remove_dir_all(&base).unwrap();
         assert_eq!(reglas.as_deref(), Some("reglas de la sub"));
     }
@@ -92,7 +102,7 @@ mod tests {
     #[test]
     fn f2_ausencia_no_rompe() {
         let (base, workspace) = arbol_temporal(None, None);
-        let reglas = cargar_reglas_sin_cache(&workspace);
+        let reglas = buscar_reglas(&workspace, Some(&base));
         fs::remove_dir_all(&base).unwrap();
         assert_eq!(reglas, None);
     }
@@ -102,7 +112,7 @@ mod tests {
         let (base, workspace) = arbol_temporal(Some("reglas de la raiz"), None);
         // Primera lectura puebla la caché; borramos el archivo y la segunda
         // llamada debe devolver la entrada cacheada (no re-leer del disco).
-        let primera = cargar_reglas(&workspace);
+        let primera = cargar_reglas_hasta(&workspace, Some(&base));
         // El AGENTS.md vive en la raíz (base/raiz), no en el padre directo.
         fs::remove_file(
             workspace
@@ -113,7 +123,7 @@ mod tests {
                 .join("AGENTS.md"),
         )
         .unwrap();
-        let segunda = cargar_reglas(&workspace);
+        let segunda = cargar_reglas_hasta(&workspace, Some(&base));
         fs::remove_dir_all(&base).unwrap();
         assert_eq!(primera, segunda);
         assert_eq!(primera.as_deref(), Some("reglas de la raiz"));
@@ -124,7 +134,7 @@ mod tests {
         // E2E determinista: AGENTS.md falso → loader → prompt ensamblado,
         // verificado dentro de [REGLAS] con fecha fija (sin modelo real).
         let (base, workspace) = arbol_temporal(Some("Regla 1: no borres archivos ajenos."), None);
-        let reglas = cargar_reglas_sin_cache(&workspace).unwrap();
+        let reglas = buscar_reglas(&workspace, Some(&base)).unwrap();
         let config = crate::run::turno_config_default(Some(workspace.clone()));
         let prompt =
             glory_harness_core::runtime::ensamblar_prompt_sistema(&config, &reglas, "2026-09-03");

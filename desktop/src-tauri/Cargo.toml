@@ -1,8 +1,12 @@
+# Workspace propio: independiente del CLI (core+cli) para que el gate del
+# taller no dependa de WebKitGTK.
+[workspace]
+
 [package]
 name = "glory-harness-desktop"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
 description = "Backend Tauri in-process de Glory Harness: la UI TS habla al núcleo real sin daemon ni simulación."
 
 [build-dependencies]

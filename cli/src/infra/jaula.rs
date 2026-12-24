@@ -243,6 +243,8 @@ pub fn denegar_por_riesgo(comando: &str) -> Result<Vec<String>, String> {
 /// `cwd` = raíz enjaulada (`en_raiz`); `None` hereda el cwd del proceso.
 pub fn construir_directo(comando: &str, cwd: Option<&PathBuf>) -> Result<Command, String> {
     let argv = denegar_por_riesgo(comando)?;
+    // `bin` solo lo usa la rama Windows (BUILTINS_CMD); en Linux es muerto.
+    #[cfg(windows)]
     let bin = normalizar_bin(&argv[0]);
     #[cfg(windows)]
     let mut c = if BUILTINS_CMD.contains(&bin.as_str()) {

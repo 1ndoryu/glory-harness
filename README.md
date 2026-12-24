@@ -155,15 +155,13 @@ release: `sesion_abierta` → stream de eventos → `turno_done` → `sesion_cer
 
 ## Gate
 
-```text
-npm run quality:setup    # evidencia release de los analyzers (nunca fabricada)
-npm run quality:doctor   # sentinel doctor --json --workspace .
-npm run quality:analyze  # sentinel analyze → .quality-reports/analyze.json
-```
+Gate oficial: `sentinela check` / `sentinela test` (el `npm run quality:*` de
+Sentinel/VarSense se retiró el 2026-12-14 y su `package.json` raíz se eliminó el
+2026-12-24; los scripts viejos quedan en `scripts/quality/`, fuera del gate).
 
-El checkout compartido de los analyzers vive en `area-trabajo/.quality-tools/`
-(declarado en `quality-tools.json` con commits fijos); la evidencia se genera
-por máquina en `.sentinel/release-evidence/` (gitignored).
+El workspace Rust es `core` + `cli`; el desktop Tauri (`desktop/src-tauri`) es
+su propio workspace (necesita WebKitGTK/glib, que el taller 66 no tiene) y se
+compila aparte con `scripts/desktop-compilar.ps1` o `tauri build`.
 
 ## Estado por fase (checklist en el plan)
 

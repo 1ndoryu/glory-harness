@@ -683,9 +683,11 @@ mod tests {
             .expect("escribir primera");
         let r = respaldo_llamadas(&sb);
 
-        // Sobrescritura con ruta que usa "./" y "\" → la relativa debe quedar
-        // normalizada ("sub/nota.txt", sin "./" ni backslashes).
-        sb.escribir(r".\sub\nota.txt", "cambiada")
+        // Sobrescritura con ruta no canónica → la relativa debe quedar
+        // normalizada ("sub/nota.txt", sin "./" ni backslashes). En Linux la
+        // barra invertida es un carácter de nombre, no separador.
+        let ruta_sucia = if cfg!(windows) { r".\sub\nota.txt" } else { "./sub/nota.txt" };
+        sb.escribir(ruta_sucia, "cambiada")
             .expect("escribir segunda");
         let llamadas = r.llamadas.lock().unwrap();
         assert_eq!(llamadas.len(), 1);
