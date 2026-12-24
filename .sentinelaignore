@@ -1,0 +1,5 @@
+# Legacy archivado (2026-12-24): fuera del gate.
+# - desktop/ui/: front legacy (ver desktop/ui/LEGACY.md); lo sustituye el front nuevo (24CA-1).
+# - scripts/quality/: gate Sentinel/VarSense retirado el 2026-12-14; el gate es sentinela.
+desktop/ui/
+scripts/quality/
