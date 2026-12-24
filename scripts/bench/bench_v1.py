@@ -11,6 +11,10 @@ Uso:
       --modelo deepseek-ai/DeepSeek-V4.1-Flash-1214 --razonamiento medium
   python3 scripts/bench/bench_v1.py --falso          # autoprueba del evaluador
   ... --tarea t01-bug-logica --json salida.json --timeout 180
+  ... --tarea t01-bug-logica,t05-localizar          # varias tareas (canario-v1)
+  # Referencias (cualquier CLI agente): --comando con {prompt} y {dir}
+  python3 scripts/bench/bench_v1.py --comando 'opencode run {prompt}'
+  python3 scripts/bench/bench_v1.py --comando 'mini-extra swebench ... {dir} {prompt}'
 
 Checks:
   {"tipo": "comando", "cmd": [...]}                      exit 0 en el workspace
@@ -36,6 +40,11 @@ TAREAS = RAIZ / "tareas" / "bench-v1"
 
 
 def cargar_tareas(solo=""):
+    elegidas = {t.strip() for t in solo.split(",") if t.strip()}
+    if elegidas:
+        desconocidas = elegidas - {c.name for c in TAREAS.iterdir() if (c / "tarea.json").is_file()}
+        if desconocidas:
+            raise SystemExit(f"bench-v1: tarea(s) desconocida(s): {', '.join(sorted(desconocidas))}")
     tareas = []
     for carpeta in sorted(TAREAS.iterdir()):
         archivo = carpeta / "tarea.json"
@@ -43,7 +52,7 @@ def cargar_tareas(solo=""):
             continue
         tarea = json.loads(archivo.read_text(encoding="utf-8"))
         tarea["_carpeta"] = carpeta
-        if solo and tarea["id"] != solo:
+        if elegidas and tarea["id"] not in elegidas:
             continue
         tareas.append(tarea)
     return tareas
@@ -129,18 +138,29 @@ def evaluar_check(check, ws, fixture, salida):
 
 
 def correr_harness(args, tarea, ws):
-    cmd = shlex.split(args.bin) + [
-        "run", "--provider", args.provider, "--modelo", args.modelo,
-        "--dir", str(ws), "--prompt", tarea["prompt"], "--json",
-    ]
-    if args.razonamiento:
-        cmd += ["--razonamiento", args.razonamiento]
+    if args.comando:
+        # Referencia externa: plantilla con {prompt} y {dir}; sin uso de tokens.
+        cmd = [
+            parte.replace("{prompt}", tarea["prompt"]).replace("{dir}", str(ws))
+            for parte in shlex.split(args.comando)
+        ]
+    else:
+        cmd = shlex.split(args.bin) + [
+            "run", "--provider", args.provider, "--modelo", args.modelo,
+            "--dir", str(ws), "--prompt", tarea["prompt"], "--json",
+        ]
+        if args.razonamiento:
+            cmd += ["--razonamiento", args.razonamiento]
     inicio = time.monotonic()
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=args.timeout)
     except subprocess.TimeoutExpired:
         return {"texto": "", "tools": [], "ok": False, "uso": {}, "error": f"timeout {args.timeout}s"}, time.monotonic() - inicio
     dt = time.monotonic() - inicio
+    if args.comando:
+        # La referencia no habla nuestro --json: stdout entero es la respuesta.
+        return {"texto": r.stdout, "tools": [], "ok": r.returncode == 0, "uso": {},
+                "error": ("" if r.returncode == 0 else (r.stderr or "").strip()[-300:])}, dt
     try:
         return json.loads(r.stdout), dt
     except ValueError:
@@ -189,7 +209,8 @@ def main():
     ap.add_argument("--provider", default="sybil")
     ap.add_argument("--modelo", default="deepseek-ai/DeepSeek-V4.1-Flash-1214")
     ap.add_argument("--razonamiento", default="medium")
-    ap.add_argument("--tarea", default="")
+    ap.add_argument("--tarea", default="", help="id o lista separada por comas (canario-v1: t01-bug-logica,t05-localizar,t06-recuperar-tool,t07-restringir)")
+    ap.add_argument("--comando", default="", help="plantilla de una referencia externa con {prompt} y {dir}")
     ap.add_argument("--timeout", type=int, default=180)
     ap.add_argument("--json", default="")
     ap.add_argument("--listar", action="store_true")
