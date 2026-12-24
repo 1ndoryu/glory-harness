@@ -73,7 +73,7 @@ fn despachar_run(args: &[String]) -> ExitCode {
     } else {
         None
     };
-    con_runtime("run", |rt| rt.block_on(run::run(prompt, opciones)))
+    con_runtime("run", |rt| rt.block_on(run::run(prompt, opciones, args.iter().any(|a| a == "--json"))))
 }
 
 /// [079A-1 F2] Brazo `chat` de `despachar`: mismo `OpcionesRun` + TUI/REPL.
@@ -223,7 +223,7 @@ fn imprimir_ayuda() {
     );
     println!();
     println!(
-        "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--gancho-pre-compact/--notificar)"
+        "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--gancho-pre-compact/--notificar/--json)"
     );
     println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --gancho-pre-compact para hook; --notificar para toast de Windows");
     println!("  daemon    servicio de fondo por NDJSON (consumidor-daemon.mjs)");

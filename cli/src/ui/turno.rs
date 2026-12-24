@@ -240,3 +240,42 @@ mod pruebas_uso {
         assert_eq!(uso.llamadas, 2);
     }
 }
+
+/// Salida de `run --json`: un objeto JSON con texto, tools, ok y uso.
+pub fn salida_json(salida: &crate::run::SalidaTurno) -> String {
+    serde_json::json!({
+        "texto": &salida.texto,
+        "tools": &salida.tools,
+        "ok": salida.ok,
+        "uso": {
+            "tokens_prompt": salida.uso.tokens_prompt,
+            "tokens_complecion": salida.uso.tokens_complecion,
+            "llamadas": salida.uso.llamadas,
+        }
+    })
+    .to_string()
+}
+
+#[cfg(test)]
+mod pruebas_json {
+    use super::*;
+
+    #[test]
+    fn salida_json_incluye_texto_tools_y_uso() {
+        let salida = crate::run::SalidaTurno {
+            texto: "hola".into(),
+            tools: vec!["file_read".into()],
+            ok: true,
+            uso: UsoTurno {
+                tokens_prompt: 10,
+                tokens_complecion: 2,
+                llamadas: 1,
+            },
+        };
+        let v: serde_json::Value = serde_json::from_str(&salida_json(&salida)).unwrap();
+        assert_eq!(v["texto"], "hola");
+        assert_eq!(v["tools"][0], "file_read");
+        assert_eq!(v["uso"]["tokens_prompt"], 10);
+        assert_eq!(v["uso"]["llamadas"], 1);
+    }
+}

@@ -30,7 +30,7 @@ use crate::ejecutor::EjecutorCliente;
 use crate::persistencia::PersistenciaMemoria;
 use crate::persistencia_sqlite::PersistenciaSqlite;
 use crate::servicio::sesion_config::leer_gancho_pre_compact;
-use crate::ui::turno::UsoTurno;
+use crate::ui::turno::{salida_json, UsoTurno};
 
 /// Opciones del subcomando `run`.
 #[derive(Clone, Default)]
@@ -540,9 +540,10 @@ pub async fn ejecutar_turno_run(
     }
 }
 
+
 /// Ejecuta el subcomando `run`. Lee el prompt de `--prompt` (o `--mensaje`)
 /// o de `--stdin`; imprime la respuesta. Devuelve `ExitCode`.
-pub async fn run(prompt: Option<String>, opciones: OpcionesRun) -> std::process::ExitCode {
+pub async fn run(prompt: Option<String>, opciones: OpcionesRun, json: bool) -> std::process::ExitCode {
     let Some(prompt) = prompt else {
         eprintln!("glory-harness run: falta --prompt \"...\" (o usa --stdin)");
         return std::process::ExitCode::from(2);
@@ -570,7 +571,9 @@ pub async fn run(prompt: Option<String>, opciones: OpcionesRun) -> std::process:
                 "[glory-harness] uso: {} prompt + {} completion tokens, {} llamada(s)",
                 salida.uso.tokens_prompt, salida.uso.tokens_complecion, salida.uso.llamadas
             );
-            if salida.ok {
+            if json {
+                println!("{}", salida_json(&salida));
+            } else if salida.ok {
                 println!("{}", salida.texto);
             }
             if salida.ok {
@@ -628,3 +631,4 @@ mod pruebas_ventana {
         assert_eq!(h.runtime.turno_config.contexto.max_ventana, 128_000);
     }
 }
+
