@@ -36,7 +36,7 @@ pub use persistencia_sqlite::{
     AccionRecuperada, EventoTurnoRegistrado, InfoConversacion, MetaConversacionPersistida,
     PersistenciaSqlite, Workspace,
 };
-pub use ui::turno::{historial_desde_persistencia, procesar_turno, TurnoResultado};
+pub use ui::turno::{historial_desde_persistencia, procesar_turno, TurnoResultado, UsoTurno};
 
 /// Carga `~/.glory-harness.env` si existe (formato `CLAVE=valor`,
 /// `#` = comentario). Solo define variables aún ausentes, así el entorno real
