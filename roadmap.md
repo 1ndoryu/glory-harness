@@ -1,12 +1,24 @@
 # Roadmap — glory-harness
 
-**Contexto.** Workspace Rust (`core` + `cli` + `desktop/src-tauri`) con UI Tauri 2; rama primaria `main` y gate `sentinela check`. El front actual (`desktop/ui`, TypeScript vanilla + Vite) y `scripts/quality/` (gate Sentinel/VarSense) quedan como legacy fuera del gate (`.sentinelaignore`, 2026-12-24); el front nuevo se hace desde cero (`24CA-1`). El desktop corre nativo en Linux (`scripts/desktop-correr-linux.sh`, tmux `gh-desktop`); el navegador interno WebView2 sigue siendo exclusivo de Windows.
+**Objetivo.** Alcanzar el estado del arte en harness de IA: primero el núcleo y el CLI; después la app de escritorio, ultra eficiente y completa como Claude Code y OpenCode. La interfaz no se hace hasta que la usuaria decida la identidad visual.
+
+**Orden.** 1) Núcleo + CLI funcionando bien (foco actual). 2) App de escritorio, cuando el CLI funcione bien.
+
+**Reglas de medida (todo lo medible):**
+- Rendimiento: superar a jcode (https://jcode.sh/) en uso de RAM y CPU.
+- Benchmarks: superar a mini-swe-agent (https://github.com/swe-agent/mini-swe-agent), opencode y jcode.
+- Coste: sin presupuesto de API; cualquier prueba usa el modelo más barato de la API de opencode. Benchmarking con el mínimo de ejecuciones: sin margen de error ni repeticiones frecuentes (si se consigue una API gratis, se usará).
+- Referencias (código abierto): jcode (rendimiento), opencode (código sólido; escritorio completo), mini-swe-agent (benchmark: 38 con glm 5.3 flash, igual que Claude Code con el mismo modelo y por encima de Claude con gpt luna 6).
+
+**Contexto técnico.** Workspace Rust (`core` + `cli` + `desktop/src-tauri`) con UI Tauri 2; rama `main` y gate `sentinela check`. El front actual (`desktop/ui`) y `scripts/quality/` quedan como legacy fuera del gate (`.sentinelaignore`, 2026-12-24). El desktop corre nativo en Linux (`scripts/desktop-correr-linux.sh`, tmux `gh-desktop`); el navegador interno WebView2 es exclusivo de Windows.
 
 ## Siguiente bloque
 
-- [ ] `24CA-1` — **Front nuevo desde cero (F0: stack, arquitectura y base).** Hecho cuando `Agente/documentacion/arquitectura/front-nuevo-2026-12-24.md` fije el stack, la arquitectura y la carpeta del front nuevo, y la base mínima compile (`tsc --noEmit` y `vite build` verdes) y la ventana Tauri abra con esa base. El front legacy (`desktop/ui/LEGACY.md`) no se toca; si el front nuevo ocupa `desktop/ui`, quitar `desktop/ui/` de `.sentinelaignore`.
+- Núcleo + CLI: foco actual; tareas por definir.
 
 ## Pendientes
+
+- [ ] `24CA-1` — **Front nuevo desde cero (F0: stack, arquitectura y base).** Depende de que el CLI funcione bien y de que la usuaria decida la identidad visual; no se hace interfaz antes. Hecho cuando `Agente/documentacion/arquitectura/front-nuevo-2026-12-24.md` fije el stack, la arquitectura y la carpeta del front nuevo, y la base mínima compile (`tsc --noEmit` y `vite build` verdes) y la ventana Tauri abra con esa base. El front legacy (`desktop/ui/LEGACY.md`) no se toca; si el front nuevo ocupa `desktop/ui`, quitar `desktop/ui/` de `.sentinelaignore`.
 
 - [ ] `16CA-1` — **Bajar a cero los 275 hallazgos de `sentinela check --all`.** Medido el 2026-12-24: 413 en total; 138 son legacy fuera del gate con `.sentinelaignore` (128 del front `desktop/ui` + 10 de `scripts/quality/`) y quedan 275 activos: cli/src 168, core/src 69, desktop/src-tauri 34, examples 4. Mayores: 74 `rusqlite-bloqueante-en-async`, 69 `anidacion-excesiva`, 37 `resultado-ignorado-rs`, 25 `archivo-enorme`, 22 `lock-a-traves-await-rs`, 11 `path-join-sin-canonicalize`. Plan: `../Agente/planes/plan-hallazgos-productos-2026-12-16.md` (ola 5). Hecho cuando `sentinela check --all` da 0, la compilación o el type-check pasan y las pruebas de lo tocado están en verde. · prioridad: media · urgencia: normal
 
