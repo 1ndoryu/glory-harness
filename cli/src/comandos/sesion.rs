@@ -8,7 +8,7 @@ use std::sync::Arc;
 use glory_harness_core::PersistenciaTurnos;
 use uuid::Uuid;
 
-use crate::persistencia_sqlite::{InfoConversacion, PersistenciaSqlite};
+use crate::persistencia_sqlite::{InfoConversacion, PersistenciaSqlite, UsoTurnoRecuperado};
 use crate::run::{abrir_tiendas_durables, OpcionesRun};
 
 /// Resultado del subcomando `session`: `Uso` = error de argumentos (exit 2).
@@ -122,7 +122,32 @@ async fn accion_ver(args: &[String]) -> Result<SalidaSesion, String> {
         };
         println!("[{quien}] {}", m.contenido);
     }
+    imprimir_uso(&tiendas, id);
     Ok(SalidaSesion::Ok)
+}
+
+/// Pie de `session ver`: tokens acumulados de los turnos persistidos de la
+/// conversación (sin línea si ningún turno registró uso).
+fn imprimir_uso(tiendas: &PersistenciaSqlite, id: Uuid) {
+    let Ok(usos) = tiendas.usos_turno_por_conversacion(id) else {
+        return;
+    };
+    if let Some(texto) = texto_uso(&usos) {
+        println!("{texto}");
+    }
+}
+
+/// Texto del pie de uso: suma tokens de los turnos; `None` si todo es 0.
+fn texto_uso(usos: &[UsoTurnoRecuperado]) -> Option<String> {
+    let prompt: u32 = usos.iter().map(|u| u.tokens_prompt).sum();
+    let complet: u32 = usos.iter().map(|u| u.tokens_complecion).sum();
+    if prompt == 0 && complet == 0 {
+        return None;
+    }
+    Some(format!(
+        "\n[uso] {} turno(s): {prompt} prompt + {complet} completion tokens",
+        usos.len()
+    ))
 }
 
 /// `session resume <id>`: abre el REPL sobre la conversación (el contexto se
@@ -177,5 +202,27 @@ mod tests {
         let id = Uuid::new_v4();
         let args = vec!["ver".to_string(), id.to_string()];
         assert_eq!(extraer_id(&args), Ok(id));
+    }
+}
+
+#[cfg(test)]
+mod pruebas_uso_ver {
+    use super::*;
+
+    fn uso(prompt: u32, complet: u32) -> UsoTurnoRecuperado {
+        UsoTurnoRecuperado {
+            turno_en: "t".into(),
+            provider: "glory".into(),
+            modelo: "m".into(),
+            tokens_prompt: prompt,
+            tokens_complecion: complet,
+        }
+    }
+
+    #[test]
+    fn texto_uso_suma_tokens_y_omite_ceros() {
+        let texto = texto_uso(&[uso(10, 2), uso(5, 3)]).unwrap();
+        assert!(texto.contains("2 turno(s): 15 prompt + 5 completion tokens"));
+        assert!(texto_uso(&[uso(0, 0)]).is_none());
     }
 }
