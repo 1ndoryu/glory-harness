@@ -21,7 +21,7 @@
 //! - `--version`/`-V` → versión del binario + contrato core.
 
 use glory_harness::cargar_env_usuario;
-use glory_harness::{chat, daemon, ejecutor, persistencia, run, sesion, tui, web};
+use glory_harness::{chat, daemon, ejecutor, models, persistencia, run, sesion, tui, web};
 use std::process::ExitCode;
 
 mod schedule_cmd;
@@ -153,15 +153,7 @@ fn despachar(args: Vec<String>) -> ExitCode {
                 .iter()
                 .position(|a| a == "--dir-ui")
                 .and_then(|i| args.get(i + 1).cloned())
-                .or_else(|| {
-                    /* Default: ../desktop/ui/dist relativo al binario */
-                    std::env::current_exe().ok().and_then(|p| {
-                        p.parent()
-                            .map(|p| p.join("../desktop/ui/dist"))
-                            .filter(|p| p.exists())
-                            .map(|p| p.to_string_lossy().into_owned())
-                    })
-                });
+                .or_else(dir_ui_por_defecto);
             let fixture = args.iter().any(|a| a == "--fixture");
             let secreto = args
                 .iter()
@@ -179,18 +171,22 @@ fn despachar(args: Vec<String>) -> ExitCode {
             listar_tools();
             ExitCode::SUCCESS
         }
+        Some("models") => {
+            models::listar_modelos(&args[1..]);
+            ExitCode::SUCCESS
+        }
         Some("doctor") => {
             doctor();
             ExitCode::SUCCESS
         }
         Some(other) => {
             eprintln!("glory-harness: subcomando desconocido '{other}'");
-            eprintln!("uso: glory-harness <run|chat|daemon|schedule|session|memoria|tools|doctor|--version>");
+            eprintln!("uso: glory-harness <run|chat|daemon|schedule|session|memoria|models|tools|doctor|--version>");
             ExitCode::from(2)
         }
         None => {
             eprintln!(
-                "glory-harness: falta subcomando (run|chat|daemon|schedule|session|memoria|tools|doctor|--version)"
+                "glory-harness: falta subcomando (run|chat|daemon|schedule|session|memoria|models|tools|doctor|--version)"
             );
             ExitCode::from(2)
         }
@@ -213,10 +209,17 @@ where
     }
 }
 
+/// Default de `--dir-ui`: `../desktop/ui/dist` relativo al binario, si existe.
+fn dir_ui_por_defecto() -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?.join("../desktop/ui/dist");
+    dir.exists().then(|| dir.to_string_lossy().into_owned())
+}
+
 /// [059A-22] Texto de `--help`, extraído del brazo para acotar `despachar`.
 fn imprimir_ayuda() {
     println!(
-        "uso: glory-harness <run|chat|daemon|schedule|session|memoria|tools|doctor|--version>"
+        "uso: glory-harness <run|chat|daemon|schedule|session|memoria|models|tools|doctor|--version>"
     );
     println!();
     println!(
@@ -228,6 +231,7 @@ fn imprimir_ayuda() {
     println!("  schedule  tareas programadas: <list|create|remove|logs|run>");
     println!("  session   conversaciones: <list|ver|resume|borrar> [id]");
     println!("  memoria   recuerdos: <listar|recordar|guardar|borrar|curar> [args]");
+    println!("  models    proveedores y modelos del catálogo (marca de clave)");
     println!("  tools     tools disponibles del núcleo");
     println!("  doctor    diagnóstico de configuración y proveedores");
     println!("  --version versión del CLI y del contrato core");
