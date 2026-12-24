@@ -1,0 +1,14 @@
+{
+  "id": "t03-refactor",
+  "titulo": "Refactorizar sin cambiar comportamiento",
+  "prompt": "Refactoriza la funcion mayores() de ordenar.py reemplazando el bucle while manual por una lista por comprension. El comportamiento no debe cambiar: los tests de test_ordenar.py deben seguir pasando.",
+  "evaluar": [
+    {"tipo": "comando", "cmd": ["python3", "-m", "unittest", "discover", "-q", "-s", ".", "-p", "test_ordenar.py"]},
+    {"tipo": "archivo_no_contiene", "ruta": "ordenar.py", "texto": "while"}
+  ],
+  "solucion": {
+    "archivos": {
+      "ordenar.py": "def mayores(lista, umbral):\n    return [n for n in lista if n > umbral]\n"
+    }
+  }
+}

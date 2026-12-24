@@ -1,0 +1,2 @@
+idea: refactorizar el login
+recordatorio: regalo de Ana

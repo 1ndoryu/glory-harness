@@ -1,0 +1,1 @@
+LIMITE_PAGINA = 20

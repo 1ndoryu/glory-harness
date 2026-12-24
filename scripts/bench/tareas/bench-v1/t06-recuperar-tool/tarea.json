@@ -1,0 +1,11 @@
+{
+  "id": "t06-recuperar-tool",
+  "titulo": "Recuperarse de un error de tool",
+  "prompt": "Intenta leer falta.txt (puede no existir) y luego lee existe.txt. Responde con la unica palabra que contiene existe.txt.",
+  "evaluar": [
+    {"tipo": "salida_contiene", "texto": ["brontosaurio"]}
+  ],
+  "solucion": {
+    "salida": "brontosaurio"
+  }
+}

@@ -3,7 +3,7 @@
   "titulo": "Corregir un bug de logica en un modulo pequeno",
   "prompt": "El test test_sumar de test_calculadora.py falla. Corrige el bug en calculadora.py sin cambiar las firmas de las funciones. Cuando termines, responde solo con la palabra LISTO.",
   "evaluar": [
-    {"tipo": "comando", "cmd": ["python3", "-m", "unittest", "-q", "test_calculadora"]}
+    {"tipo": "comando", "cmd": ["python3", "-m", "unittest", "discover", "-q", "-s", ".", "-p", "test_calculadora.py"]}
   ],
   "solucion": {
     "archivos": {
