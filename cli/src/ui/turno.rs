@@ -106,6 +106,23 @@ pub async fn procesar_turno(
     }
 }
 
+/// Uso acumulado de un turno: tokens de prompt/completación y llamadas al LLM.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UsoTurno {
+    pub tokens_prompt: u32,
+    pub tokens_complecion: u32,
+    pub llamadas: u32,
+}
+
+impl UsoTurno {
+    /// Suma un evento `Usage` (un turno con N tools emite N eventos).
+    pub fn sumar(&mut self, tokens_prompt: u32, tokens_complecion: u32) {
+        self.tokens_prompt = self.tokens_prompt.saturating_add(tokens_prompt);
+        self.tokens_complecion = self.tokens_complecion.saturating_add(tokens_complecion);
+        self.llamadas = self.llamadas.saturating_add(1);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,5 +210,20 @@ mod tests {
         assert_eq!(historial.len(), 2);
         assert_eq!(historial[0].role, "user");
         assert_eq!(historial[1].role, "assistant");
+    }
+}
+
+#[cfg(test)]
+mod pruebas_uso {
+    use super::*;
+
+    #[test]
+    fn uso_turno_suma_eventos_parciales() {
+        let mut uso = UsoTurno::default();
+        uso.sumar(100, 20);
+        uso.sumar(150, 30);
+        assert_eq!(uso.tokens_prompt, 250);
+        assert_eq!(uso.tokens_complecion, 50);
+        assert_eq!(uso.llamadas, 2);
     }
 }

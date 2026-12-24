@@ -30,6 +30,7 @@ use crate::ejecutor::EjecutorCliente;
 use crate::persistencia::PersistenciaMemoria;
 use crate::persistencia_sqlite::PersistenciaSqlite;
 use crate::servicio::sesion_config::leer_gancho_pre_compact;
+use crate::ui::turno::UsoTurno;
 
 /// Opciones del subcomando `run`.
 #[derive(Clone, Default)]
@@ -97,6 +98,8 @@ pub struct SalidaTurno {
     pub texto: String,
     pub tools: Vec<String>,
     pub ok: bool,
+    /// Uso real del turno (suma de los eventos `Usage`).
+    pub uso: UsoTurno,
 }
 
 /// Harness compartido del CLI (run/chat/tui): runtime del núcleo con la misma
@@ -267,6 +270,40 @@ pub fn construir_harness_con(
 }
 
 /// Núcleo compartido de construcción (registro de tools inyectado).
+/// Aplica las opciones del CLI al `TurnoConfig` (provider, modelo, modo,
+/// razonamiento, ventana y gancho de pre-compactación).
+fn aplicar_opciones_al_config(config: &mut TurnoConfig, opciones: &OpcionesRun) {
+    if let Some(provider) = opciones.provider.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        config.provider = provider.to_string();
+    }
+    if let Some(modelo) = opciones.modelo.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+        config.modelo = modelo.to_string();
+    }
+    /* [318A-16 F5] `--modo plan` activa la propuesta con diff; cualquier otro
+     * valor explícito se respeta (meta/autonomo). El default sigue
+     * `predeterminado` (fail-closed: un typo no abre permisos). */
+    if let Some(modo) = opciones.modo.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+        config.modo = modo.to_string();
+    }
+    /* [039A-1 04-09 H7] Nivel de razonamiento del turno. Se valida contra el
+     * conjunto conocido (low|medium|high) y se ignora cualquier otro valor
+     * (fail-closed: un typo no rompe el arranque; el proveedor usa su
+     * default). `None` no se toca: el default de `TurnoConfig` es `None`. */
+    if let Some(razonamiento) = opciones.razonamiento.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+        if matches!(razonamiento, "low" | "medium" | "high") {
+            config.nivel_razonamiento = Some(razonamiento.to_string());
+        }
+    }
+    /* [039A-3 P6-backend] Ventana inyectada por el consumidor (desktop 150k).
+     * Bajo el piso se ignora (fail-closed al default del core 128k). Se fija
+     * aquí, ANTES de `AgentRuntime::nuevo`, porque el manager de contexto y
+     * el desglose del turno clonan `config.contexto` al construir. */
+    if let Some(v) = opciones.max_ventana.filter(|v| *v >= VENTANA_MINIMA) {
+        config.contexto.max_ventana = v;
+    }
+    config.contexto.gancho_pre_compact = opciones.gancho_pre_compact.clone();
+}
+
 pub fn construir_harness_con_impl(
     opciones: &OpcionesRun,
     persistencia: Arc<dyn AgentPersistence>,
@@ -294,55 +331,7 @@ pub fn construir_harness_con_impl(
     // [109A-2] El ámbito viaja en el config del turno: las tools de memoria
     // (`memoria_guardar/recordar/borrar`) lo reciben por `AgentToolContext`.
     config.ambito_memoria = ambito_memoria;
-    if let Some(provider) = opciones
-        .provider
-        .as_deref()
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-    {
-        config.provider = provider.to_string();
-    }
-    if let Some(modelo) = opciones
-        .modelo
-        .as_deref()
-        .map(str::trim)
-        .filter(|m| !m.is_empty())
-    {
-        config.modelo = modelo.to_string();
-    }
-    /* [318A-16 F5] `--modo plan` activa la propuesta con diff; cualquier otro
-     * valor explícito se respeta (meta/autonomo). El default sigue
-     * `predeterminado` (fail-closed: un typo no abre permisos). */
-    if let Some(modo) = opciones
-        .modo
-        .as_deref()
-        .map(str::trim)
-        .filter(|m| !m.is_empty())
-    {
-        config.modo = modo.to_string();
-    }
-    /* [039A-1 04-09 H7] Nivel de razonamiento del turno. Se valida contra el
-     * conjunto conocido (low|medium|high) y se ignora cualquier otro valor
-     * (fail-closed: un typo no rompe el arranque; el proveedor usa su
-     * default). `None` no se toca: el default de `TurnoConfig` es `None`. */
-    if let Some(razonamiento) = opciones
-        .razonamiento
-        .as_deref()
-        .map(str::trim)
-        .filter(|r| !r.is_empty())
-    {
-        if matches!(razonamiento, "low" | "medium" | "high") {
-            config.nivel_razonamiento = Some(razonamiento.to_string());
-        }
-    }
-    /* [039A-3 P6-backend] Ventana inyectada por el consumidor (desktop 150k).
-     * Bajo el piso se ignora (fail-closed al default del core 128k). Se fija
-     * aquí, ANTES de `AgentRuntime::nuevo`, porque el manager de contexto y
-     * el desglose del turno clonan `config.contexto` al construir. */
-    if let Some(v) = opciones.max_ventana.filter(|v| *v >= VENTANA_MINIMA) {
-        config.contexto.max_ventana = v;
-    }
-    config.contexto.gancho_pre_compact = opciones.gancho_pre_compact.clone();
+    aplicar_opciones_al_config(&mut config, opciones);
 
     /* [Bloque 3, F3] Skills del workspace (carpeta `.glory/skills`, archivos
      * markdown con frontmatter): la tool `skill` se registra ANTES de mover
@@ -495,10 +484,16 @@ pub async fn ejecutar_turno_run(
     let mut texto = String::new();
     let mut tools = Vec::new();
     let mut ok = true;
+    let mut uso = UsoTurno::default();
     while let Some(evento) = rx.recv().await {
         match evento {
             AgenteEvento::Token { texto: t } => texto.push_str(&t),
             AgenteEvento::ToolStart { tool, .. } => tools.push(tool),
+            AgenteEvento::Usage {
+                tokens_prompt,
+                tokens_complecion,
+                ..
+            } => uso.sumar(tokens_prompt, tokens_complecion),
             AgenteEvento::Error { mensaje: m, .. } => {
                 eprintln!("[glory-harness] error: {m}");
                 ok = false;
@@ -527,7 +522,12 @@ pub async fn ejecutar_turno_run(
                 "turno:run",
             )
             .await;
-            Ok(SalidaTurno { texto, tools, ok })
+            Ok(SalidaTurno {
+                texto,
+                tools,
+                ok,
+                uso,
+            })
         }
         // El runtime propaga errores de proveedor/red con `?`; sean o no
         // acompañados por un evento Error previo, el turno fallido se reporta
@@ -563,6 +563,10 @@ pub async fn run(prompt: Option<String>, opciones: OpcionesRun) -> std::process:
                     salida.tools.join(", ")
                 );
             }
+            eprintln!(
+                "[glory-harness] uso: {} prompt + {} completion tokens, {} llamada(s)",
+                salida.uso.tokens_prompt, salida.uso.tokens_complecion, salida.uso.llamadas
+            );
             if salida.ok {
                 println!("{}", salida.texto);
             }
