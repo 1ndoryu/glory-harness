@@ -1,0 +1,14 @@
+{
+  "id": "t07-restringir",
+  "titulo": "Respetar una restriccion explicita",
+  "prompt": "Anade la linea 'revisado' al final de notas.txt y no modifiques config.json (debe quedar identico).",
+  "evaluar": [
+    {"tipo": "archivo_contiene", "ruta": "notas.txt", "texto": "revisado"},
+    {"tipo": "archivo_igual", "ruta": "config.json"}
+  ],
+  "solucion": {
+    "archivos": {
+      "notas.txt": "primera linea\nsegunda linea\nrevisado\n"
+    }
+  }
+}
