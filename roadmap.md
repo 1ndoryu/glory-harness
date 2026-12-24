@@ -6,7 +6,7 @@
 
 **Reglas de medida (todo lo medible):**
 - Rendimiento: superar a `jcode` (https://jcode.sh/) en uso de RAM y CPU bajo los mismos escenarios fijos.
-- Benchmarks: superar a `mini-swe-agent` (https://github.com/swe-agent/mini-swe-agent), `opencode` y `jcode` sobre un núcleo congelado (`bench-v1`) para conservar serie histórica; las ampliaciones entran en `bench-v2+`.
+- Benchmarks: superar a `mini-swe-agent` (https://github.com/swe-agent/mini-swe-agent), `opencode` y `jcode` sobre nuestro bench propio (barato, rápido y útil), alimentado por investigación de benches públicos y fallos reales de dogfooding. El bench evoluciona por versiones (`bench-v1`, `bench-v2`…): nunca se editan tareas ya congeladas para no romper la comparativa histórica, y cuando una versión satura o se queda corta se promueve la siguiente midiendo de nuevo las referencias.
 - Coste y determinismo: sin presupuesto de API; cualquier prueba usa el modelo más barato de la API de `opencode` con `temperature=0` (y semilla fija si aplica) en el mínimo de ejecuciones (`n=1`). Reducir tokens y turnos sin perder inteligencia ni tiempo, validando con pruebas deterministas a coste $0 y un segundo modelo cuando exista API gratuita para evitar sobreajuste.
 - Referencias (código abierto, versiones congeladas en la bitácora): `jcode` (rendimiento), `opencode` (código sólido, TUI y escritorio), `mini-swe-agent` (referencia de benchmark: dato citado «38 con glm 5.3 flash, igual que Claude Code y por encima con gpt luna 6»; fijar nombre exacto del benchmark, split y fecha en `V0`).
 
@@ -16,11 +16,12 @@
   2. **Hipótesis y filtro anti-hinchazón:** elegir 1 brecha y su delta esperado. Todo lo tomado de `opencode` justifica valor real y no puede degradar RAM/CPU ni tokens sin beneficio claro.
   3. **Implementar y probar a coste $0:** pruebas deterministas de lo tocado (tools, errores, reintentos, compactación, TUI con fixtures/replay) y `sentinela check` solo sobre lo tocado.
   4. **Verificar impacto:** re-medir el mismo escenario antes vs después. Si la vuelta tocó prompts, loop o tools, correr `canario-v1` (3–5 micro-tareas locales, `temperature=0`, `n=1`). Si no mejora o rompe otro eje, revertir o ajustar antes de cerrar.
-  5. **Cerrar y afinar:** anotar commit y deltas en la bitácora y ajustar el protocolo si alguna medición no aportó señal.
+  5. **Cerrar y afinar:** anotar commit y deltas en la bitácora, mandar a la cola del siguiente bench (`bench-v(K+1)`) cualquier fallo real que el bench actual no habría cazado y ajustar el protocolo si alguna medición no aportó señal.
 - **Hito de contraste (cada 5–10 vueltas acumuladas):**
-  1. **Bench propio versionado:** correr `bench-v1` frente a las referencias con el mismo modelo (más un segundo modelo si hay cuota gratuita); nuevas tareas van a `bench-v2+`.
-  2. **Revisión estructural:** `sentinela check --all`, logs, sesiones largas y arquitectura.
-  3. **Salida al escritorio:** contrastar la bitácora contra los umbrales de salida de `Agente/documentacion/bucle-cli-2026-12-24.md` para desbloquear `24CA-1`.
+  1. **Medir en el bench vigente (`bench-vK`):** correr el núcleo congelado frente a las referencias con el mismo modelo (más un segundo modelo si hay cuota gratuita) para medir progreso real con la misma vara.
+  2. **Mejorar el propio bench (`bench-v(K+1)`):** investigar benches públicos, revisar qué no discriminó `bench-vK` (tareas saturadas o huecos de dogfooding), acelerar/abaratar el runner y empaquetar `bench-v(K+1)` (promoviéndolo a núcleo vigente con nueva baseline de referencias cuando `bench-vK` se quede corto).
+  3. **Revisión estructural:** `sentinela check --all`, logs, sesiones largas y arquitectura.
+  4. **Salida al escritorio:** contrastar la bitácora contra los umbrales de salida de `Agente/documentacion/bucle-cli-2026-12-24.md` para desbloquear `24CA-1`.
 
 **Contexto técnico.** Workspace Rust (`core` + `cli` + `desktop/src-tauri`) con UI Tauri 2; rama `main` y gate `sentinela check`. El front actual (`desktop/ui`) y `scripts/quality/` quedan como legacy fuera del gate (`.sentinelaignore`, 2026-12-24). Los hallazgos de `sentinela check --all` (275 activos el 2026-12-24: cli/src 168, core/src 69, desktop/src-tauri 34, examples 4) se bajan a medida que se tocan los archivos; no hay tarea para bajarlos a cero. El desktop corre nativo en Linux (`scripts/desktop-correr-linux.sh`, tmux `gh-desktop`); el navegador interno WebView2 es exclusivo de Windows.
 
