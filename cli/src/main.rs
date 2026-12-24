@@ -42,9 +42,9 @@ fn opciones_run(args: &[String]) -> run::OpcionesRun {
         modelo: extraer_opcion(args, &["--modelo", "--model"]),
         dir: extraer_opcion(args, &["--dir", "--cwd", "--workspace"]).map(std::path::PathBuf::from),
         modo: extraer_opcion(args, &["--modo"]),
-        /* [039A-1 04-09 H7] El CLI run no expone flag de razonamiento:
-         * deja el default del proveedor (None → config intacta). */
-        razonamiento: None,
+        /* [24-12-2026] `--razonamiento low|medium|high` (bench y canario usan
+         * medium); sin flag queda None → default del proveedor. */
+        razonamiento: extraer_opcion(args, &["--razonamiento", "--reasoning"]),
         /* [039A-3 P6-backend] El CLI no inyecta ventana: None → default
          * del core (128k, intacto). Solo el desktop inyecta (150k). */
         max_ventana: None,
@@ -78,28 +78,7 @@ fn despachar_run(args: &[String]) -> ExitCode {
 
 /// [079A-1 F2] Brazo `chat` de `despachar`: mismo `OpcionesRun` + TUI/REPL.
 fn despachar_chat(args: &[String]) -> ExitCode {
-    let opciones = run::OpcionesRun {
-        provider: extraer_opcion(args, &["--provider", "--proveedor"]),
-        modelo: extraer_opcion(args, &["--modelo", "--model"]),
-        dir: extraer_opcion(args, &["--dir", "--cwd", "--workspace"]).map(std::path::PathBuf::from),
-        modo: extraer_opcion(args, &["--modo"]),
-        /* [039A-1 04-09 H7] El CLI chat/tui no expone flag de
-         * razonamiento: deja el default del proveedor. */
-        razonamiento: None,
-        /* [039A-3 P6-backend] Sin inyección de ventana en CLI (None →
-         * default del core 128k). */
-        max_ventana: None,
-        gancho_pre_compact: extraer_opcion(args, &["--gancho-pre-compact"])
-            .map(|comando| glory_harness_core::hooks::ComandoGancho {
-                comando,
-                args: Vec::new(),
-                timeout_ms: 0,
-            }),
-        /* [069A-3] Como en `run` (vale también para `session resume`,
-         * que reabre este mismo REPL). */
-        notificar: args.iter().any(|a| a == "--notificar"),
-        navegador: None,
-    };
+    let opciones = opciones_run(args);
     let usa_tui = args.iter().any(|a| a == "--tui");
     con_runtime("chat", |rt| {
         let res = if usa_tui {
@@ -223,9 +202,9 @@ fn imprimir_ayuda() {
     );
     println!();
     println!(
-        "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--gancho-pre-compact/--notificar/--json)"
+        "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--razonamiento/--gancho-pre-compact/--notificar/--json)"
     );
-    println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --gancho-pre-compact para hook; --notificar para toast de Windows");
+    println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --razonamiento low|medium|high; --gancho-pre-compact para hook; --notificar para toast de Windows");
     println!("  daemon    servicio de fondo por NDJSON (consumidor-daemon.mjs)");
     println!("  web       servidor HTTP local (--puerto/--dir-ui/--fixture/--secreto-sesion)");
     println!("  schedule  tareas programadas: <list|create|remove|logs|run>");
@@ -252,7 +231,7 @@ fn cmd_session(args: &[String]) -> ExitCode {
         modelo: extraer_opcion(args, &["--modelo", "--model"]),
         dir: extraer_opcion(args, &["--dir", "--cwd", "--workspace"]).map(std::path::PathBuf::from),
         modo: extraer_opcion(args, &["--modo"]),
-        razonamiento: None,
+        razonamiento: extraer_opcion(args, &["--razonamiento", "--reasoning"]),
         max_ventana: None,
         gancho_pre_compact: None,
         /* [069A-3] `session resume` reabre el REPL: admite el mismo flag. */

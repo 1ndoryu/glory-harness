@@ -14,3 +14,6 @@ pub mod sesion;
  * paths públicos (`comandos::web::…`) no cambian. */
 pub mod web;
 pub mod web_datos;
+
+#[cfg(test)]
+mod pruebas_run;
