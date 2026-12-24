@@ -8,10 +8,13 @@ Mide para glory-harness y jcode:
   2. Reposo: RSS y CPU del TUI tras S segundos sin entrada (PTY).
 """
 import argparse
+import fcntl
 import os
 import pty
 import statistics
+import struct
 import subprocess
+import termios
 import time
 
 GH = os.environ.get("GH", "/content/target/glory-harness/release/glory-harness")
@@ -75,8 +78,22 @@ def reposo(binario, etiqueta, segundos, args):
             os.execv(binario, [binario] + args)
         finally:
             os._exit(127)
+    try:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+    except OSError:
+        pass
     time.sleep(segundos)
     rss, cpu = leer_proc(pid)
+    salida = b""
+    try:
+        os.set_blocking(fd, False)
+        while True:
+            trozo = os.read(fd, 4096)
+            if not trozo:
+                break
+            salida += trozo
+    except OSError:
+        pass
     try:
         os.kill(pid, 15)
         os.waitpid(pid, 0)
@@ -86,27 +103,31 @@ def reposo(binario, etiqueta, segundos, args):
         os.close(fd)
     except OSError:
         pass
-    return etiqueta, rss, cpu
+    return etiqueta, rss, cpu, salida
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--reposo", type=int, default=30)
+    ap.add_argument("--solo", default="", help="solo este binario (glory-harness|jcode)")
     args = ap.parse_args()
     asegurar_jcode()
     for binario, etiqueta, tui in (
         (GH, "glory-harness", ["chat", "--tui"]),
         (JCODE, "jcode", []),
     ):
+        if args.solo and args.solo != etiqueta:
+            continue
         if not os.path.exists(binario):
             print(f"{etiqueta}: no existe {binario}")
             continue
         _, t, kb = arranque(binario, etiqueta, args.reps)
         print(f"{etiqueta} arranque --version: {t * 1000:.0f} ms, RSS {kb} KB")
-        _, rss, cpu = reposo(binario, etiqueta, args.reposo, tui)
+        _, rss, cpu, salida = reposo(binario, etiqueta, args.reposo, tui)
         if rss is None:
-            print(f"{etiqueta} reposo {args.reposo}s: sin proceso vivo")
+            cola = salida.decode("utf-8", "replace").strip().splitlines()[-3:]
+            print(f"{etiqueta} reposo {args.reposo}s: sin proceso vivo; salida: {' | '.join(cola)}")
         else:
             print(f"{etiqueta} reposo {args.reposo}s: RSS {rss} KB, CPU {cpu:.2f} s")
 
