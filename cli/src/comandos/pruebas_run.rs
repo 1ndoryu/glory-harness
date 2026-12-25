@@ -58,3 +58,10 @@ fn razonamiento_desconocido_se_ignora() {
     let h = harness_con(Some("turbo"), None);
     assert_eq!(h.runtime.turno_config.nivel_razonamiento, None);
 }
+
+#[test]
+fn max_turns_por_defecto_llega_al_runtime() {
+    let h = harness_con(None, None);
+    assert_eq!(h.config.max_turns, 20);
+    assert_eq!(h.runtime.turno_config.max_turns, 20);
+}
