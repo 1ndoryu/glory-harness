@@ -13,6 +13,7 @@ Uso:
   ... --tarea t01-bug-logica --json salida.json --timeout 180
   ... --tarea t01-bug-logica,t05-localizar          # varias tareas (canario-v1)
   # Referencias versionadas (plantilla, entorno y tokens incluidos)
+  python3 scripts/bench/bench_v1.py --ref opencode --modelo deepseek-ai/DeepSeek-V4.1-Flash-1214
   python3 scripts/bench/bench_v1.py --ref mini --modelo zai-org/GLM-5.3-Flash
   # Referencias ad hoc: --comando con {prompt} y {dir}
   python3 scripts/bench/bench_v1.py --comando 'opencode run {prompt}'
@@ -41,6 +42,9 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent
 TAREAS = RAIZ / "tareas" / "bench-v1"
 ENV_USUARIO = Path.home() / ".glory-harness.env"
+# opencode fijado del bench (1.19.6): la instalación global 1.19.4 tiene la DB
+# corrupta. Se instala con: npm install --prefix C:/tmp/oc-latest opencode-ai@1.19.6
+OPENCODE_BIN = os.environ.get("OPENCODE_BIN") or "C:/tmp/oc-latest/node_modules/opencode-ai/bin/opencode.exe"
 
 # Referencias fijadas (bitacora bucle-cli-2026-12-24.md). Cada adaptador define
 # el comando (con {prompt}, {dir}, {modelo}), el entorno (las claves entre
@@ -58,7 +62,17 @@ REFERENCIAS = {
         "trayectoria": ".mini.traj.json",
         "nota": "pide modelo naming: --modelo zai-org/GLM-5.3-Flash (DeepSeek no responde via litellm)",
     },
-    "opencode": {"bloqueado": "DB local corrupta y servicio devuelve 'Unexpected server error' (V15)"},
+    "opencode": {
+        "programa": [OPENCODE_BIN, "run", "--pure", "--auto", "--format", "json",
+                     "-m", "sybil/{modelo}", "{prompt}"],
+        "formato": "opencode-json",
+        "entorno": {"SYBIL_API_KEY": "{SYBIL_API_KEY}",
+                    "OPENCODE_CONFIG": str(RAIZ / "adaptadores" / "opencode-sybil.json"),
+                    "XDG_DATA_HOME": "{dir}/.xdg-data",
+                    "XDG_STATE_HOME": "{dir}/.xdg-state",
+                    "XDG_CACHE_HOME": "{dir}/.xdg-cache"},
+        "nota": "1.19.6 en C:/tmp/oc-latest (OPENCODE_BIN para cambiarlo); usa el proveedor sybil del config versionado",
+    },
     "jcode": {"bloqueado": "auth-test 401 y run se queda en 'sending request' (V15)"},
 }
 
@@ -84,11 +98,11 @@ def resolver_referencia(nombre):
     return ref
 
 
-def entorno_referencia(ref):
-    """os.environ mas las variables del adaptador; {VAR} se busca en entorno o .env."""
+def entorno_referencia(ref, ws):
+    """os.environ mas las variables del adaptador; {VAR} sale de entorno o .env y {dir} del workspace."""
     env = dict(os.environ)
     for clave, plantilla in ref.get("entorno", {}).items():
-        valor = plantilla
+        valor = plantilla.replace("{dir}", str(ws))
         if valor.startswith("{") and valor.endswith("}"):
             var = valor[1:-1]
             valor = env.get(var) or leer_clave_usuario(var)
@@ -239,7 +253,7 @@ def evaluar_check(check, ws, fixture, salida):
 def correr_harness(args, tarea, ws):
     ref = resolver_referencia(args.ref) if args.ref else None
     es_referencia = bool(ref or args.comando)
-    entorno = entorno_referencia(ref) if ref else None
+    entorno = entorno_referencia(ref, ws) if ref else None
     if ref:
         cmd = [
             parte.replace("{prompt}", tarea["prompt"]).replace("{dir}", str(ws)).replace("{modelo}", args.modelo)
@@ -273,15 +287,42 @@ def correr_harness(args, tarea, ws):
                 "error": f"timeout {args.timeout}s"}, time.monotonic() - inicio
     dt = time.monotonic() - inicio
     if es_referencia:
-        # La referencia no habla nuestro --json: stdout entero es la respuesta.
         uso = uso_de_referencia()
-        return {"texto": r.stdout, "tools": uso.get("tools", 0), "ok": r.returncode == 0, "uso": uso,
+        texto = r.stdout
+        if ref and ref.get("formato") == "opencode-json":
+            leido = interpretar_opencode_json(r.stdout)
+            texto, uso = leido["texto"], leido["uso"]
+        return {"texto": texto, "tools": uso.get("tools", 0), "ok": r.returncode == 0, "uso": uso,
                 "error": ("" if r.returncode == 0 else (r.stderr or "").strip()[-300:])}, dt
     try:
         return json.loads(r.stdout), dt
     except ValueError:
         return {"texto": r.stdout.strip(), "tools": [], "ok": r.returncode == 0, "uso": {},
                 "error": (r.stderr or "").strip()[-300:]}, dt
+
+
+def interpretar_opencode_json(salida):
+    """Eventos de `opencode run --format json`: texto final y uso por paso."""
+    textos, prompt, completion, llamadas, tools = [], 0, 0, 0, 0
+    for linea in salida.splitlines():
+        try:
+            evento = json.loads(linea)
+        except ValueError:
+            continue
+        tipo = evento.get("type", "")
+        parte = evento.get("part") or {}
+        if tipo == "text":
+            textos.append(parte.get("text") or "")
+        elif tipo == "step_finish":
+            tokens = parte.get("tokens") or {}
+            prompt += int(tokens.get("input") or 0)
+            completion += int(tokens.get("output") or 0)
+            llamadas += 1
+        if "tool" in tipo:
+            tools += 1
+    uso = {"tokens_prompt": prompt, "tokens_complecion": completion,
+           "llamadas": llamadas, "tools": tools}
+    return {"texto": "\n".join(textos), "uso": uso}
 
 
 def aplicar_solucion(tarea, ws):
