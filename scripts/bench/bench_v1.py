@@ -64,7 +64,7 @@ REFERENCIAS = {
     },
     "opencode": {
         "programa": [OPENCODE_BIN, "run", "--pure", "--auto", "--format", "json",
-                     "-m", "sybil/{modelo}", "{prompt}"],
+                     "--dir", "{dir}", "-m", "sybil/{modelo}", "{prompt}"],
         "formato": "opencode-json",
         "entorno": {"SYBIL_API_KEY": "{SYBIL_API_KEY}",
                     "OPENCODE_CONFIG": str(RAIZ / "adaptadores" / "opencode-sybil.json"),
@@ -253,7 +253,12 @@ def evaluar_check(check, ws, fixture, salida):
 def correr_harness(args, tarea, ws):
     ref = resolver_referencia(args.ref) if args.ref else None
     es_referencia = bool(ref or args.comando)
-    entorno = entorno_referencia(ref, ws) if ref else None
+    entorno = entorno_referencia(ref, ws) if ref else dict(os.environ)
+    if es_referencia:
+        # Git Bash exporta PWD del repo; si no se fija al workspace, tools como
+        # opencode resuelven rutas relativas contra el repo (ensuciaba fixtures).
+        entorno["PWD"] = str(ws)
+        entorno["OLDPWD"] = str(ws)
     if ref:
         cmd = [
             parte.replace("{prompt}", tarea["prompt"]).replace("{dir}", str(ws)).replace("{modelo}", args.modelo)
