@@ -81,16 +81,22 @@ impl AgentTool for ToolContentSearch {
         "content_search"
     }
     fn descripcion(&self) -> &'static str {
-        "Busca texto dentro de los archivos del workspace y devuelve coincidencias con número de línea.\nFORMATO DE SALIDA: una coincidencia por línea `ruta:linea:contenido` (ruta relativa al workspace); con `solo_archivos` solo la lista de rutas; el resumen declara el motor usado.\nMOTOR: índice de trigramas (tgrep) compilado dentro del programa, persistente por workspace y reconstruido solo cuando el workspace cambia: sin instalación ni configuración; si el índice no está disponible, recorrido local acotado de emergencia.\nSINTAXIS DEL PATRÓN: expresión regular (p. ej. `TODO|FIXME`, `fn nombre`); smart-case: sin mayúsculas → insensible a mayúsculas.\nLÍMITES: máx 50 coincidencias (`limite` 1-50, defecto 20); salida ~12 KB (se trunca con aviso); ficheros de más de 200 KB y binarios se omiten; misma lista negra de secretos que file_read.\nCUÁNDO USARLA: para localizar dónde aparece un símbolo, un texto o un marcador en el código; para localizar archivos por nombre usa file_search.\nERRORES: patrón vacío o sintaxis inválida; ruta fuera del workspace."
+        r#"Busca texto en los archivos del workspace y devuelve coincidencias con número de línea.
+FORMATO DE SALIDA: `ruta:linea:contenido` por coincidencia; con `solo_archivos`, solo rutas; el resumen declara el motor.
+MOTOR: índice de trigramas (tgrep) persistente; si falla, recorrido local acotado.
+SINTAXIS: expresión regular (p. ej. `TODO|FIXME`); smart-case sin mayúsculas.
+LÍMITES: máx 50 coincidencias (`limite` 1-50, defecto 20); salida ~12 KB; omite binarios, ficheros >200 KB y secretos.
+CUÁNDO USARLA: localizar símbolos o textos; para nombres usa file_search.
+ERRORES: patrón vacío o inválido; ruta fuera del workspace."#
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "patron": {"type": "string", "description": "Texto o expresión regular a buscar (p. ej. TODO|FIXME). Obligatorio."},
-                "glob": {"type": "string", "description": "Filtro simple de nombre: *.rs (extensión) o prefijo* . Opcional."},
+                "patron": {"type": "string", "description": "Texto o regex a buscar (p. ej. TODO|FIXME). Obligatorio."},
+                "glob": {"type": "string", "description": "Filtro de nombre: *.rs (extensión) o prefijo*. Opcional."},
                 "limite": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Máximo de coincidencias (defecto 20)."},
-                "solo_archivos": {"type": "boolean", "description": "true → solo rutas de fichero con coincidencia (defecto false)."}
+                "solo_archivos": {"type": "boolean", "description": "true → solo rutas con coincidencia (defecto false)."}
             },
             "required": ["patron"]
         })
@@ -155,7 +161,7 @@ impl AgentTool for ToolContentSearch {
         let salida = match control {
             ControlIndice::Lista(salida) => salida,
             ControlIndice::SinIndice(causa) => {
-                let halladas = recorrido_local(sandbox, &base, &expresion, glob.as_deref());
+                let halladas = local::recorrido_local(sandbox, &base, &expresion, glob.as_deref());
                 let motor = format!("recorrido local; índice no disponible: {causa}");
                 return Ok(responder(
                     &patron,
@@ -313,6 +319,7 @@ fn asegurar_y_consultar(entrada: &EntradaIndice) -> std::result::Result<SalidaIn
         .is_some_and(|m| m.raiz == entrada.base.to_string_lossy() && m.ficheros == foto);
     let mut reconstruido = false;
     if !vigente {
+        // Índice viejo: si falla el borrado, build_index lo reconstruye igual.
         let _ = std::fs::remove_dir_all(&entrada.dir);
         tgrep_core::builder::build_index(&entrada.base, Some(&entrada.dir), false, false, &[])
             .map_err(|err| format!("construir índice: {err}"))?;
@@ -406,9 +413,7 @@ fn verificar(
         /* Prefiltro barato por tamaño antes de leer (TOCTOU aceptado: si el
          * fichero crece entre el stat y la lectura, `leer` lo trunca). */
         let absoluta = base.join(rel_s.replace('/', std::path::MAIN_SEPARATOR_STR));
-        /* Contención real: se canoniza el candidato y se exige dentro de la
-         * base. Si el fichero desaparece entre el join y aquí (TOCTOU), se
-         * omite como en `leer`, sin romper la búsqueda. */
+        /* Contención real: canonicalize del candidato y exigir la base. */
         let contenida = std::fs::canonicalize(&absoluta)
             .ok()
             .filter(|c| c.starts_with(&base_canon));
@@ -430,101 +435,30 @@ fn verificar(
         if contenido.contains('\0') {
             continue;
         }
-        for (n, linea) in contenido.lines().enumerate() {
-            if expresion.is_match(linea) {
-                halladas.push(Coincidencia {
-                    ruta: rel_s.clone(),
-                    linea: n as u64 + 1,
-                    texto: recortar_linea(linea),
-                });
-                if halladas.len() >= limite {
-                    return (halladas, true);
-                }
-            }
+        acumular_coincidencias(expresion, &rel_s, &contenido, &mut halladas);
+        if halladas.len() >= limite {
+            return (halladas, true);
         }
     }
     (halladas, false)
 }
 
-/// Recorrido local acotado de emergencia (índice no disponible): misma
-/// confirmación por regex y misma lectura vía `sandbox.leer`.
-fn recorrido_local(
-    sandbox: &SandboxArchivos,
-    base: &Path,
+
+fn acumular_coincidencias(
     expresion: &regex::Regex,
-    glob: Option<&str>,
-) -> Vec<Coincidencia> {
-    struct Estado<'a> {
-        sandbox: &'a SandboxArchivos,
-        base: &'a Path,
-        expresion: &'a regex::Regex,
-        glob: Option<&'a str>,
-        ficheros: usize,
-        halladas: Vec<Coincidencia>,
-    }
-    fn visitar(estado: &mut Estado<'_>, dir: &Path, profundidad: usize) {
-        if profundidad > LOCAL_MAX_PROFUNDIDAD || estado.ficheros >= LOCAL_MAX_FICHEROS {
-            return;
-        }
-        let Ok(entradas) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entrada in entradas.flatten() {
-            if estado.ficheros >= LOCAL_MAX_FICHEROS {
-                return;
-            }
-            let ruta = entrada.path();
-            if ruta.is_dir() {
-                visitar(estado, &ruta, profundidad + 1);
-            } else if ruta.is_file() {
-                let Ok(rel) = ruta.strip_prefix(estado.base) else {
-                    continue;
-                };
-                let rel_s = rel.to_string_lossy().replace('\\', "/");
-                if let Some(g) = estado.glob {
-                    let nombre = rel_s.rsplit('/').next().unwrap_or(&rel_s);
-                    if nombre != g && !glob_simple(g, nombre) {
-                        continue;
-                    }
-                }
-                if entrada
-                    .metadata()
-                    .is_ok_and(|m| m.len() > CONTENT_MAX_BYTES_FICHERO)
-                {
-                    continue;
-                }
-                estado.ficheros += 1;
-                let Ok((contenido, _)) = estado
-                    .sandbox
-                    .leer(&rel_s, CONTENT_MAX_BYTES_FICHERO as usize)
-                else {
-                    continue;
-                };
-                if contenido.contains('\0') {
-                    continue;
-                }
-                for (n, linea) in contenido.lines().enumerate() {
-                    if estado.expresion.is_match(linea) {
-                        estado.halladas.push(Coincidencia {
-                            ruta: rel_s.clone(),
-                            linea: n as u64 + 1,
-                            texto: recortar_linea(linea),
-                        });
-                    }
-                }
-            }
+    rel_s: &str,
+    contenido: &str,
+    destino: &mut Vec<Coincidencia>,
+) {
+    for (n, linea) in contenido.lines().enumerate() {
+        if expresion.is_match(linea) {
+            destino.push(Coincidencia {
+                ruta: rel_s.to_string(),
+                linea: n as u64 + 1,
+                texto: recortar_linea(linea),
+            });
         }
     }
-    let mut estado = Estado {
-        sandbox,
-        base,
-        expresion,
-        glob,
-        ficheros: 0,
-        halladas: Vec::new(),
-    };
-    visitar(&mut estado, base, 0);
-    estado.halladas
 }
 
 /// Recorta una línea a `CONTENT_MAX_LINEA_CHARS` (por caracteres, no bytes).
@@ -560,223 +494,9 @@ fn formatear_rutas(rutas: &[&str]) -> String {
     rutas.join("\n")
 }
 
+#[path = "content_search_local.rs"]
+mod local;
+
 #[cfg(test)]
-mod pruebas {
-    use super::*;
-    use std::sync::Arc;
-
-    fn dir_aislada(nombre: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "gh-cs-{}-{}-{nombre}",
-            std::process::id(),
-            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("crear dir temporal");
-        dir
-    }
-
-    fn ctx_con_sandbox(
-        sandbox: Arc<SandboxArchivos>,
-        persistencia: &crate::contrato_tests::PersistenciaMock,
-    ) -> AgentToolContext<'_> {
-        AgentToolContext {
-            ambito_memoria: crate::ports::AmbitoMemoria::Global,
-            user_id: uuid::Uuid::new_v4(),
-            persistencia,
-            web_fetch: None,
-            web_search: None,
-            ai_provider: None,
-            sandbox_archivos: Some(sandbox),
-            dominio: None,
-            todo: None,
-            plan: None,
-            navegador: None,
-            conversacion_id: uuid::Uuid::nil(),
-            tx_eventos: None,
-        }
-    }
-
-    /// Limpia workspace e índice para no acumular temp entre corridas.
-    fn limpiar(dir: &Path, sandbox: &SandboxArchivos) {
-        let base = base_canonica(sandbox);
-        std::fs::remove_dir_all(dir_indice_para(&base)).ok();
-        std::fs::remove_dir_all(dir).ok();
-    }
-
-    #[tokio::test]
-    async fn encuentra_texto_con_indice_integrado() {
-        let dir = dir_aislada("integrado");
-        let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        sandbox
-            .escribir("a.rs", "fn registrar_tools_archivo() {}\n// nada\n")
-            .expect("seed a.rs");
-        sandbox
-            .escribir("b.txt", "registrar_tools_archivo aparece aquí\n")
-            .expect("seed b.txt");
-        let persistencia = crate::contrato_tests::PersistenciaMock::default();
-        let ctx = ctx_con_sandbox(Arc::new(sandbox), &persistencia);
-
-        let resultado = ToolContentSearch
-            .ejecutar(&ctx, json!({"patron": "registrar_tools_archivo"}))
-            .await
-            .expect("el motor integrado responde");
-        assert!(
-            resultado.contenido.contains("a.rs:1:"),
-            "coincidencia con línea: {}",
-            resultado.contenido
-        );
-        assert!(resultado.contenido.contains("b.txt:1:"));
-        assert!(
-            resultado.resumen.contains("[motor: tgrep integrado"),
-            "el resumen declara el motor: {}",
-            resultado.resumen
-        );
-        let sandbox2 = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        limpiar(&dir, &sandbox2);
-    }
-
-    #[tokio::test]
-    async fn respeta_glob_y_solo_archivos() {
-        let dir = dir_aislada("glob");
-        let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        sandbox
-            .escribir("main.rs", "llamada centinela_uno()\n")
-            .expect("seed rs");
-        sandbox
-            .escribir("nota.md", "centinela_uno también aquí\n")
-            .expect("seed md");
-        let persistencia = crate::contrato_tests::PersistenciaMock::default();
-        let ctx = ctx_con_sandbox(Arc::new(sandbox), &persistencia);
-
-        let resultado = ToolContentSearch
-            .ejecutar(
-                &ctx,
-                json!({"patron": "centinela_uno", "glob": "*.rs", "solo_archivos": true}),
-            )
-            .await
-            .expect("búsqueda con glob");
-        assert_eq!(resultado.contenido.trim(), "main.rs");
-        let sandbox2 = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        limpiar(&dir, &sandbox2);
-    }
-
-    #[tokio::test]
-    async fn ve_contenido_escrito_despues_del_primer_indice() {
-        let dir = dir_aislada("frescura");
-        let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        sandbox
-            .escribir("viejo.rs", "contenido inicial sin marca\n")
-            .expect("seed");
-        let persistencia = crate::contrato_tests::PersistenciaMock::default();
-        let ctx = ctx_con_sandbox(Arc::new(sandbox), &persistencia);
-
-        let primero = ToolContentSearch
-            .ejecutar(&ctx, json!({"patron": "marca_fresca"}))
-            .await
-            .expect("primera búsqueda");
-        assert!(primero.contenido.contains("Sin resultados"));
-
-        /* Escritura posterior a través del sandbox (misma sesión del
-         * agente): la siguiente búsqueda debe verla (rebuild por foto). */
-        let sandbox_escritor = ctx.sandbox_archivos.as_ref().expect("sandbox en contexto");
-        sandbox_escritor
-            .escribir("nuevo.rs", "aquí está la marca_fresca\n")
-            .expect("escritura posterior");
-        let segundo = ToolContentSearch
-            .ejecutar(&ctx, json!({"patron": "marca_fresca"}))
-            .await
-            .expect("segunda búsqueda");
-        assert!(
-            segundo.contenido.contains("nuevo.rs:1:"),
-            "ve la escritura posterior: {}",
-            segundo.contenido
-        );
-        assert!(
-            segundo.resumen.contains("índice reconstruido"),
-            "el resumen avisa del rebuild: {}",
-            segundo.resumen
-        );
-        let sandbox2 = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        limpiar(&dir, &sandbox2);
-    }
-
-    #[tokio::test]
-    async fn patron_vacio_e_invalido_fallan_cerrado() {
-        let dir = dir_aislada("args");
-        let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        let persistencia = crate::contrato_tests::PersistenciaMock::default();
-        let ctx = ctx_con_sandbox(Arc::new(sandbox), &persistencia);
-
-        let error = ToolContentSearch
-            .ejecutar(&ctx, json!({"patron": "   "}))
-            .await
-            .expect_err("patrón vacío → error");
-        assert!(error.to_string().contains("vacío"));
-        let error = ToolContentSearch
-            .ejecutar(&ctx, json!({"patron": "("}))
-            .await
-            .expect_err("sintaxis inválida → error");
-        assert!(error.to_string().contains("inválido"));
-        let sandbox2 = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        limpiar(&dir, &sandbox2);
-    }
-
-    #[tokio::test]
-    async fn ignora_binarios_y_secretos() {
-        let dir = dir_aislada("binsec");
-        let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        let mut binario = b"cabecera marca_oculta".to_vec();
-        binario.push(0);
-        binario.extend_from_slice(b"cola marca_oculta");
-        std::fs::write(dir.join("a.bin"), binario).expect("seed binario");
-        /* `.env` está en la lista negra de secretos: `escribir` lo
-         * rechaza, así que se siembra por filesystem para probar que la
-         * lectura de verificación lo excluye aunque esté indexado. */
-        std::fs::write(dir.join(".env"), "marca_oculta=secreto\n").expect("seed secreto");
-        sandbox
-            .escribir("ok.txt", "aquí sí hay marca_oculta\n")
-            .expect("seed texto");
-        let persistencia = crate::contrato_tests::PersistenciaMock::default();
-        let ctx = ctx_con_sandbox(Arc::new(sandbox), &persistencia);
-
-        let resultado = ToolContentSearch
-            .ejecutar(&ctx, json!({"patron": "marca_oculta"}))
-            .await
-            .expect("búsqueda");
-        assert!(
-            !resultado.contenido.contains("a.bin"),
-            "el binario no aparece: {}",
-            resultado.contenido
-        );
-        assert!(
-            !resultado.contenido.contains(".env"),
-            "el secreto no aflora: {}",
-            resultado.contenido
-        );
-        assert!(resultado.contenido.contains("ok.txt:1:"));
-        let sandbox2 = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        limpiar(&dir, &sandbox2);
-    }
-
-    #[tokio::test]
-    async fn alternancia_regex_funciona() {
-        let dir = dir_aislada("alternancia");
-        let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        sandbox
-            .escribir("t.rs", "// alfa: uno\n// beta: dos\n// nada\n")
-            .expect("seed");
-        let persistencia = crate::contrato_tests::PersistenciaMock::default();
-        let ctx = ctx_con_sandbox(Arc::new(sandbox), &persistencia);
-
-        let resultado = ToolContentSearch
-            .ejecutar(&ctx, json!({"patron": "alfa|beta"}))
-            .await
-            .expect("alternancia");
-        assert!(resultado.contenido.contains("t.rs:1:"));
-        assert!(resultado.contenido.contains("t.rs:2:"));
-        assert!(!resultado.contenido.contains("t.rs:3:"));
-        let sandbox2 = SandboxArchivos::nuevo(&dir).expect("sandbox");
-        limpiar(&dir, &sandbox2);
-    }
-}
+#[path = "tests_content_search.rs"]
+mod pruebas;

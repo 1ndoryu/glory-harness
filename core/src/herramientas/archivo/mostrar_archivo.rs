@@ -20,7 +20,10 @@ impl AgentTool for ToolMostrarArchivo {
         "mostrar_archivo"
     }
     fn descripcion(&self) -> &'static str {
-        "Muestra un archivo del workspace en el panel Files del escritorio (solo vista: abre la tab y lo previsualiza, sin editarlo).\nLÍMITES: solo rutas dentro del workspace que existan; archivos de secretos bloqueados (igual que file_read).\nCUÁNDO USARLA: cuando el usuario pide ver/abrir un archivo, o para enseñarle el archivo del que hablas sin editarlo.\nERRORES: ruta inexistente, fuera del workspace o bloqueada por secreto."
+        r#"Muestra un archivo del workspace en el panel Files del escritorio (solo vista, sin editarlo).
+LÍMITES: rutas existentes del workspace; secretos bloqueados (igual que file_read).
+CUÁNDO USARLA: si el usuario pide ver/abrir un archivo o para enseñarlo sin editarlo.
+ERRORES: ruta inexistente, fuera del workspace o bloqueada por secreto."#
     }
     fn schema(&self) -> Value {
         json!({

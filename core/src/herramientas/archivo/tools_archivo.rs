@@ -74,7 +74,11 @@ impl AgentTool for ToolFileRead {
         "file_read"
     }
     fn descripcion(&self) -> &'static str {
-        "Lee un archivo del workspace local y devuelve su contenido.\nFORMATO DE SALIDA: el contenido numerado por líneas (`1| ...`, como `cat -n`; con rango empieza en `offset_linea`) dentro de un bloque ``` (con aviso si se truncó); usa el número de la izquierda para citar `archivo:línea` sin contarlas a mano; con rango, el encabezado declara el rango leído (p. ej. líneas 1-40 de 200).\nLÍMITES: máx 1 MB por lectura (se trunca con aviso); con `offset_linea`/`limite_lineas` (1-based, obligatorios juntos) solo se lee esa ventana, de máximo 400 líneas, y se indica si hay más; solo rutas dentro del workspace; archivos de secretos bloqueados.\nCUÁNDO USARLA: antes de editar un archivo (file_patch/file_write) o para responder sobre código existente; para archivos grandes lee por rangos de ~40-400 líneas encadenando `offset_linea`. Para localizar archivos usa file_search.\nERRORES: ruta inexistente, fuera del workspace, bloqueada por secreto o rango fuera de límites."
+        r#"Lee un archivo del workspace y devuelve su contenido.
+FORMATO DE SALIDA: contenido numerado por líneas (`1| ...`, como `cat -n`; con rango empieza en `offset_linea`) en bloque ```; cita `archivo:línea` con ese número.
+LÍMITES: máx 1 MB; `offset_linea`/`limite_lineas` (1-based, juntos) leen hasta 400 líneas; solo rutas del workspace; secretos bloqueados.
+CUÁNDO USARLA: antes de editar o para responder sobre código; archivos grandes por rangos. Para localizar archivos usa file_search.
+ERRORES: ruta inexistente, fuera del workspace, secreto bloqueado o rango fuera de límites."#
     }
     fn schema(&self) -> Value {
         json!({
@@ -151,7 +155,11 @@ impl AgentTool for ToolFileWrite {
         "file_write"
     }
     fn descripcion(&self) -> &'static str {
-        "Escribe un archivo COMPLETO en el workspace (crea o sobrescribe). Requiere aprobación en modo predeterminado.\nREGLAS DE USO: archivo nuevo o reescritura de casi todo (~>= 80%) → file_write. Cambio puntual de < ~20% del archivo → file_patch (más seguro).\nFORMATO DE SALIDA: confirmación con ruta y bytes escritos.\nLÍMITES: contenido no vacío, máx 1 MB; solo rutas dentro del workspace.\nERRORES: ruta fuera del workspace o bloqueada por el sandbox."
+        r#"Escribe un archivo COMPLETO en el workspace (crea o sobrescribe). Requiere aprobación en modo predeterminado.
+REGLAS DE USO: archivo nuevo o reescritura de casi todo (~>= 80%) → file_write; cambio puntual de < ~20% → file_patch.
+FORMATO DE SALIDA: confirmación con ruta y bytes escritos.
+LÍMITES: contenido no vacío, máx 1 MB; solo rutas del workspace.
+ERRORES: ruta fuera del workspace o bloqueada por el sandbox."#
     }
     fn efecto(&self) -> bool {
         true
@@ -221,7 +229,11 @@ impl AgentTool for ToolFilePatch {
         "file_patch"
     }
     fn descripcion(&self) -> &'static str {
-        "Aplica un reemplazo puntual (buscar → reemplazar) dentro de un archivo. Requiere aprobación en modo predeterminado.\nREGLAS DE USO: cambio puntual de < ~20% del archivo → file_patch; crear o reescribir casi todo → file_write.\nREQUISITOS: 'buscar' debe ser texto EXACTO y ÚNICO en el archivo (respeta indentación). Si aparece N veces la tool falla con error claro: amplía el fragmento hasta que sea único o usa file_write.\nFORMATO DE SALIDA: confirmación con la ruta parcheada.\nERRORES: buscar vacío, no encontrado, o ambiguo (N ocurrencias)."
+        r#"Aplica un reemplazo puntual (buscar → reemplazar) en un archivo. Requiere aprobación en modo predeterminado.
+REGLAS DE USO: cambio puntual de < ~20% → file_patch; crear o reescribir casi todo → file_write.
+REQUISITOS: 'buscar' debe ser texto EXACTO y ÚNICO (respeta indentación); si aparece N veces falla: amplía el fragmento o usa file_write.
+FORMATO DE SALIDA: confirmación con la ruta parcheada.
+ERRORES: buscar vacío, no encontrado o ambiguo (N ocurrencias)."#
     }
     fn efecto(&self) -> bool {
         true
@@ -305,7 +317,11 @@ impl AgentTool for ToolFileSearch {
         "file_search"
     }
     fn descripcion(&self) -> &'static str {
-        "Busca archivos por nombre o patrón dentro del workspace y devuelve rutas relativas.\nFORMATO DE SALIDA: una ruta relativa por línea (máx 50).\nLÍMITES: profundidad 6, 2 MB agregados; ignora node_modules, target, .git, .next y dist. Patrones: subcadena ('main'), '*.rs' (termina en) o 'main*' (empieza por).\nCUÁNDO USARLA: localizar archivos antes de leer/editarlos; NO devuelve contenido.\nERRORES: sin resultados → 'Sin resultados.'"
+        r#"Busca archivos por nombre o patrón en el workspace y devuelve rutas relativas.
+FORMATO DE SALIDA: una ruta relativa por línea (máx 50).
+LÍMITES: profundidad 6, 2 MB; ignora node_modules, target, .git, .next y dist. Patrones: subcadena ('main'), '*.rs' (termina en) o 'main*' (empieza por).
+CUÁNDO USARLA: localizar archivos antes de leer/editarlos; NO devuelve contenido.
+ERRORES: sin resultados → 'Sin resultados.'"#
     }
     fn schema(&self) -> Value {
         json!({

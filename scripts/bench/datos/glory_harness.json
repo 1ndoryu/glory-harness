@@ -11,16 +11,25 @@
   "arranque_jcode_ms": 11.0,
   "arranque_nota": "Mediana de 3 de `--version` en Linux (V0); no es time-to-first-input/frame interactivo.",
   "system_prompt_tokens": 172,
-  "system_prompt_tokens_completo": 220,
-  "system_prompt_nota": "Core antes de [ENTORNO] (172 tok; 220 tok con fecha/workspace/git/modelo); o200k_base. jcode mide core sin contexto de runtime.",
-  "tool_schema_tokens": 5014,
+  "system_prompt_tokens_completo": 234,
+  "system_prompt_nota": "Core antes de [ENTORNO] (172 tok; 234 tok con fecha/workspace/git/modelo); o200k_base. jcode mide core sin contexto de runtime.",
+  "tool_schema_tokens": 4396,
   "tool_schema_tools": 20,
-  "tool_schema_nota": "JSON de tools de una petición real con AGENTE_MODO=local (20 tools); o200k_base.",
+  "tool_schema_nota": "JSON de tools de una petición real con AGENTE_MODO=local (20 tools); o200k_base. V23: 4396 tok, por debajo de los 4486 tok / 15 tools de jcode.",
   "optimizacion": {
     "json-unescape": null,
     "float-print": null,
     "utf16-transcode": null,
     "nota": "Pendiente de correr jcode-bench con glory-harness en la vuelta de bench V41."
+  },
+  "canario_v1": {
+    "fecha": "2026-12-25",
+    "modelo": "deepseek-ai/DeepSeek-V4.1-Flash-1214 (sybil)",
+    "pasan": 4, "total": 4,
+    "tokens_prompt": 94128, "tokens_complecion": 1172,
+    "tokens_cache": 66688, "cache_ratio": 0.7085,
+    "llamadas": 17, "tiempo_s": 28.8,
+    "nota": "V23 con el exe final: t01 7 llam., t05 3, t06 2, t07 5."
   },
   "bench_v1": {
     "fecha": "2026-12-25",
@@ -30,7 +39,7 @@
       "tokens_prompt": 323488, "tokens_complecion": 5511,
       "tokens_cache": 245120, "cache_ratio": 0.7577,
       "llamadas": 50, "tiempo_s": 125.1,
-      "nota": "t03 bloqueada por límite del proveedor; reintentada sola PASA (69 069+934, 60 416 caché 87,5%, 11 llamadas, 14,2 s)."
+      "nota": "t03 bloqueada por límite del proveedor; reintentada sola PASA (69 069+934, 60 416 caché 87,5%, 11 llamadas, 14,2 s). Medición V22; el bench completo se repite en V41."
     },
     "opencode": {
       "pasan": 10, "total": 10,

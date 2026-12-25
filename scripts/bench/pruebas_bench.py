@@ -97,7 +97,7 @@ class PaginaBench(unittest.TestCase):
                       "bench-v1", "Confidence stepping", "Hill-climbable goals"):
             self.assertIn(texto, html)
         self.assertIn("172 tok", html)
-        self.assertIn("5 014 tok", html)
+        self.assertIn("4 396 tok", html)
         self.assertIn("pendiente V41", html)
 
 
