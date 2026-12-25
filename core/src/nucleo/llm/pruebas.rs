@@ -254,6 +254,21 @@ fn dialecto_responses_solo_muse_spark_de_opencode_go() {
     assert!(url_solicitud("opencode-go", "gpt-5-nano").contains("chat/completions"));
 }
 
+/* [UNK F4] Override GLORY_URL_<PROVEEDOR>: URL completa (HTTP plano hacia relay) para
+ * invitados sin red directa; sin env manda la URL fija del proveedor. */
+#[test]
+fn override_glory_url_sustituye_la_url_fija() {
+    use crate::llm::modelo::url_solicitud;
+    std::env::set_var("GLORY_URL_DEEPSEEK", "http://llm.local/deepseek/chat/completions");
+    let url = url_solicitud("deepseek", "deepseek-v4-flash");
+    std::env::remove_var("GLORY_URL_DEEPSEEK");
+    assert_eq!(url, "http://llm.local/deepseek/chat/completions");
+    assert_eq!(
+        url_solicitud("deepseek", "deepseek-v4-flash"),
+        "https://api.deepseek.com/chat/completions"
+    );
+}
+
 /* [20-09-2026] Cuerpo Responses: items `input` tipados, sin temperature
  * (los modelos de razonamiento la rechazan) y `reasoning.summary:auto`
  * para pensamiento visible en vivo. */
