@@ -22,6 +22,16 @@ const FILE_SEARCH_MAX_RESULTADOS: usize = 50;
 const FILE_SEARCH_MAX_PROFUNDIDAD: usize = 6;
 const FILE_SEARCH_MAX_TAMANO_AGREGADO: u64 = 2 * 1024 * 1024; // 2MB
 
+/// Numera las líneas como `cat -n` (`   1| texto`) desde `inicio`: el modelo
+/// cuenta líneas mal de memoria y citaba `archivo:línea` equivocada (bench t05).
+fn numerar_lineas(texto: &str, inicio: u64) -> String {
+    let mut salida = String::with_capacity(texto.len() + texto.lines().count() * 6);
+    for (i, linea) in texto.lines().enumerate() {
+        salida.push_str(&format!("{:>4}| {}\n", inicio as usize + i, linea));
+    }
+    salida
+}
+
 pub struct ToolFileRead;
 
 #[async_trait]
@@ -30,7 +40,7 @@ impl AgentTool for ToolFileRead {
         "file_read"
     }
     fn descripcion(&self) -> &'static str {
-        "Lee un archivo del workspace local y devuelve su contenido.\nFORMATO DE SALIDA: el contenido crudo dentro de un bloque ``` (con aviso si se truncó); con rango, el encabezado declara el rango leído (p. ej. líneas 1-40 de 200).\nLÍMITES: máx 1 MB por lectura (se trunca con aviso); con `offset_linea`/`limite_lineas` (1-based, obligatorios juntos) solo se lee esa ventana, de máximo 400 líneas, y se indica si hay más; solo rutas dentro del workspace; archivos de secretos bloqueados.\nCUÁNDO USARLA: antes de editar un archivo (file_patch/file_write) o para responder sobre código existente; para archivos grandes lee por rangos de ~40-400 líneas encadenando `offset_linea`. Para localizar archivos usa file_search.\nERRORES: ruta inexistente, fuera del workspace, bloqueada por secreto o rango fuera de límites."
+        "Lee un archivo del workspace local y devuelve su contenido.\nFORMATO DE SALIDA: el contenido numerado por líneas (`1| ...`, como `cat -n`; con rango empieza en `offset_linea`) dentro de un bloque ``` (con aviso si se truncó); usa el número de la izquierda para citar `archivo:línea` sin contarlas a mano; con rango, el encabezado declara el rango leído (p. ej. líneas 1-40 de 200).\nLÍMITES: máx 1 MB por lectura (se trunca con aviso); con `offset_linea`/`limite_lineas` (1-based, obligatorios juntos) solo se lee esa ventana, de máximo 400 líneas, y se indica si hay más; solo rutas dentro del workspace; archivos de secretos bloqueados.\nCUÁNDO USARLA: antes de editar un archivo (file_patch/file_write) o para responder sobre código existente; para archivos grandes lee por rangos de ~40-400 líneas encadenando `offset_linea`. Para localizar archivos usa file_search.\nERRORES: ruta inexistente, fuera del workspace, bloqueada por secreto o rango fuera de límites."
     }
     fn schema(&self) -> Value {
         json!({
@@ -101,6 +111,7 @@ impl AgentTool for ToolFileRead {
             Some(rango) => format!("[lectura de {rango}]\n"),
             None => String::new(),
         };
+        let cuerpo = numerar_lineas(&contenido, offset.unwrap_or(1));
         let resumen = match &resumen_rango {
             Some(rango) => format!("lectura {} · {rango}", sandbox.ruta_presentable(ruta)),
             None => format!(
@@ -110,7 +121,7 @@ impl AgentTool for ToolFileRead {
             ),
         };
         Ok(AgentToolResult::ok(
-            format!("{cabecera}```\n{contenido}\n```{aviso}"),
+            format!("{cabecera}```\n{cuerpo}```{aviso}"),
             resumen,
         ))
     }
@@ -875,6 +886,30 @@ mod tests {
             !resultado.contenido.contains("[lectura de líneas"),
             "sin cabecera de rango"
         );
+        // Numerado desde 1 para citar archivo:línea directamente.
+        assert!(resultado.contenido.contains("   1| línea 1"));
+        assert!(resultado.contenido.contains("   3| línea 3"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn file_read_rango_numera_desde_offset() {
+        let dir = dir_aislada("f-numerado-rango");
+        let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
+        archivo_de_lineas(&sandbox, "grande.rs", 60);
+        let persistencia = crate::contrato_tests::PersistenciaMock::default();
+        let ctx = ctx_con_sandbox(Arc::new(sandbox), &persistencia);
+
+        let resultado = ToolFileRead
+            .ejecutar(
+                &ctx,
+                json!({"ruta": "grande.rs", "offset_linea": 41, "limite_lineas": 5}),
+            )
+            .await
+            .expect("lectura por rango");
+        assert!(resultado.contenido.contains("  41| línea 41"));
+        assert!(resultado.contenido.contains("  45| línea 45"));
+        assert!(!resultado.contenido.contains("   1| línea 1"));
         std::fs::remove_dir_all(&dir).ok();
     }
 }
