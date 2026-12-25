@@ -37,6 +37,8 @@ class InterpretarOpencodeJson(unittest.TestCase):
         self.assertEqual(leido["texto"], "hola")
         self.assertEqual(uso["tokens_prompt"], 7827 + 1792 + 671 + 100 + 21415)
         self.assertEqual(uso["tokens_complecion"], 12 + 8 + 5)
+        self.assertEqual(uso["tokens_cache"], 1792 + 21415)
+        self.assertEqual(uso["cache_ratio"], round((1792 + 21415) / (7827 + 1792 + 671 + 100 + 21415), 4))
         self.assertEqual(uso["llamadas"], 2)
         self.assertEqual(uso["tools"], 1)
 
@@ -45,6 +47,8 @@ class InterpretarOpencodeJson(unittest.TestCase):
         uso = bench_v1.interpretar_opencode_json(salida)["uso"]
         self.assertEqual(uso["tokens_prompt"], 100)
         self.assertEqual(uso["tokens_complecion"], 20)
+        self.assertEqual(uso["tokens_cache"], 0)
+        self.assertEqual(uso["cache_ratio"], 0.0)
         self.assertEqual(uso["llamadas"], 1)
 
     def test_lineas_invalidas_se_ignoran(self):
@@ -52,6 +56,36 @@ class InterpretarOpencodeJson(unittest.TestCase):
         uso = bench_v1.interpretar_opencode_json(salida)["uso"]
         self.assertEqual(uso["tokens_prompt"], 5)
         self.assertEqual(uso["llamadas"], 1)
+
+
+class RatioCache(unittest.TestCase):
+    def test_sin_prompt_es_cero(self):
+        self.assertEqual(bench_v1.ratio_cache(50, 0), 0.0)
+
+    def test_redondea_a_cuatro_decimales(self):
+        self.assertEqual(bench_v1.ratio_cache(2, 3), 0.6667)
+
+    def test_trayectoria_lee_cached_tokens(self):
+        import tempfile
+        datos = {"messages": [
+            {"role": "assistant", "extra": {"response": {"usage": {
+                "prompt_tokens": 1000, "completion_tokens": 10,
+                "prompt_tokens_details": {"cached_tokens": 800}}}}, "tool_calls": []},
+            {"role": "assistant", "extra": {"response": {"usage": {
+                "prompt_tokens": 500, "completion_tokens": 5,
+                "cache_read_input_tokens": 400}}}, "tool_calls": []},
+        ]}
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(datos, f)
+            ruta = f.name
+        try:
+            uso = bench_v1.uso_trayectoria(ruta)
+        finally:
+            Path(ruta).unlink(missing_ok=True)
+        self.assertEqual(uso["tokens_prompt"], 1500)
+        self.assertEqual(uso["tokens_cache"], 1200)
+        self.assertEqual(uso["cache_ratio"], 0.8)
+        self.assertEqual(uso["llamadas"], 2)
 
 
 class MencionaLinea(unittest.TestCase):

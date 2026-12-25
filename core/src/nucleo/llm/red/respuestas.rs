@@ -6,6 +6,7 @@
 //! 309A-3; el archivo superaba el límite + god-object).
 
 use super::super::modelo::{es_dialecto_responses, parsear_tool_calls};
+use super::super::stream::tokens_cacheados;
 use super::super::*;
 
 /// ¿La respuesta del proveedor es un stream SSE real? Guía el fallback
@@ -134,6 +135,7 @@ pub(super) async fn resultado_no_stream(
             .pointer("/usage/completion_tokens")
             .and_then(serde_json::Value::as_u64)
             .unwrap_or(0) as u32,
+        tokens_cache: tokens_cacheados(datos.get("usage").unwrap_or(&serde_json::Value::Null)),
         finish_reason: datos
             .pointer("/choices/0/finish_reason")
             .and_then(serde_json::Value::as_str)
@@ -248,6 +250,7 @@ fn resultado_responses_no_stream(
             .pointer("/usage/output_tokens")
             .and_then(serde_json::Value::as_u64)
             .unwrap_or(0) as u32,
+        tokens_cache: tokens_cacheados(datos.get("usage").unwrap_or(&serde_json::Value::Null)),
         finish_reason: match estado {
             "completed" => "stop".to_string(),
             "incomplete" => "length".to_string(),
@@ -406,6 +409,7 @@ pub(super) fn armar_resultado_chat(
                 .and_then(serde_json::Value::as_u64)
                 .unwrap_or(0) as u32
         },
+        tokens_cache: tokens_cacheados(datos.get("usage").unwrap_or(&serde_json::Value::Null)),
         finish_reason: if dialecto_responses {
             match datos.get("status").and_then(serde_json::Value::as_str) {
                 Some("completed") => "stop".to_string(),

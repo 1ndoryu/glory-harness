@@ -86,6 +86,7 @@ pub async fn procesar_turno(
                 provider,
                 ..
             } if provider.is_some() => uso.sumar(*tokens_prompt, *tokens_complecion),
+            AgenteEvento::UsageCache { tokens_cache } => uso.sumar_cache(*tokens_cache),
             /* [318A-17 B3-F5] Captura de eventos del turno para `/export`:
              * cada tool cerrada entra con su estado (ok/error), resumen y
              * diff opcional, igual que verá el Markdown. */
@@ -119,11 +120,13 @@ pub async fn procesar_turno(
     }
 }
 
-/// Uso acumulado de un turno: tokens de prompt/completación y llamadas al LLM.
+/// Uso acumulado de un turno: tokens de prompt/completación, tokens de prompt
+/// servidos desde la caché del proveedor y llamadas al LLM.
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UsoTurno {
     pub tokens_prompt: u32,
     pub tokens_complecion: u32,
+    pub tokens_cache: u32,
     pub llamadas: u32,
 }
 
@@ -133,6 +136,19 @@ impl UsoTurno {
         self.tokens_prompt = self.tokens_prompt.saturating_add(tokens_prompt);
         self.tokens_complecion = self.tokens_complecion.saturating_add(tokens_complecion);
         self.llamadas = self.llamadas.saturating_add(1);
+    }
+
+    /// Suma los tokens de prompt servidos desde la caché del proveedor.
+    pub fn sumar_cache(&mut self, tokens_cache: u32) {
+        self.tokens_cache = self.tokens_cache.saturating_add(tokens_cache);
+    }
+
+    /// Fracción del prompt servido desde la caché (0.0 si no hay prompt).
+    pub fn cache_ratio(&self) -> f64 {
+        if self.tokens_prompt == 0 {
+            return 0.0;
+        }
+        f64::from(self.tokens_cache) / f64::from(self.tokens_prompt)
     }
 }
 
@@ -235,9 +251,18 @@ mod pruebas_uso {
         let mut uso = UsoTurno::default();
         uso.sumar(100, 20);
         uso.sumar(150, 30);
+        uso.sumar_cache(80);
+        uso.sumar_cache(70);
         assert_eq!(uso.tokens_prompt, 250);
         assert_eq!(uso.tokens_complecion, 50);
+        assert_eq!(uso.tokens_cache, 150);
         assert_eq!(uso.llamadas, 2);
+        assert!((uso.cache_ratio() - 0.6).abs() < 1e-9);
+    }
+
+    #[test]
+    fn cache_ratio_sin_prompt_es_cero() {
+        assert_eq!(UsoTurno::default().cache_ratio(), 0.0);
     }
 }
 
@@ -250,6 +275,8 @@ pub fn salida_json(salida: &crate::run::SalidaTurno) -> String {
         "uso": {
             "tokens_prompt": salida.uso.tokens_prompt,
             "tokens_complecion": salida.uso.tokens_complecion,
+            "tokens_cache": salida.uso.tokens_cache,
+            "cache_ratio": (salida.uso.cache_ratio() * 10_000.0).round() / 10_000.0,
             "llamadas": salida.uso.llamadas,
         }
     })
@@ -269,6 +296,7 @@ mod pruebas_json {
             uso: UsoTurno {
                 tokens_prompt: 10,
                 tokens_complecion: 2,
+                tokens_cache: 5,
                 llamadas: 1,
             },
         };
@@ -276,6 +304,8 @@ mod pruebas_json {
         assert_eq!(v["texto"], "hola");
         assert_eq!(v["tools"][0], "file_read");
         assert_eq!(v["uso"]["tokens_prompt"], 10);
+        assert_eq!(v["uso"]["tokens_cache"], 5);
+        assert_eq!(v["uso"]["cache_ratio"], 0.5);
         assert_eq!(v["uso"]["llamadas"], 1);
     }
 }

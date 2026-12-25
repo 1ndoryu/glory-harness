@@ -205,12 +205,20 @@ impl LlmProviderService {
             return respuestas::resultado_no_stream(respuesta, proveedor, modelo, salidas.token).await;
         }
 
-        let (contenido, razonamiento, tool_calls, tokens_prompt, tokens_complecion, finish_reason, modelo_real) =
-            if dialecto_responses {
-                super::stream::hojear_responses_stream(respuesta, salidas).await?
-            } else {
-                super::stream::hojear_stream(respuesta, salidas).await?
-            };
+        let (
+            contenido,
+            razonamiento,
+            tool_calls,
+            tokens_prompt,
+            tokens_complecion,
+            tokens_cache,
+            finish_reason,
+            modelo_real,
+        ) = if dialecto_responses {
+            super::stream::hojear_responses_stream(respuesta, salidas).await?
+        } else {
+            super::stream::hojear_stream(respuesta, salidas).await?
+        };
         let tool_calls = parsear_tool_calls(tool_calls);
 
         /* Prioridad: modelo_real del SSE > modelo solicitado. */
@@ -226,6 +234,7 @@ impl LlmProviderService {
             tool_calls,
             tokens_prompt,
             tokens_complecion,
+            tokens_cache,
             finish_reason,
             provider: proveedor.to_string(),
             modelo: modelo_final,

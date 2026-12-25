@@ -111,13 +111,18 @@ def entorno_referencia(ref, ws):
     return env
 
 
+def ratio_cache(tokens_cache, tokens_prompt):
+    """Fracción del prompt servida desde caché (0.0 si no hubo prompt)."""
+    return round(tokens_cache / tokens_prompt, 4) if tokens_prompt else 0.0
+
+
 def uso_trayectoria(ruta):
     """Tokens, llamadas y tools del trajectory JSON de mini-swe-agent."""
     try:
         datos = json.loads(Path(ruta).read_text(encoding="utf-8", errors="replace"))
     except (OSError, ValueError):
         return {}
-    prompt = completion = llamadas = tools = 0
+    prompt = completion = cache = llamadas = tools = 0
     for mensaje in datos.get("messages", []):
         if mensaje.get("role") != "assistant":
             continue
@@ -125,12 +130,16 @@ def uso_trayectoria(ruta):
         if uso:
             prompt += int(uso.get("prompt_tokens") or 0)
             completion += int(uso.get("completion_tokens") or 0)
+            detalles = uso.get("prompt_tokens_details") or {}
+            cache += int(detalles.get("cached_tokens")
+                         or uso.get("cache_read_input_tokens") or 0)
             llamadas += 1
         tools += len(mensaje.get("tool_calls") or [])
     if not llamadas:
         stats = (datos.get("info") or {}).get("model_stats") or {}
         llamadas = int(stats.get("api_calls") or 0)
     return {"tokens_prompt": prompt, "tokens_complecion": completion,
+            "tokens_cache": cache, "cache_ratio": ratio_cache(cache, prompt),
             "llamadas": llamadas, "tools": tools}
 
 
@@ -315,9 +324,11 @@ def interpretar_opencode_json(salida):
     `cache.read`/`cache.write`; el total de prompt es la suma de los tres,
     igual que `usage.prompt_tokens` del harness. Contar solo `input` fue el
     error de V20 (opencode parecia usar 3,7x menos tokens de prompt).
-    `reasoning` es salida del modelo y suma a completion.
+    `reasoning` es salida del modelo y suma a completion. `cache.read` es lo
+    servido desde caché; `cache.write` es prompt nuevo que se guarda, no
+    acierto, así que el ratio es `cache.read / prompt total`.
     """
-    textos, prompt, completion, llamadas, tools = [], 0, 0, 0, 0
+    textos, prompt, completion, cache, llamadas, tools = [], 0, 0, 0, 0, 0
     for linea in salida.splitlines():
         try:
             evento = json.loads(linea)
@@ -329,15 +340,18 @@ def interpretar_opencode_json(salida):
             textos.append(parte.get("text") or "")
         elif tipo == "step_finish":
             tokens = parte.get("tokens") or {}
-            cache = tokens.get("cache") or {}
+            cache_paso = tokens.get("cache") or {}
+            leido = int(cache_paso.get("read") or 0)
             prompt += (int(tokens.get("input") or 0)
-                       + int(cache.get("read") or 0)
-                       + int(cache.get("write") or 0))
+                       + leido
+                       + int(cache_paso.get("write") or 0))
+            cache += leido
             completion += int(tokens.get("output") or 0) + int(tokens.get("reasoning") or 0)
             llamadas += 1
         if "tool" in tipo:
             tools += 1
     uso = {"tokens_prompt": prompt, "tokens_complecion": completion,
+           "tokens_cache": cache, "cache_ratio": ratio_cache(cache, prompt),
            "llamadas": llamadas, "tools": tools}
     return {"texto": "\n".join(textos), "uso": uso}
 
@@ -366,12 +380,16 @@ def correr_tarea(args, tarea):
     uso = datos.get("uso") or {}
     tools = datos.get("tools") or 0
     n_tools = tools if isinstance(tools, int) else len(tools)
+    tokens_prompt = uso.get("tokens_prompt", 0)
+    tokens_cache = uso.get("tokens_cache", 0)
     return {
         "id": tarea["id"],
         "paso": all(ok for ok, _ in checks),
         "tiempo_s": round(dt, 2),
-        "tokens_prompt": uso.get("tokens_prompt", 0),
+        "tokens_prompt": tokens_prompt,
         "tokens_complecion": uso.get("tokens_complecion", 0),
+        "tokens_cache": tokens_cache,
+        "cache_ratio": uso.get("cache_ratio", ratio_cache(tokens_cache, tokens_prompt)),
         "llamadas": uso.get("llamadas", 0),
         "tools": n_tools,
         "fallos": [d for ok, d in checks if not ok],
@@ -415,16 +433,22 @@ def main():
         if fila["error"]:
             extra += f" | error: {fila['error']}"
         print(f"{estado} {fila['id']}: {fila['tiempo_s']}s, {fila['tokens_prompt']}+{fila['tokens_complecion']} tok, "
+              f"{fila['tokens_cache']} caché ({fila['cache_ratio'] * 100:.1f}%), "
               f"{fila['llamadas']} llam., {fila['tools']} tools{extra}")
     pasan = sum(1 for r in resultados if r["paso"])
+    prompt_total = sum(r["tokens_prompt"] for r in resultados)
+    cache_total = sum(r["tokens_cache"] for r in resultados)
     total = {
         "bench": "bench-v1", "proveedor": args.provider, "modelo": args.modelo,
         "referencia": args.ref or ("comando" if args.comando else "glory-harness"),
         "pasan": pasan, "total": len(resultados), "tareas": resultados,
+        "tokens_prompt": prompt_total, "tokens_cache": cache_total,
+        "cache_ratio": ratio_cache(cache_total, prompt_total),
     }
     print(f"bench-v1: {pasan}/{len(resultados)} tareas resueltas, "
-          f"{sum(r['tokens_prompt'] for r in resultados)} prompt + "
+          f"{prompt_total} prompt + "
           f"{sum(r['tokens_complecion'] for r in resultados)} completion tokens, "
+          f"{cache_total} caché ({ratio_cache(cache_total, prompt_total) * 100:.1f}%), "
           f"{sum(r['llamadas'] for r in resultados)} llamadas")
     if args.json:
         Path(args.json).write_text(json.dumps(total, ensure_ascii=False, indent=2), encoding="utf-8")

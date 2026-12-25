@@ -259,6 +259,8 @@ pub struct AiStreamResult {
     pub tool_calls: Vec<AiToolCall>,
     pub tokens_prompt: u32,
     pub tokens_complecion: u32,
+    /// Tokens de prompt servidos desde la caché del proveedor (0 si no lo reporta).
+    pub tokens_cache: u32,
     pub finish_reason: String,
     pub provider: String,
     pub modelo: String,
@@ -287,6 +289,8 @@ pub struct AiChatResult {
     pub contenido: String,
     pub tokens_prompt: u32,
     pub tokens_complecion: u32,
+    /// Tokens de prompt servidos desde la caché del proveedor (0 si no lo reporta).
+    pub tokens_cache: u32,
     pub finish_reason: String,
     pub provider: String,
     pub modelo: String,

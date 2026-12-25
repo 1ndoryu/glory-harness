@@ -12,6 +12,114 @@ pub struct SalidasVivo<'a> {
     pub razonamiento: &'a mut (dyn FnMut(&str) + Send),
 }
 
+/// Captura el `model` real del SSE (el proveedor puede reportar un modelo
+/// distinto del solicitado) del primer chunk que lo traiga.
+fn capturar_modelo(evento: &serde_json::Value, modelo_real: &mut String) {
+    if !modelo_real.is_empty() {
+        return;
+    }
+    if let Some(m) = evento.get("model").and_then(serde_json::Value::as_str) {
+        if !m.is_empty() {
+            *modelo_real = m.to_string();
+        }
+    }
+}
+
+/// Aplica el bloque `usage` de una respuesta chat (stream o no-stream):
+/// prompt, completion y tokens de prompt servidos desde la caché.
+fn aplicar_uso_chat(
+    usage: &serde_json::Value,
+    tokens_prompt: &mut u32,
+    tokens_complecion: &mut u32,
+    tokens_cache: &mut u32,
+) {
+    *tokens_prompt = usage
+        .get("prompt_tokens")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0) as u32;
+    *tokens_complecion = usage
+        .get("completion_tokens")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0) as u32;
+    *tokens_cache = tokens_cacheados(usage);
+}
+
+/// Tokens de prompt servidos desde la caché del proveedor: OpenAI-compatible
+/// (`prompt_tokens_details.cached_tokens`), DeepSeek (`prompt_cache_hit_tokens`)
+/// y Responses/Anthropic (`input_tokens_details.cached_tokens`,
+/// `cache_read_input_tokens`). 0 si el proveedor no lo reporta.
+pub(crate) fn tokens_cacheados(usage: &serde_json::Value) -> u32 {
+    usage
+        .pointer("/prompt_tokens_details/cached_tokens")
+        .or_else(|| usage.get("prompt_cache_hit_tokens"))
+        .or_else(|| usage.pointer("/input_tokens_details/cached_tokens"))
+        .or_else(|| usage.get("cache_read_input_tokens"))
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0) as u32
+}
+
+/// Guarda el `finish_reason` del chunk si viene con valor real (no vacío ni
+/// `"null"`); el último gana.
+fn capturar_finish_reason(evento: &serde_json::Value, finish_reason: &mut String) {
+    let Some(fr) = evento
+        .pointer("/choices/0/finish_reason")
+        .and_then(serde_json::Value::as_str)
+    else {
+        return;
+    };
+    if !fr.is_empty() && fr != "null" {
+        *finish_reason = fr.to_string();
+    }
+}
+
+/// Error de lectura del stream del proveedor (el error de red va en el
+/// detalle; la causa se deja al llamador).
+fn error_lectura_stream(error: impl std::fmt::Display) -> Error {
+    Error::Proveedor {
+        detalle: format!("Error leyendo el stream del proveedor: {error}"),
+        causa: None,
+    }
+}
+
+/// Aplica un `delta` del SSE chat al acumulado: texto (con cancelación),
+/// pensamiento y tool calls. Devuelve `Cancelado` si `on_token` corta.
+fn aplicar_delta_chat(
+    delta: &serde_json::Value,
+    contenido: &mut String,
+    razonamiento: &mut String,
+    tool_calls: &mut Vec<serde_json::Value>,
+    on_token: &mut (dyn FnMut(&str) -> bool + Send),
+    on_razonamiento: &mut (dyn FnMut(&str) + Send),
+) -> Result<(), Error> {
+    if let Some(texto_delta) = delta.get("content").and_then(serde_json::Value::as_str) {
+        contenido.push_str(texto_delta);
+        /* Fase 4: cancelación real — si el cliente cortó el SSE, dejar de
+         * consumir el stream del proveedor de inmediato. */
+        if !on_token(texto_delta) {
+            return Err(Error::Cancelado);
+        }
+    }
+    /* [20-09-2026] Fallback `delta.reasoning`: algunos gateways
+     * OpenAI-compatibles emiten el pensamiento en `reasoning` en vez de
+     * `reasoning_content`. Solo strings (no bloques). */
+    let pensado = delta
+        .get("reasoning_content")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| delta.get("reasoning").and_then(serde_json::Value::as_str));
+    if let Some(pensado) = pensado {
+        /* [129A-2] En vivo para el summary abierto del front; el acumulado
+         * completo sigue saliendo en la tupla. */
+        razonamiento.push_str(pensado);
+        on_razonamiento(pensado);
+    }
+    if let Some(calls) = delta.get("tool_calls").and_then(serde_json::Value::as_array) {
+        for call in calls {
+            fusionar_tool_call(tool_calls, call);
+        }
+    }
+    Ok(())
+}
+
 /* El bucle SSE aplanado en un helper: solo consume el stream, acumula
  * content/token usage/tool_calls/finish_reason y gestiona la cancelación
  * (on_token -> false). Devuelve la tupla cruda que ejecutar_request_stream
@@ -22,7 +130,7 @@ pub struct SalidasVivo<'a> {
 pub(crate) async fn hojear_stream(
     respuesta: reqwest::Response,
     salidas: SalidasVivo<'_>,
-) -> Result<(String, String, Vec<serde_json::Value>, u32, u32, String, String), Error> {
+) -> Result<(String, String, Vec<serde_json::Value>, u32, u32, u32, String, String), Error> {
     /* Los callbacks viajan juntos: se desestructuran para llamar sin
      * pelear con el borrow de `salidas`. */
     let SalidasVivo {
@@ -37,6 +145,7 @@ pub(crate) async fn hojear_stream(
     let mut tool_calls: Vec<serde_json::Value> = Vec::new();
     let mut tokens_prompt = 0u32;
     let mut tokens_complecion = 0u32;
+    let mut tokens_cache = 0u32;
     let mut finish_reason = String::new();
     let mut modelo_real = String::new();
 
@@ -51,75 +160,33 @@ pub(crate) async fn hojear_stream(
         let fin = trozo.is_none();
         let texto = match trozo {
             Some(Ok(chunk)) => String::from_utf8_lossy(&chunk).into_owned(),
-            Some(Err(error)) => {
-                return Err(Error::Proveedor {
-                    detalle: format!("Error leyendo el stream del proveedor: {error}"),
-                    causa: None,
-                });
-            }
+            Some(Err(error)) => return Err(error_lectura_stream(error)),
             None => String::new(),
         };
         for evento in bufer.eventos(&texto, fin) {
-            /* [069A-7 06-09-2026] Capturar `model` del SSE (glory API reporta
-             * el modelo real que eligi├│ su router auto). Se toma del primer
+            /* [069A-7 06-09-2026] Capturar `model` del SSE (el proveedor
+             * reporta el modelo real que respondió). Se toma del primer
              * chunk que lo incluya. */
-            if modelo_real.is_empty() {
-                if let Some(m) = evento.get("model").and_then(serde_json::Value::as_str) {
-                    if !m.is_empty() {
-                        modelo_real = m.to_string();
-                    }
-                }
-            }
+            capturar_modelo(&evento, &mut modelo_real);
             if let Some(usage) = evento.get("usage") {
-                tokens_prompt = usage
-                    .get("prompt_tokens")
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(0) as u32;
-                tokens_complecion = usage
-                    .get("completion_tokens")
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(0) as u32;
+                aplicar_uso_chat(
+                    usage,
+                    &mut tokens_prompt,
+                    &mut tokens_complecion,
+                    &mut tokens_cache,
+                );
             }
             if let Some(delta) = evento.pointer("/choices/0/delta") {
-                if let Some(texto_delta) = delta.get("content").and_then(serde_json::Value::as_str)
-                {
-                    contenido.push_str(texto_delta);
-                    /* Fase 4: cancelaci├│n real ÔÇö si el cliente cort├│ el SSE,
-                     * dejar de consumir el stream del proveedor de inmediato. */
-                    if !on_token(texto_delta) {
-                        return Err(Error::Cancelado);
-                    }
-                }
-                /* [20-09-2026] Fallback `delta.reasoning`: algunos gateways
-                 * OpenAI-compatibles emiten el pensamiento en `reasoning` en
-                 * vez de `reasoning_content`. Solo strings (no bloques). */
-                let pensado = delta
-                    .get("reasoning_content")
-                    .and_then(serde_json::Value::as_str)
-                    .or_else(|| delta.get("reasoning").and_then(serde_json::Value::as_str));
-                if let Some(pensado) = pensado {
-                    /* [129A-2] En vivo para el summary abierto del front; el
-                     * acumulado completo sigue saliendo en la tupla. */
-                    razonamiento.push_str(pensado);
-                    on_razonamiento(pensado);
-                }
-                if let Some(calls) = delta
-                    .get("tool_calls")
-                    .and_then(serde_json::Value::as_array)
-                {
-                    for call in calls {
-                        fusionar_tool_call(&mut tool_calls, call);
-                    }
-                }
+                aplicar_delta_chat(
+                    delta,
+                    &mut contenido,
+                    &mut razonamiento,
+                    &mut tool_calls,
+                    &mut *on_token,
+                    &mut *on_razonamiento,
+                )?;
             }
-            if let Some(fr) = evento
-                .pointer("/choices/0/finish_reason")
-                .and_then(serde_json::Value::as_str)
-            {
-                if !fr.is_empty() && fr != "null" {
-                    finish_reason = fr.to_string();
-                }
-            }
+            capturar_finish_reason(&evento, &mut finish_reason);
         }
         if fin {
             break;
@@ -132,6 +199,7 @@ pub(crate) async fn hojear_stream(
         tool_calls,
         tokens_prompt,
         tokens_complecion,
+        tokens_cache,
         finish_reason,
         modelo_real,
     ))
@@ -159,16 +227,11 @@ fn aplicar_evento_response(
     modelo_real: &mut String,
     tokens_prompt: &mut u32,
     tokens_complecion: &mut u32,
+    tokens_cache: &mut u32,
     finish_reason: &mut String,
 ) {
     if let Some(resp) = evento.get("response") {
-        if modelo_real.is_empty() {
-            if let Some(m) = resp.get("model").and_then(serde_json::Value::as_str) {
-                if !m.is_empty() {
-                    *modelo_real = m.to_string();
-                }
-            }
-        }
+        capturar_modelo(resp, modelo_real);
         /* [20-09-2026] El uso viaja en el evento terminal...
          * pero el terminal NO siempre es `completed`: con
          * presupuesto agotado el gateway cierra con
@@ -187,6 +250,7 @@ fn aplicar_evento_response(
             {
                 *tokens_complecion = salida as u32;
             }
+            *tokens_cache = tokens_cacheados(usage);
         }
         if tipo == "response.completed" || tipo == "response.incomplete" {
             let estado = resp
@@ -241,26 +305,26 @@ fn aplicar_delta_razonamiento(
 /* [309A-3] Item terminado: solo `function_call` va a tool_calls (extraido
  * de `hojear_responses_stream`). */
 fn aplicar_item_terminado(evento: &serde_json::Value, tool_calls: &mut Vec<serde_json::Value>) {
-    if let Some(item) = evento.get("item") {
-        if item.get("type").and_then(serde_json::Value::as_str)
-            == Some("function_call")
-        {
-            tool_calls.push(serde_json::json!({
-                "id": item.get("call_id"),
-                "type": "function",
-                "function": {
-                    "name": item.get("name"),
-                    "arguments": item.get("arguments"),
-                },
-            }));
-        }
+    let Some(item) = evento.get("item") else {
+        return;
+    };
+    if item.get("type").and_then(serde_json::Value::as_str) != Some("function_call") {
+        return;
     }
+    tool_calls.push(serde_json::json!({
+        "id": item.get("call_id"),
+        "type": "function",
+        "function": {
+            "name": item.get("name"),
+            "arguments": item.get("arguments"),
+        },
+    }));
 }
 
 pub(crate) async fn hojear_responses_stream(
     respuesta: reqwest::Response,
     salidas: SalidasVivo<'_>,
-) -> Result<(String, String, Vec<serde_json::Value>, u32, u32, String, String), Error> {
+) -> Result<(String, String, Vec<serde_json::Value>, u32, u32, u32, String, String), Error> {
     let SalidasVivo {
         token: on_token,
         razonamiento: on_razonamiento,
@@ -270,6 +334,7 @@ pub(crate) async fn hojear_responses_stream(
     let mut tool_calls: Vec<serde_json::Value> = Vec::new();
     let mut tokens_prompt = 0u32;
     let mut tokens_complecion = 0u32;
+    let mut tokens_cache = 0u32;
     let mut finish_reason = String::new();
     let mut modelo_real = String::new();
 
@@ -284,12 +349,7 @@ pub(crate) async fn hojear_responses_stream(
         let fin = trozo.is_none();
         let texto = match trozo {
             Some(Ok(chunk)) => String::from_utf8_lossy(&chunk).into_owned(),
-            Some(Err(error)) => {
-                return Err(Error::Proveedor {
-                    detalle: format!("Error leyendo el stream del proveedor: {error}"),
-                    causa: None,
-                });
-            }
+            Some(Err(error)) => return Err(error_lectura_stream(error)),
             None => String::new(),
         };
         for evento in bufer.eventos(&texto, fin) {
@@ -299,25 +359,26 @@ pub(crate) async fn hojear_responses_stream(
                 .unwrap_or("");
             match tipo {
                 "response.created" | "response.in_progress" | "response.completed"
-                | "response.failed" | "response.incomplete" => {
-                    aplicar_evento_response(
-                        &evento,
-                        tipo,
-                        &mut modelo_real,
-                        &mut tokens_prompt,
-                        &mut tokens_complecion,
-                        &mut finish_reason,
-                    )
-                }
-                "response.output_text.delta" => {
-                    aplicar_delta_texto(&evento, &mut contenido, &mut *on_token)?
-                }
-                "response.reasoning_summary_text.delta" => {
-                    aplicar_delta_razonamiento(&evento, &mut razonamiento, &mut *on_razonamiento)
-                }
-                "response.output_item.done" => {
-                    aplicar_item_terminado(&evento, &mut tool_calls)
-                }
+                | "response.failed" | "response.incomplete" => aplicar_evento_response(
+                    &evento,
+                    tipo,
+                    &mut modelo_real,
+                    &mut tokens_prompt,
+                    &mut tokens_complecion,
+                    &mut tokens_cache,
+                    &mut finish_reason,
+                ),
+                "response.output_text.delta" => aplicar_delta_texto(
+                    &evento,
+                    &mut contenido,
+                    &mut *on_token,
+                )?,
+                "response.reasoning_summary_text.delta" => aplicar_delta_razonamiento(
+                    &evento,
+                    &mut razonamiento,
+                    &mut *on_razonamiento,
+                ),
+                "response.output_item.done" => aplicar_item_terminado(&evento, &mut tool_calls),
                 _ => {}
             }
         }
@@ -332,6 +393,7 @@ pub(crate) async fn hojear_responses_stream(
         tool_calls,
         tokens_prompt,
         tokens_complecion,
+        tokens_cache,
         finish_reason,
         modelo_real,
     ))
@@ -427,7 +489,30 @@ fn fusionar_tool_call(tool_calls: &mut Vec<serde_json::Value>, call: &serde_json
 
 #[cfg(test)]
 mod pruebas {
-    use super::BuferSse;
+    use super::{tokens_cacheados, BuferSse};
+
+    #[test]
+    fn tokens_cacheados_lee_openai_deepseek_y_responses() {
+        let openai = serde_json::json!({
+            "prompt_tokens": 6041,
+            "prompt_tokens_details": {"cached_tokens": 5888}
+        });
+        assert_eq!(tokens_cacheados(&openai), 5888);
+        let deepseek = serde_json::json!({"prompt_tokens": 100, "prompt_cache_hit_tokens": 64});
+        assert_eq!(tokens_cacheados(&deepseek), 64);
+        let responses = serde_json::json!({
+            "input_tokens": 100,
+            "input_tokens_details": {"cached_tokens": 80}
+        });
+        assert_eq!(tokens_cacheados(&responses), 80);
+        let anthropic = serde_json::json!({"cache_read_input_tokens": 32});
+        assert_eq!(tokens_cacheados(&anthropic), 32);
+    }
+
+    #[test]
+    fn tokens_cacheados_sin_dato_es_cero() {
+        assert_eq!(tokens_cacheados(&serde_json::json!({"prompt_tokens": 10})), 0);
+    }
 
     /// [20-09-2026] El terminal de Responses llega partido entre chunks: el
     /// búfer debe reensamblarlo o `usage` se pierde (footer 0/0).
