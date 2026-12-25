@@ -12,9 +12,11 @@ Uso:
   python3 scripts/bench/bench_v1.py --falso          # autoprueba del evaluador
   ... --tarea t01-bug-logica --json salida.json --timeout 180
   ... --tarea t01-bug-logica,t05-localizar          # varias tareas (canario-v1)
-  # Referencias (cualquier CLI agente): --comando con {prompt} y {dir}
+  # Referencias versionadas (plantilla, entorno y tokens incluidos)
+  python3 scripts/bench/bench_v1.py --ref mini --modelo zai-org/GLM-5.3-Flash
+  # Referencias ad hoc: --comando con {prompt} y {dir}
   python3 scripts/bench/bench_v1.py --comando 'opencode run {prompt}'
-  python3 scripts/bench/bench_v1.py --comando 'mini-extra swebench ... {dir} {prompt}'
+  python3 scripts/bench/bench_v1.py --comando 'otro-cli ... {dir} {prompt}'
 
 Checks:
   {"tipo": "comando", "cmd": [...]}                      exit 0 en el workspace
@@ -38,6 +40,84 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 TAREAS = RAIZ / "tareas" / "bench-v1"
+ENV_USUARIO = Path.home() / ".glory-harness.env"
+
+# Referencias fijadas (bitacora bucle-cli-2026-12-24.md). Cada adaptador define
+# el comando (con {prompt}, {dir}, {modelo}), el entorno (las claves entre
+# llaves salen de os.environ o de ~/.glory-harness.env) y el archivo donde su
+# CLI deja el uso de tokens. Toda referencia bloqueada se anota aqui.
+REFERENCIAS = {
+    "mini": {
+        "programa": [sys.executable, str(RAIZ / "adaptadores" / "mini_run.py"),
+                     "-m", "openai/{modelo}", "-t", "{prompt}", "-y",
+                     "-o", "{dir}/.mini.traj.json",
+                     "-c", "mini.yaml", "-c", "model.context_window=128000"],
+        "entorno": {"MSWEA_CONFIGURED": "1", "MSWEA_COST_TRACKING": "ignore_errors",
+                    "OPENAI_API_BASE": "https://api.hub.sybil.com/v1",
+                    "OPENAI_API_KEY": "{SYBIL_API_KEY}"},
+        "trayectoria": ".mini.traj.json",
+        "nota": "pide modelo naming: --modelo zai-org/GLM-5.3-Flash (DeepSeek no responde via litellm)",
+    },
+    "opencode": {"bloqueado": "DB local corrupta y servicio devuelve 'Unexpected server error' (V15)"},
+    "jcode": {"bloqueado": "auth-test 401 y run se queda en 'sending request' (V15)"},
+}
+
+
+def leer_clave_usuario(nombre):
+    """Valor de CLAVE en ~/.glory-harness.env, o cadena vacia si no esta."""
+    try:
+        for linea in ENV_USUARIO.read_text(encoding="utf-8", errors="replace").splitlines():
+            clave, sep, valor = linea.partition("=")
+            if sep and clave.strip() == nombre:
+                return valor.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return ""
+
+
+def resolver_referencia(nombre):
+    ref = REFERENCIAS.get(nombre)
+    if ref is None:
+        raise SystemExit(f"bench-v1: referencia desconocida: {nombre} (hay: {', '.join(REFERENCIAS)})")
+    if ref.get("bloqueado"):
+        raise SystemExit(f"bench-v1: referencia {nombre} bloqueada: {ref['bloqueado']}")
+    return ref
+
+
+def entorno_referencia(ref):
+    """os.environ mas las variables del adaptador; {VAR} se busca en entorno o .env."""
+    env = dict(os.environ)
+    for clave, plantilla in ref.get("entorno", {}).items():
+        valor = plantilla
+        if valor.startswith("{") and valor.endswith("}"):
+            var = valor[1:-1]
+            valor = env.get(var) or leer_clave_usuario(var)
+        if valor:
+            env[clave] = valor
+    return env
+
+
+def uso_trayectoria(ruta):
+    """Tokens, llamadas y tools del trajectory JSON de mini-swe-agent."""
+    try:
+        datos = json.loads(Path(ruta).read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return {}
+    prompt = completion = llamadas = tools = 0
+    for mensaje in datos.get("messages", []):
+        if mensaje.get("role") != "assistant":
+            continue
+        uso = ((mensaje.get("extra") or {}).get("response") or {}).get("usage") or {}
+        if uso:
+            prompt += int(uso.get("prompt_tokens") or 0)
+            completion += int(uso.get("completion_tokens") or 0)
+            llamadas += 1
+        tools += len(mensaje.get("tool_calls") or [])
+    if not llamadas:
+        stats = (datos.get("info") or {}).get("model_stats") or {}
+        llamadas = int(stats.get("api_calls") or 0)
+    return {"tokens_prompt": prompt, "tokens_complecion": completion,
+            "llamadas": llamadas, "tools": tools}
 
 
 def cargar_tareas(solo=""):
@@ -157,8 +237,16 @@ def evaluar_check(check, ws, fixture, salida):
 
 
 def correr_harness(args, tarea, ws):
-    if args.comando:
-        # Referencia externa: plantilla con {prompt} y {dir}; sin uso de tokens.
+    ref = resolver_referencia(args.ref) if args.ref else None
+    es_referencia = bool(ref or args.comando)
+    entorno = entorno_referencia(ref) if ref else None
+    if ref:
+        cmd = [
+            parte.replace("{prompt}", tarea["prompt"]).replace("{dir}", str(ws)).replace("{modelo}", args.modelo)
+            for parte in ref["programa"]
+        ]
+    elif args.comando:
+        # Referencia ad hoc: plantilla con {prompt} y {dir}; sin uso de tokens.
         cmd = [
             parte.replace("{prompt}", tarea["prompt"]).replace("{dir}", str(ws))
             for parte in shlex.split(args.comando)
@@ -170,16 +258,24 @@ def correr_harness(args, tarea, ws):
         ]
         if args.razonamiento:
             cmd += ["--razonamiento", args.razonamiento]
+    trayectoria = ws / ref["trayectoria"] if ref and ref.get("trayectoria") else None
+
+    def uso_de_referencia():
+        return uso_trayectoria(trayectoria) if trayectoria else {}
+
     inicio = time.monotonic()
     try:
         # Las referencias trabajan sobre el directorio actual: el workspace de la tarea.
-        r = correr(cmd, timeout=args.timeout, cwd=ws if args.comando else None)
+        r = correr(cmd, timeout=args.timeout, cwd=ws if es_referencia else None, env=entorno)
     except subprocess.TimeoutExpired:
-        return {"texto": "", "tools": [], "ok": False, "uso": {}, "error": f"timeout {args.timeout}s"}, time.monotonic() - inicio
+        uso = uso_de_referencia()
+        return {"texto": "", "tools": uso.get("tools", 0), "ok": False, "uso": uso,
+                "error": f"timeout {args.timeout}s"}, time.monotonic() - inicio
     dt = time.monotonic() - inicio
-    if args.comando:
+    if es_referencia:
         # La referencia no habla nuestro --json: stdout entero es la respuesta.
-        return {"texto": r.stdout, "tools": [], "ok": r.returncode == 0, "uso": {},
+        uso = uso_de_referencia()
+        return {"texto": r.stdout, "tools": uso.get("tools", 0), "ok": r.returncode == 0, "uso": uso,
                 "error": ("" if r.returncode == 0 else (r.stderr or "").strip()[-300:])}, dt
     try:
         return json.loads(r.stdout), dt
@@ -210,6 +306,8 @@ def correr_tarea(args, tarea):
     finally:
         shutil.rmtree(ws, ignore_errors=True)
     uso = datos.get("uso") or {}
+    tools = datos.get("tools") or 0
+    n_tools = tools if isinstance(tools, int) else len(tools)
     return {
         "id": tarea["id"],
         "paso": all(ok for ok, _ in checks),
@@ -217,7 +315,7 @@ def correr_tarea(args, tarea):
         "tokens_prompt": uso.get("tokens_prompt", 0),
         "tokens_complecion": uso.get("tokens_complecion", 0),
         "llamadas": uso.get("llamadas", 0),
-        "tools": len(datos.get("tools") or []),
+        "tools": n_tools,
         "fallos": [d for ok, d in checks if not ok],
         "error": datos.get("error", ""),
         # Respuesta recortada para diagnosticar fallos sin volver a correr la tarea.
@@ -232,7 +330,9 @@ def main():
     ap.add_argument("--modelo", default="deepseek-ai/DeepSeek-V4.1-Flash-1214")
     ap.add_argument("--razonamiento", default="medium")
     ap.add_argument("--tarea", default="", help="id o lista separada por comas (canario-v1: t01-bug-logica,t05-localizar,t06-recuperar-tool,t07-restringir)")
-    ap.add_argument("--comando", default="", help="plantilla de una referencia externa con {prompt} y {dir}")
+    grupo = ap.add_mutually_exclusive_group()
+    grupo.add_argument("--comando", default="", help="plantilla de una referencia ad hoc con {prompt} y {dir}")
+    grupo.add_argument("--ref", default="", help=f"referencia versionada: {', '.join(REFERENCIAS)}")
     ap.add_argument("--timeout", type=int, default=180)
     ap.add_argument("--json", default="")
     ap.add_argument("--listar", action="store_true")
@@ -259,6 +359,7 @@ def main():
     pasan = sum(1 for r in resultados if r["paso"])
     total = {
         "bench": "bench-v1", "proveedor": args.provider, "modelo": args.modelo,
+        "referencia": args.ref or ("comando" if args.comando else "glory-harness"),
         "pasan": pasan, "total": len(resultados), "tareas": resultados,
     }
     print(f"bench-v1: {pasan}/{len(resultados)} tareas resueltas, "
