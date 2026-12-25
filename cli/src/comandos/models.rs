@@ -8,7 +8,6 @@ fn tiene_clave(llaves: &LlavesProveedor, id: &str) -> bool {
     match id {
         "groq" => !llaves.groq.is_empty(),
         "deepseek" => !llaves.deepseek.is_empty(),
-        "glory" => !llaves.glory.is_empty(),
         "commandcode" => !llaves.commandcode.is_empty(),
         "opencode-go" => !llaves.opencode_go.is_empty(),
         "cerebras" => !llaves.cerebras.is_empty(),

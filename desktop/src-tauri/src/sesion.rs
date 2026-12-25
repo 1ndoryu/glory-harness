@@ -24,10 +24,6 @@ pub(super) fn conteos(llaves: &LlavesProveedor) -> Vec<ProveedorConteo> {
             claves: llaves.deepseek.len(),
         },
         ProveedorConteo {
-            nombre: "glory".into(),
-            claves: llaves.glory.len(),
-        },
-        ProveedorConteo {
             nombre: "commandcode".into(),
             claves: llaves.commandcode.len(),
         },
@@ -180,7 +176,6 @@ pub(crate) fn proveedores_disponibles() -> Vec<ProveedorInfo> {
                 "cerebras" => llaves.cerebras.len(),
                 "groq" => llaves.groq.len(),
                 "deepseek" => llaves.deepseek.len(),
-                "glory" => llaves.glory.len(),
                 "commandcode" => llaves.commandcode.len(),
                 _ => 0,
             };

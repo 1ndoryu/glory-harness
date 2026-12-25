@@ -71,12 +71,11 @@ pub struct TurnoConfig {
 impl Default for TurnoConfig {
     fn default() -> Self {
         Self {
-            /* [29-08-2026] Default del agente: Glory API sin key (free.empero.org),
-             * modelo `commandcode` (la ruta "auto" que resuelve a DeepSeek Flash —
-             * la vía que el usuario prefiere porque siempre funciona). Glory va
-             * primero; el fallback global solo se usa si Glory falla. */
-            provider: "glory".into(),
-            modelo: "commandcode".into(),
+            /* Default del agente: Command Code directo con el modelo gratuito
+             * Laguna S 2.1; si falla, el fallback global salta a DeepSeek
+             * directo y luego a groq/cerebras. */
+            provider: "commandcode".into(),
+            modelo: "poolside/laguna-s-2.1-free".into(),
             temperatura: 0.2,
             max_tokens: 2048,
             idioma: "es".into(),

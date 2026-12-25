@@ -1,0 +1,11 @@
+# Excepción local de sentinela: deuda heredada del desktop legacy (fuera del gate,
+# front en desktop/ui/LEGACY.md). La regla de árbol tauri-seguridad entra al tocar
+# cualquier archivo de desktop/src-tauri/; el endurecimiento de la CSP y
+# withGlobalTauri pertenece al front nuevo (24CA-1), no a esta tarea.
+
+[[excepcion]]
+ruta = "desktop/src-tauri/tauri.conf.json"
+regla = "tauri-seguridad"
+motivo = "Deuda heredada del desktop legacy: withGlobalTauri y CSP nula se corrigen con el front nuevo (24CA-1)."
+duenio = "Wan"
+hasta = "2027-01-31"

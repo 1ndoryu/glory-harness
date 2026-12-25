@@ -52,9 +52,10 @@ fn catalogo_proveedores_expone_allowlist_sin_duplicar_tabla() {
     let catalogo = catalogo_proveedores();
     assert!(!catalogo.is_empty(), "el catálogo no está vacío");
     let ids: Vec<&str> = catalogo.iter().map(|(id, _)| *id).collect();
-    for esperado in ["groq", "deepseek", "glory", "commandcode", "cerebras", "opencode-go"] {
+    for esperado in ["groq", "deepseek", "commandcode", "cerebras", "opencode-go", "sybil"] {
         assert!(ids.contains(&esperado), "falta proveedor {esperado}");
     }
+    assert!(!ids.contains(&"glory"), "gloryapi no es proveedor de glory-harness");
     for (id, modelos) in &catalogo {
         assert!(!modelos.is_empty(), "el proveedor {id} no tiene modelos");
     }
@@ -214,19 +215,14 @@ fn circuitos_son_independientes_por_proveedor() {
     assert!(!servicio.proveedor_abierto("groq"));
 }
 
-/// Paridad con el original de task: `commandcode` sin key no candidatea
-/// con key vacía; glory sí (intento sin key defensivo).
+/// gloryapi está retirado: `glory` no es proveedor ni tiene URL local.
 #[test]
-fn resolver_candidatos_glory_sin_key_es_primero_tras_solicitado() {
+fn glory_no_es_proveedor_ni_tiene_url_local() {
+    use crate::llm::modelo::url_proveedor;
+    assert_eq!(url_proveedor("glory"), "");
     let candidatos = resolver_candidatos("glory", "commandcode");
-    assert_eq!(candidatos[0], ("glory", "commandcode"));
-    // La cadena no duplica el candidato solicitado.
-    let pares_glory: Vec<_> = candidatos.iter().filter(|(p, _)| *p == "glory").collect();
-    assert_eq!(
-        pares_glory.len(),
-        2,
-        "glory/commandcode + glory/glm-5.3-flash"
-    );
+    assert_eq!(candidatos[0], ("commandcode", "poolside/laguna-s-2.1-free"));
+    assert!(candidatos.iter().all(|(p, _)| *p != "glory"));
 }
 
 #[test]
@@ -246,7 +242,7 @@ fn dialecto_responses_solo_muse_spark_de_opencode_go() {
         "muse-spark-1.3-contributor"
     ));
     assert!(!es_dialecto_responses("opencode-go", "gpt-5-nano"));
-    assert!(!es_dialecto_responses("glory", "commandcode"));
+    assert!(!es_dialecto_responses("commandcode", "poolside/laguna-s-2.1-free"));
     assert_eq!(
         url_solicitud("opencode-go", "muse-spark-1.3-contributor"),
         RESPONSES_API_URL

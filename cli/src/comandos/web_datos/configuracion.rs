@@ -17,7 +17,7 @@ use crate::servicio::SesionComun;
 use crate::VENTANA_MINIMA;
 
 /// Catálogo real de proveedores (los que `LlavesProveedor` conoce).
-const PROVEEDORES: [&str; 6] = ["cerebras", "groq", "deepseek", "glory", "commandcode", "opencode-go"];
+const PROVEEDORES: [&str; 5] = ["cerebras", "groq", "deepseek", "commandcode", "opencode-go"];
 /// Modos de turno (`OpcionesRun::modo`).
 const MODOS: [&str; 4] = ["predeterminado", "meta", "autonomo", "plan"];
 /// Niveles de razonamiento (`TurnoConfig::nivel_razonamiento`).
@@ -50,7 +50,6 @@ pub(crate) async fn leer_proveedores(
         ("cerebras", llaves.cerebras.len()),
         ("groq", llaves.groq.len()),
         ("deepseek", llaves.deepseek.len()),
-        ("glory", llaves.glory.len()),
         ("commandcode", llaves.commandcode.len()),
         ("opencode-go", llaves.opencode_go.len()),
     ];
@@ -75,13 +74,8 @@ pub(crate) async fn leer_config(
     ))
 }
 
-/// `PATCH /api/v1/config` — valida contra el catálogo real y reconfigura.
-pub(crate) async fn guardar_config(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    Path(id): Path<String>,
-    Json(peticion): Json<ParcheConfig>,
-) -> Result<Json<Value>, ApiError> {
+/// Valida el parche contra el catálogo real antes de tocar la sesión.
+fn validar_parche(peticion: &ParcheConfig) -> Result<(), ApiError> {
     if let Some(p) = &peticion.provider {
         if !PROVEEDORES.contains(&p.as_str()) {
             return Err(error("peticion_invalida", "proveedor no soportado"));
@@ -115,6 +109,17 @@ pub(crate) async fn guardar_config(
             return Err(error("peticion_invalida", "timeout del hook demasiado alto"));
         }
     }
+    Ok(())
+}
+
+/// `PATCH /api/v1/config` — valida contra el catálogo real y reconfigura.
+pub(crate) async fn guardar_config(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(peticion): Json<ParcheConfig>,
+) -> Result<Json<Value>, ApiError> {
+    validar_parche(&peticion)?;
 
     let (sesion, _) = sesion_y_comun(&headers, &Method::PATCH, &state, &id).await?;
     let mut comun = sesion.comun.lock().await;

@@ -4,7 +4,7 @@
 //! - `run [--prompt "..." | --stdin] [--provider P] [--modelo M] [--dir R]`
 //!   → un turno one-shot. Trabaja en la carpeta actual (o `--dir`); usa por
 //!   defecto Laguna S 2.1 free (`commandcode/poolside/laguna-s-2.1-free`) y
-//!   salta a gloryapi/otros si falla.
+//!   salta a DeepSeek directo o groq/cerebras si falla.
 //! - `chat [--provider P] [--modelo M] [--dir R] [--tui]` → sesión interactiva
 //!   que mantiene la misma conversación entre turnos. Default: REPL lineal
 //!   `gh> ` (comandos `/salir`, `/nuevo`, `/ayuda`; Ctrl+C o EOF terminan).
@@ -326,7 +326,6 @@ fn doctor() {
         ("cerebras", llaves.cerebras.len()),
         ("groq", llaves.groq.len()),
         ("deepseek", llaves.deepseek.len()),
-        ("glory/empero", llaves.glory.len()),
         ("commandcode", llaves.commandcode.len()),
         ("opencode-go", llaves.opencode_go.len()),
         ("sybil", llaves.sybil.len()),
@@ -338,7 +337,6 @@ fn doctor() {
     let proveedores = llaves.cerebras.len()
         + llaves.groq.len()
         + llaves.deepseek.len()
-        + llaves.glory.len()
         + llaves.commandcode.len()
         + llaves.opencode_go.len()
         + llaves.sybil.len();
@@ -348,7 +346,7 @@ fn doctor() {
     if proveedores == 0 {
         eprintln!(
             "  AVISO: no hay claves LLM en el entorno (CEREBRAS_API_KEY, GROQ_API, \
-             DEEPSEEK_API, GLORY_API_KEY, COMMAND_CODE_API_KEY, OPENCODE_GO_API_KEY, SYBIL_API_KEY). 'run' fallará sin una."
+             DEEPSEEK_API, COMMAND_CODE_API_KEY, OPENCODE_GO_API_KEY, SYBIL_API_KEY). 'run' fallará sin una."
         );
     } else {
         println!("  total: {proveedores} clave(s) disponibles");

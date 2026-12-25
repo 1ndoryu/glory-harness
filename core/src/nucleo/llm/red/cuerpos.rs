@@ -33,15 +33,12 @@ pub(super) fn construir_cuerpo_stream(
     }
     /* [318A-10 02-09-2026] Mismo criterio que ejecutar_request: solo se
      * envía `reasoning_effort` a proveedores que lo aceptan.
-     * [318A-11 02-09-2026] Incluye `glory` (gloryapi local lo acepta,
-     * verificado 02-09).
      * [20-09-2026] Incluye `opencode-go` (acepta effort minimal/low/medium/
      * high/xhigh según models.dev). */
     if let Some(esfuerzo) = &opciones.reasoning_effort {
         if proveedor == "deepseek"
             || proveedor == "groq"
             || proveedor == "cerebras"
-            || proveedor == "glory"
             || proveedor == "opencode-go"
         {
             body["reasoning_effort"] = serde_json::json!(esfuerzo);
@@ -82,6 +79,32 @@ pub(crate) fn construir_cuerpo_responses(
     body
 }
 
+/// Item `function_call` de Responses a partir de una tool_call del assistant.
+fn item_llamada_responses(llamada: &AiToolCall) -> serde_json::Value {
+    serde_json::json!({
+        "type": "function_call",
+        "call_id": llamada.id,
+        "name": llamada.nombre,
+        "arguments": llamada.argumentos.to_string(),
+    })
+}
+
+/// Items de un mensaje assistant: sus `function_call` y, si queda texto, el
+/// mensaje de assistant.
+fn items_assistant_responses(mensaje: &AiMessage) -> Vec<serde_json::Value> {
+    let mut items = Vec::new();
+    if let Some(llamadas) = mensaje.tool_calls.as_deref() {
+        items.extend(llamadas.iter().map(item_llamada_responses));
+    }
+    let texto = contenido_a_texto(&mensaje.content);
+    if !texto.trim().is_empty() {
+        items.push(serde_json::json!({
+            "type": "message", "role": "assistant", "content": texto,
+        }));
+    }
+    items
+}
+
 /// Convierte el historial OpenAI (`messages`) a items `input` de Responses:
 /// texto directo; assistant con tool_calls → items `function_call`; tool →
 /// `function_call_output`. El contenido multimodal (array) se aplana a texto
@@ -96,33 +119,16 @@ fn mensajes_a_items_responses(mensajes: &[AiMessage]) -> Vec<serde_json::Value> 
                 "call_id": mensaje.tool_call_id.as_deref().unwrap_or(""),
                 "output": contenido_a_texto(&mensaje.content),
             }));
-            continue;
+        } else if rol == "assistant" {
+            items.extend(items_assistant_responses(mensaje));
+        } else {
+            /* system/developer/user/human: rol directo; `developer` no existe en
+             * chat pero Responses lo acepta (system se deja tal cual). */
+            let contenido = contenido_a_item_responses(&mensaje.content);
+            items.push(serde_json::json!({
+                "type": "message", "role": rol, "content": contenido,
+            }));
         }
-        if rol == "assistant" {
-            if let Some(llamadas) = mensaje.tool_calls.as_deref() {
-                for llamada in llamadas {
-                    items.push(serde_json::json!({
-                        "type": "function_call",
-                        "call_id": llamada.id,
-                        "name": llamada.nombre,
-                        "arguments": llamada.argumentos.to_string(),
-                    }));
-                }
-            }
-            let texto = contenido_a_texto(&mensaje.content);
-            if !texto.trim().is_empty() {
-                items.push(serde_json::json!({
-                    "type": "message", "role": "assistant", "content": texto,
-                }));
-            }
-            continue;
-        }
-        /* system/developer/user/human: rol directo; `developer` no existe en
-         * chat pero Responses lo acepta (system se deja tal cual). */
-        let contenido = contenido_a_item_responses(&mensaje.content);
-        items.push(serde_json::json!({
-            "type": "message", "role": rol, "content": contenido,
-        }));
     }
     items
 }
@@ -150,32 +156,30 @@ fn contenido_a_texto(contenido: &serde_json::Value) -> String {
     }
 }
 
+/// Parte de contenido chat (`text`/`image_url`) a item `input_*` de Responses.
+fn parte_a_item_responses(parte: &serde_json::Value) -> Option<serde_json::Value> {
+    let tipo = parte.get("type").and_then(serde_json::Value::as_str)?;
+    match tipo {
+        "text" | "input_text" => parte.get("text").map(|texto| {
+            serde_json::json!({ "type": "input_text", "text": texto })
+        }),
+        "image_url" | "input_image" => {
+            let url = parte
+                .get("image_url")
+                .and_then(|u| u.get("url").and_then(serde_json::Value::as_str))
+                .or_else(|| parte.get("image_url").and_then(serde_json::Value::as_str))?;
+            Some(serde_json::json!({ "type": "input_image", "image_url": url }))
+        }
+        _ => None,
+    }
+}
+
 /// Contenido a partes `input_*` de Responses (texto + imagen).
 fn contenido_a_item_responses(contenido: &serde_json::Value) -> serde_json::Value {
     match contenido {
         serde_json::Value::String(_) => contenido.clone(),
         serde_json::Value::Array(partes) => serde_json::Value::Array(
-            partes
-                .iter()
-                .filter_map(|parte| {
-                    let tipo = parte.get("type").and_then(serde_json::Value::as_str)?;
-                    match tipo {
-                        "text" | "input_text" => parte.get("text").map(|texto| {
-                            serde_json::json!({ "type": "input_text", "text": texto })
-                        }),
-                        "image_url" | "input_image" => {
-                            let url = parte
-                                .get("image_url")
-                                .and_then(|u| u.get("url").and_then(serde_json::Value::as_str))
-                                .or_else(|| {
-                                    parte.get("image_url").and_then(serde_json::Value::as_str)
-                                })?;
-                            Some(serde_json::json!({ "type": "input_image", "image_url": url }))
-                        }
-                        _ => None,
-                    }
-                })
-                .collect(),
+            partes.iter().filter_map(parte_a_item_responses).collect(),
         ),
         _ => serde_json::Value::String(String::new()),
     }
@@ -223,15 +227,11 @@ pub(super) fn armar_body_request(
     /* [318A-10 02-09-2026] Nivel de razonamiento elegido en el panel del
      * agente. Solo se envía si el usuario lo fijó y el proveedor lo acepta
      * (deepseek/groq/cerebras con modelos de razonamiento). No se envía a
-     * proveedores tipo commandcode que pueden rechazar el campo.
-     * [318A-11 02-09-2026] Se añade `glory`: gloryapi local SÍ acepta
-     * `reasoning_effort` (verificado el 02-09: POST /v1/chat/completions
-     * con reasoning_effort:"low" responde 200 con reasoning_content). */
+     * proveedores tipo commandcode que pueden rechazar el campo. */
     if let Some(esfuerzo) = &opciones.reasoning_effort {
         if proveedor == "deepseek"
             || proveedor == "groq"
             || proveedor == "cerebras"
-            || proveedor == "glory"
         {
             body["reasoning_effort"] = serde_json::json!(esfuerzo);
         }

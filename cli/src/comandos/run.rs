@@ -11,7 +11,7 @@
 //! `poolside/laguna-s-2.1-free`) con la raíz del workspace = cwd actual (o la
 //! de `--dir`), activando las tools de archivo en esa carpeta si
 //! `AGENTE_MODO=local`. Si el proveedor falla, el núcleo salta solo a la
-//! cadena de respaldo (gloryapi/auto, DeepSeek directo, etc.).
+//! cadena de respaldo (DeepSeek directo, groq/cerebras).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -47,7 +47,7 @@ pub struct OpcionesRun {
     /// [039A-1 04-09 H7] Nivel de razonamiento del modelo (low|medium|high).
     /// `None` → el proveedor usa su default. Se aplica a `TurnoConfig.
     /// nivel_razonamiento` y viaja como `reasoning_effort` a los proveedores
-    /// que lo aceptan (deepseek/groq/cerebras/glory).
+    /// que lo aceptan (deepseek/groq/cerebras).
     pub razonamiento: Option<String>,
     /// [039A-3 P6-backend] Ventana de contexto inyectada por el consumidor
     /// (desktop: config `contexto_max_ventana`, default 150k). `None` (o bajo
@@ -412,7 +412,7 @@ pub fn construir_harness_con_impl(
 }
 
 /// Default del CLI: Laguna S 2.1 free (commandcode directo). Si falla, el
-/// núcleo salta solo a la cadena de respaldo (glory/auto, deepseek, …).
+/// núcleo salta solo a la cadena de respaldo (deepseek, groq, cerebras).
 /// Compartido con `chat` (Fase 5): ambos subcomandos construyen el mismo
 /// runtime con la misma configuración por defecto.
 pub fn turno_config_default(workspace: Option<PathBuf>) -> TurnoConfig {

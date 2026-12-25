@@ -147,8 +147,11 @@ def turno(binario, etiqueta, modo, tools, reps):
     fixture = tempfile.mkdtemp(prefix="gh-fixture-")
     with open(os.path.join(fixture, "fixture.txt"), "w") as f:
         f.write("hola\n")
-    anterior = os.environ.get("GLORY_API_URL")
-    os.environ["GLORY_API_URL"] = f"http://127.0.0.1:{puerto}/v1/chat/completions"
+    anterior_url = os.environ.get("GLORY_URL_DEEPSEEK")
+    anterior_key = os.environ.get("DEEPSEEK_API")
+    os.environ["GLORY_URL_DEEPSEEK"] = f"http://127.0.0.1:{puerto}/v1/chat/completions"
+    if not os.environ.get("DEEPSEEK_API", "").strip():
+        os.environ["DEEPSEEK_API"] = "mock-local"
     tiempos, rss = [], []
     codigo = 0
     salida = b""
@@ -159,9 +162,9 @@ def turno(binario, etiqueta, modo, tools, reps):
                 [
                     "run",
                     "--provider",
-                    "glory",
+                    "deepseek",
                     "--modelo",
-                    "commandcode",
+                    "deepseek-v4-flash",
                     "--dir",
                     fixture,
                     "--prompt",
@@ -172,10 +175,14 @@ def turno(binario, etiqueta, modo, tools, reps):
             tiempos.append(dt)
             rss.append(kb)
     finally:
-        if anterior is None:
-            os.environ.pop("GLORY_API_URL", None)
+        if anterior_url is None:
+            os.environ.pop("GLORY_URL_DEEPSEEK", None)
         else:
-            os.environ["GLORY_API_URL"] = anterior
+            os.environ["GLORY_URL_DEEPSEEK"] = anterior_url
+        if anterior_key is None:
+            os.environ.pop("DEEPSEEK_API", None)
+        else:
+            os.environ["DEEPSEEK_API"] = anterior_key
         mock.terminate()
         mock.wait(timeout=5)
     return etiqueta, statistics.median(tiempos), max(rss), codigo, salida

@@ -41,10 +41,6 @@ pub(super) fn conteos(llaves: &LlavesProveedor) -> Vec<ProveedorConteo> {
             claves: llaves.deepseek.len(),
         },
         ProveedorConteo {
-            nombre: "glory".into(),
-            claves: llaves.glory.len(),
-        },
-        ProveedorConteo {
             nombre: "commandcode".into(),
             claves: llaves.commandcode.len(),
         },
