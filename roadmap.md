@@ -4,7 +4,7 @@
 
 **Orden.** 1) **CLI sólido** (núcleo + CLI funcionando bien; foco actual). 2) **TUI sólida** (interfaz de texto a pantalla completa sobre el mismo núcleo, copiando la TUI de OpenCode en todo lo posible). 3) **Con el motor sólido, la interfaz final** (app de escritorio, cuando el motor sea sólido).
 
-**Independencia de gloryapi.** glory-harness es independiente de gloryapi (gateway local retirado del área el 2026-12-15): prohibido el proveedor `glory`, la URL local `127.0.0.1:3101` y las claves `GLORY_API_KEY`/`GLORY_API`/`EMPERO_API_KEY`; solo proveedores directos (commandcode, deepseek, groq, cerebras, opencode-go, sybil). Tarea `25CA-1` y plan [`Agente/planes/plan-independencia-gloryapi-2026-12-25.md`](Agente/planes/plan-independencia-gloryapi-2026-12-25.md).
+**Independencia de gloryapi.** glory-harness es independiente de gloryapi (gateway local retirado del área el 2026-12-15): prohibido el proveedor `glory`, la URL local `127.0.0.1:3101` y las claves `GLORY_API_KEY`/`GLORY_API`/`EMPERO_API_KEY`; solo proveedores directos (commandcode, deepseek, groq, cerebras, opencode-go, sybil). Tarea `25CA-1` cerrada (`00767c7`); plan archivado en [`Agente/planes/completados/plan-independencia-gloryapi-2026-12-25.md`](Agente/planes/completados/plan-independencia-gloryapi-2026-12-25.md).
 
 **Reglas de medida (todo lo medible):**
 - Rendimiento: superar a `jcode` (https://jcode.sh/) en uso de RAM y CPU bajo los mismos escenarios fijos.
