@@ -20,7 +20,7 @@
     "json-unescape": null,
     "float-print": null,
     "utf16-transcode": null,
-    "nota": "Pendiente de correr jcode-bench con glory-harness en la vuelta de bench V41."
+    "nota": "Adaptador `scripts/bench/jcode_bench.py` listo en V24 (3 tareas, grade oficial, final/peak/grades); corrida real pendiente en V41 en Linux x86-64 con gcc/valgrind."
   },
   "canario_v1": {
     "fecha": "2026-12-25",

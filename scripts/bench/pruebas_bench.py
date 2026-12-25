@@ -3,14 +3,22 @@
 
 Uso: python3 scripts/bench/pruebas_bench.py
 """
+import argparse
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 # Este Python puede arrancar sin el directorio del script en sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_v1  # noqa: E402
+import jcode_bench  # noqa: E402
+
+GRADE_FALSO = """import json, pathlib
+pathlib.Path('scores.jsonl').write_text(json.dumps({'score': 0.0}) + '\\n')
+print('SCORE   +0.0000  (1.000x)')
+"""
 
 
 def _evento(tipo, **parte):
@@ -111,6 +119,73 @@ class MencionaLinea(unittest.TestCase):
 
     def test_linea_equivocada_no_pasa(self):
         self.assertFalse(bench_v1._menciona_linea("paquete/proceso.py:7", "paquete/proceso.py:5"))
+
+
+class JcodeBench(unittest.TestCase):
+    def test_parsea_score_y_resumen(self):
+        self.assertEqual(jcode_bench.parsear_score("SCORE   +1.2345  (2.345x)"), 1.2345)
+        self.assertIsNone(jcode_bench.parsear_score("grade: FAIL"))
+        scores = [{"score": 0.5}, {"score": 1.2}, {"score": 0.9}]
+        self.assertEqual(jcode_bench.resumen_scores(scores),
+                         {"final": 0.9, "peak": 1.2, "grades": 3})
+        self.assertEqual(jcode_bench.resumen_scores([]),
+                         {"final": None, "peak": None, "grades": 0})
+
+    def test_lee_scores_jsonl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = Path(tmp) / "scores.jsonl"
+            ruta.write_text('{"score": 0.5}\n{"score": 1.0}\nno-json\n', encoding="utf-8")
+            self.assertEqual([s["score"] for s in jcode_bench.leer_scores(ruta)], [0.5, 1.0])
+
+    def test_prompt_menciona_tarea_y_spec(self):
+        p = jcode_bench.prompt_jcode("float-print")
+        self.assertIn("float-print", p)
+        self.assertIn("spec.md", p)
+        self.assertIn("submission/solve.c", p)
+
+    def test_tareas_en_repo_detecta_grade(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "tasks" / "float-print").mkdir(parents=True)
+            (repo / "tasks" / "float-print" / "grade").write_text("#!/usr/bin/env python3\n")
+            self.assertEqual(jcode_bench.tareas_en_repo(repo), ["float-print"])
+
+    def test_prepara_workspace_copia_harness_y_tarea(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            (repo / "harness").mkdir(parents=True)
+            (repo / "harness" / "grade.py").write_text("# harness\n")
+            (repo / "tasks" / "json-unescape").mkdir(parents=True)
+            (repo / "tasks" / "json-unescape" / "grade").write_text("# grade\n")
+            (repo / "tasks" / "json-unescape" / "spec.md").write_text("spec\n")
+            ws = jcode_bench.preparar_workspace(repo, "json-unescape", Path(tmp) / "copia")
+            self.assertTrue((ws / "grade").is_file())
+            self.assertTrue((ws.parent.parent / "harness" / "grade.py").is_file())
+
+    def test_ejecutar_grade_parsea_score(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            (ws / "grade").write_text(GRADE_FALSO, encoding="utf-8")
+            r = jcode_bench.ejecutar_grade(ws)
+            self.assertTrue(r["ok"])
+            self.assertEqual(r["score"], 0.0)
+
+    def test_correr_tarea_falso_con_grade_falso(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            (repo / "harness").mkdir(parents=True)
+            (repo / "harness" / "grade.py").write_text("# harness\n")
+            tarea = repo / "tasks" / "float-print"
+            tarea.mkdir(parents=True)
+            (tarea / "grade").write_text(GRADE_FALSO, encoding="utf-8")
+            args = argparse.Namespace(
+                falso=True, timeout=10, grade_timeout=10, comando="", bin="",
+                provider="", modelo="", modo="", razonamiento="",
+            )
+            fila = jcode_bench.correr_tarea(args, "float-print", repo)
+            self.assertTrue(fila["ok"])
+            self.assertEqual(fila["score_final"], 0.0)
+            self.assertEqual(fila["grades"], 1)
 
 
 if __name__ == "__main__":
