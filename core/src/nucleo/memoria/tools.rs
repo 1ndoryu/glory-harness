@@ -19,11 +19,11 @@ impl AgentTool for ToolMemoriaGuardar {
         "memoria_guardar"
     }
     fn descripcion(&self) -> &str {
-        "Guarda un recuerdo persistente del usuario para futuros turnos.\
-        \nQUÉ HACE: alta (o sustitución) de una entrada clave → contenido con fecha y origen.\
-        \nCUÁNDO USARLA: cuando el usuario pide recordar algo explícitamente ('recuerda que...', 'a partir de ahora...') o hay un dato claramente reutilizable (preferencias, rutas, nombres).\
-        \nFORMATO DE SALIDA: confirma la clave guardada.\
-        \nERRORES: clave o contenido vacíos; contenido que parece credencial (no se guarda nunca)."
+        r#"Guarda un recuerdo persistente del usuario para futuros turnos.
+QUÉ HACE: alta (o sustitución) de una entrada clave → contenido con fecha y origen.
+CUÁNDO USARLA: si el usuario pide recordar algo ('recuerda que...') o hay un dato reutilizable (preferencias, rutas, nombres).
+FORMATO DE SALIDA: confirma la clave guardada.
+ERRORES: clave o contenido vacíos; credenciales no se guardan."#
     }
     fn schema(&self) -> Value {
         json!({

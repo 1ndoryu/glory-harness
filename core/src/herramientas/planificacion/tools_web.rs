@@ -17,7 +17,11 @@ impl AgentTool for ToolWebSearch {
         "web_search"
     }
     fn descripcion(&self) -> &'static str {
-        "Busca información ACTUAL en internet y devuelve resultados resumidos (título + URL).\nFORMATO DE SALIDA: hasta 5 resultados, cada uno '- título: url'.\nLÍMITES: solo texto (sin descarga de páginas; eso es web_fetch); depende del proveedor del consumidor.\nCUÁNDO USARLA: datos recientes (noticias, docs, precios), verificar supuestos o cuando el contexto no alcanza. Para fechas o decisiones del workspace NO la uses.\nERRORES: sin proveedor configurado o sin resultados → mensaje claro, nunca éxito falso."
+        r#"Busca información ACTUAL en internet y devuelve resultados resumidos (título + URL).
+FORMATO DE SALIDA: hasta 5 resultados '- título: url'.
+LÍMITES: solo texto (sin descargar páginas; eso es web_fetch); depende del proveedor.
+CUÁNDO USARLA: datos recientes (noticias, docs, precios) o verificar supuestos; para fechas o decisiones del workspace NO.
+ERRORES: sin proveedor o sin resultados → mensaje claro, nunca éxito falso."#
     }
     fn schema(&self) -> Value {
         json!({
@@ -72,7 +76,11 @@ impl AgentTool for ToolWebFetch {
         "web_fetch"
     }
     fn descripcion(&self) -> &'static str {
-        "Descarga UNA página web (URL) y devuelve su texto legible acotado.\nFORMATO DE SALIDA: título + texto limpio (sin HTML/scripts), hasta ~20 KB por defecto.\nDIFERENCIA CON web_search: web_search devuelve RESULTADOS de búsqueda; web_fetch lee el CONTENIDO de una url concreta que ya conoces (doc oficial, issue, página).\nCUÁNDO USARLA: necesitas el detalle de una página específica citada en resultados o contexto.\nERRORES: url inválida, sin proveedor configurado o página no legible → mensaje claro, nunca éxito falso."
+        r#"Descarga UNA página web (URL) y devuelve su texto legible acotado.
+FORMATO DE SALIDA: título + texto limpio (sin HTML/scripts), hasta ~20 KB por defecto.
+DIFERENCIA CON web_search: web_search devuelve resultados; web_fetch lee el CONTENIDO de una url concreta.
+CUÁNDO USARLA: necesitas el detalle de una página específica citada en resultados o contexto.
+ERRORES: url inválida, sin proveedor o página no legible → mensaje claro, nunca éxito falso."#
     }
     fn schema(&self) -> Value {
         json!({
