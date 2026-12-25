@@ -22,8 +22,8 @@ pub use modelo::{
 pub use stream::SalidasVivo;
 
 use modelo::{
-    es_error_transitorio, mayuscula_primera, modelo_proveedor, resolver_candidatos,
-    validar_mensajes, PROMPT_NUTRICION,
+    es_error_transitorio, mayuscula_primera, resolver_candidatos, validar_mensajes,
+    PROMPT_NUTRICION,
 };
 
 /// Estado del circuit breaker por proveedor (R7 del plan agente).
@@ -175,11 +175,14 @@ impl LlmProviderService {
                 continue;
             }
             let keys = self.keys_para(proveedor);
-            let intento = if keys.is_empty() {
-                self.intentar_sin_key(proveedor, modelo, &mensajes_validos, &opciones, &mut errores)
-                    .await
-            } else {
-                self.intentar_con_keys(
+            if keys.is_empty() {
+                errores.push(format!(
+                    "No hay API key configurada para {proveedor} en el entorno"
+                ));
+                continue;
+            }
+            if let Some(resultado) = self
+                .intentar_con_keys(
                     proveedor,
                     modelo,
                     keys,
@@ -188,8 +191,7 @@ impl LlmProviderService {
                     &mut errores,
                 )
                 .await
-            };
-            if let Some(resultado) = intento {
+            {
                 return Ok(resultado);
             }
         }
@@ -212,38 +214,6 @@ impl LlmProviderService {
             detalle: format!("No se pudo contactar un modelo IA disponible: {detalle}"),
             causa: None,
         })
-    }
-
-    /// Intento sin key: solo `glory` (gloryapi local puede no exigirla). El
-    /// resto de proveedores anota el aviso y sigue con el siguiente candidato.
-    async fn intentar_sin_key(
-        &self,
-        proveedor: &str,
-        modelo: &str,
-        mensajes: &[AiMessage],
-        opciones: &AiChatOptions,
-        errores: &mut Vec<String>,
-    ) -> Option<AiChatResult> {
-        if proveedor != "glory" {
-            errores.push(format!(
-                "No hay API key configurada para {proveedor} en el entorno"
-            ));
-            return None;
-        }
-        match self
-            .ejecutar_request_con_reintentos(proveedor, "", modelo, mensajes, opciones)
-            .await
-        {
-            Ok(resultado) => {
-                self.registrar_acierto(proveedor);
-                Some(resultado)
-            }
-            Err(error) => {
-                tracing::warn!(%error, proveedor, modelo, "glory sin key falló");
-                self.anotar_fallo(proveedor, modelo, &error, errores);
-                None
-            }
-        }
     }
 
     /// Prueba cada key del proveedor con reintentos; devuelve el primer éxito
@@ -400,7 +370,6 @@ impl LlmProviderService {
             "cerebras" => &self.llaves.cerebras,
             "groq" => &self.llaves.groq,
             "deepseek" => &self.llaves.deepseek,
-            "glory" => &self.llaves.glory,
             "commandcode" => &self.llaves.commandcode,
             "opencode-go" => &self.llaves.opencode_go,
             "sybil" => &self.llaves.sybil,

@@ -212,7 +212,7 @@ mod pruebas_uso_ver {
     fn uso(prompt: u32, complet: u32) -> UsoTurnoRecuperado {
         UsoTurnoRecuperado {
             turno_en: "t".into(),
-            provider: "glory".into(),
+            provider: "deepseek".into(),
             modelo: "m".into(),
             tokens_prompt: prompt,
             tokens_complecion: complet,

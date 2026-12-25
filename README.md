@@ -85,12 +85,12 @@ echo "resume este README" | glory-harness run --stdin
 
 # Otra carpeta de trabajo y/o forzar proveedor/modelo
 glory-harness run --dir "C:\ruta\proyecto" --prompt "lista los archivos"
-glory-harness run --provider glory --modelo commandcode --prompt "hola"
+glory-harness run --provider deepseek --modelo deepseek-v4-flash --prompt "hola"
 ```
 
 - **Modelo por defecto:** Laguna S 2.1 free (`commandcode/poolside/laguna-s-2.1-free`,
   cuesta $0). Si falla (sin key, 401/503), el núcleo **salta solo** a la cadena de
-  respaldo: gloryapi/auto → DeepSeek directo → groq/cerebras (orden en
+  respaldo: DeepSeek directo → groq/cerebras (orden en
   `CHAT_FALLBACK_CHAIN` del core).
 - **Workspace:** la raíz es el cwd (o `--dir`). Con `AGENTE_MODO=local` (default del
   CLI) se activan las tools de archivo (`file_read/file_write/…`) acotadas a esa
@@ -114,7 +114,7 @@ muestran discretamente (`⏱ file_read`), los errores también.
 ```bash
 glory-harness chat                      # chat en la carpeta actual
 cat notas.txt | glory-harness chat      # entrada por pipeline (EOF cierra)
-glory-harness chat --dir "C:\ruta\proyecto" --provider glory --modelo commandcode
+glory-harness chat --dir "C:\ruta\proyecto" --provider deepseek --modelo deepseek-v4-flash
 glory-harness chat --tui                # TUI enriquecida (paneles, scroll, atajos)
 ```
 

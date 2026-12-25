@@ -134,7 +134,6 @@ pub(crate) async fn sesion_actual(
         { "nombre": "cerebras", "claves": llaves.cerebras.len() },
         { "nombre": "groq", "claves": llaves.groq.len() },
         { "nombre": "deepseek", "claves": llaves.deepseek.len() },
-        { "nombre": "glory", "claves": llaves.glory.len() },
         { "nombre": "commandcode", "claves": llaves.commandcode.len() },
         { "nombre": "opencode-go", "claves": llaves.opencode_go.len() },
     ]);
@@ -169,13 +168,14 @@ pub(crate) async fn cerrar_sesion(
     super::turnos::abortar_turno_activo(&sesion, "sesión cerrada").await;
     /* [209A-1 F4-resto] Reap global de la sesión que se cierra: ninguna
      * consola viva debe sobrevivir a su sesión. */
-    {
+    let ejecutor = {
         let comun = sesion.comun.lock().await;
-        if let Some(ejecutor) = comun.ejecutor.as_ref() {
-            let matadas = ejecutor.matar_todas().await;
-            if matadas > 0 {
-                tracing::info!(sesion = %id, matadas, "reap de consolas al cerrar sesión");
-            }
+        comun.ejecutor.as_ref().map(Arc::clone)
+    };
+    if let Some(ejecutor) = ejecutor {
+        let matadas = ejecutor.matar_todas().await;
+        if matadas > 0 {
+            tracing::info!(sesion = %id, matadas, "reap de consolas al cerrar sesión");
         }
     }
     state.sesiones.lock().await.remove(&id);

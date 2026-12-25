@@ -24,7 +24,89 @@ mod respuestas;
 
 pub(crate) use cuerpos::construir_cuerpo_responses;
 
+/// Datos fijos de un intento de stream (la key varía por intento).
+#[derive(Clone, Copy)]
+struct ContextoStream<'a> {
+    proveedor: &'a str,
+    modelo: &'a str,
+    mensajes: &'a [AiMessage],
+    opciones: &'a AiChatOptions,
+    tools: &'a [serde_json::Value],
+}
+
 impl LlmProviderService {
+    /// Registra el fallo de un intento de stream en el circuit breaker y en la
+    /// lista de errores que se devuelve al agotar la cadena.
+    fn anotar_fallo_stream(
+        &self,
+        proveedor: &str,
+        modelo: &str,
+        error: &Error,
+        errores: &mut Vec<String>,
+    ) {
+        if es_error_transitorio(error) {
+            self.registrar_fallo(proveedor);
+        } else {
+            self.registrar_fallo_permanente(proveedor);
+        }
+        tracing::warn!(%error, proveedor, modelo, "stream del proveedor falló");
+        errores.push(format!("{proveedor}/{modelo}: {error}"));
+    }
+
+    /// Prueba un candidato (proveedor/modelo) con sus keys en streaming.
+    /// `Ok(Some)` = éxito; `Ok(None)` = fallos anotados en `errores`; `Err` =
+    /// cancelación del cliente que debe abortar la cadena.
+    async fn intentar_candidato_stream(
+        &self,
+        ctx: ContextoStream<'_>,
+        salidas: &mut SalidasVivo<'_>,
+        errores: &mut Vec<String>,
+    ) -> Result<Option<AiStreamResult>, Error> {
+        /* [29-08-2026] Circuit breaker (R7): mismo criterio que enviar_chat. */
+        if self.proveedor_abierto(ctx.proveedor) {
+            errores.push(format!(
+                "{}/{}: proveedor en cooldown por fallos consecutivos",
+                ctx.proveedor, ctx.modelo
+            ));
+            return Ok(None);
+        }
+        let keys = self.keys_para(ctx.proveedor);
+        if keys.is_empty() {
+            errores.push(format!(
+                "No hay API key configurada para {} en el entorno",
+                ctx.proveedor
+            ));
+            return Ok(None);
+        }
+        for key in keys {
+            let solicitud = SolicitudStream {
+                proveedor: ctx.proveedor,
+                api_key: key.as_str(),
+                modelo: ctx.modelo,
+                mensajes: ctx.mensajes,
+                opciones: ctx.opciones,
+                tools: ctx.tools,
+            };
+            match self
+                .ejecutar_request_stream_con_reintentos(solicitud, salidas)
+                .await
+            {
+                Ok(resultado) => return Ok(Some(self.acierto(ctx.proveedor, resultado))),
+                /* Cancelación del cliente: no es fallo del proveedor y no
+                 * hay que probar el siguiente — abortar el stream. */
+                Err(Error::Cancelado) => return Err(Error::Cancelado),
+                Err(error) => self.anotar_fallo_stream(ctx.proveedor, ctx.modelo, &error, errores),
+            }
+        }
+        Ok(None)
+    }
+
+    /// Cierra el circuito del proveedor y devuelve el resultado del stream.
+    fn acierto(&self, proveedor: &str, resultado: AiStreamResult) -> AiStreamResult {
+        self.registrar_acierto(proveedor);
+        resultado
+    }
+
     /// [29-08-2026] Streaming SSE hacia el proveedor (agente, plan Fase 0/1).
     /// Emite cada token vía `on_token` (para el contrato SSE del agente) y
     /// acumula tool_calls en streaming. `tools` es la lista de schemas OpenAI
@@ -44,55 +126,20 @@ impl LlmProviderService {
         let mut errores: Vec<String> = Vec::new();
 
         for (proveedor, modelo) in resolver_candidatos(provider, modelo) {
-            /* [29-08-2026] Circuit breaker (R7): mismo criterio que enviar_chat. */
-            if self.proveedor_abierto(proveedor) {
-                errores.push(format!(
-                    "{proveedor}/{modelo}: proveedor en cooldown por fallos consecutivos"
-                ));
-                continue;
-            }
-            let keys = self.keys_para(proveedor);
-            if keys.is_empty() && proveedor != "glory" {
-                errores.push(format!(
-                    "No hay API key configurada para {proveedor} en el entorno"
-                ));
-                continue;
-            }
-            let keys: Vec<String> = if keys.is_empty() {
-                vec![String::new()]
-            } else {
-                keys.to_vec()
+            let ctx = ContextoStream {
+                proveedor,
+                modelo,
+                mensajes: &mensajes_validos,
+                opciones: &opciones,
+                tools: &tools,
             };
-            for key in &keys {
-                let solicitud = SolicitudStream {
-                    proveedor,
-                    api_key: key,
-                    modelo,
-                    mensajes: &mensajes_validos,
-                    opciones: &opciones,
-                    tools: &tools,
-                };
-                match self
-                    .ejecutar_request_stream_con_reintentos(solicitud, &mut salidas)
-                    .await
-                {
-                    Ok(resultado) => {
-                        self.registrar_acierto(proveedor);
-                        return Ok(resultado);
-                    }
-                    /* Cancelación del cliente: no es fallo del proveedor y no
-                     * hay que probar el siguiente — abortar el stream. */
-                    Err(Error::Cancelado) => return Err(Error::Cancelado),
-                    Err(error) => {
-                        if es_error_transitorio(&error) {
-                            self.registrar_fallo(proveedor);
-                        } else {
-                            self.registrar_fallo_permanente(proveedor);
-                        }
-                        tracing::warn!(%error, proveedor, modelo, "stream del proveedor falló");
-                        errores.push(format!("{proveedor}/{modelo}: {error}"));
-                    }
-                }
+            match self
+                .intentar_candidato_stream(ctx, &mut salidas, &mut errores)
+                .await
+            {
+                Ok(Some(resultado)) => return Ok(resultado),
+                Ok(None) => {}
+                Err(error) => return Err(error),
             }
         }
 
@@ -130,21 +177,20 @@ impl LlmProviderService {
             tools,
         } = solicitud;
         let url = url_solicitud(proveedor, modelo);
-        let modelo = modelo_proveedor(proveedor, modelo);
         /* [20-09-2026] Dialecto Responses (muse-spark en OpenCode Go): otro
          * endpoint, otro cuerpo y otro parseo SSE. El resto del flujo
          * (reintentos, fallback, cancelación) no cambia. */
-        let dialecto_responses = es_dialecto_responses(proveedor, &modelo);
+        let dialecto_responses = es_dialecto_responses(proveedor, modelo);
         let body = if dialecto_responses {
             /* Reexportado arriba: lo usan este stream y los tests de `super`. */
-            construir_cuerpo_responses(&modelo, mensajes, opciones, tools, true)
+            construir_cuerpo_responses(modelo, mensajes, opciones, tools, true)
         } else {
-            cuerpos::construir_cuerpo_stream(proveedor, &modelo, mensajes, opciones, tools)
+            cuerpos::construir_cuerpo_stream(proveedor, modelo, mensajes, opciones, tools)
         };
         let respuesta = respuestas::enviar_solicitud(
             &self.client,
             proveedor,
-            &modelo,
+            modelo,
             api_key,
             &url,
             &body,
@@ -156,19 +202,8 @@ impl LlmProviderService {
          * (p. ej. un proxy que responde JSON directo), se hace la llamada
          * normal y se emite un único token. */
         if !respuestas::respuesta_es_stream(&respuesta) {
-            return respuestas::resultado_no_stream(respuesta, proveedor, &modelo, salidas.token).await;
+            return respuestas::resultado_no_stream(respuesta, proveedor, modelo, salidas.token).await;
         }
-
-        /* [069A-9 07-09-2026] gloryapi expone el proveedor exacto que eligió
-         * su router auto en el header X-Routed-Via (formato "platform/modelId",
-         * ej. "andoryyu/deepseek-v4-flash"). Si está presente, se usa en lugar
-         * del provider "glory" genérico y del model que el upstream reporte. */
-        let routed_via: Option<(String, String)> = respuesta
-            .headers()
-            .get("X-Routed-Via")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split_once('/'))
-            .map(|(p, m)| (p.to_string(), m.to_string()));
 
         let (contenido, razonamiento, tool_calls, tokens_prompt, tokens_complecion, finish_reason, modelo_real) =
             if dialecto_responses {
@@ -178,21 +213,12 @@ impl LlmProviderService {
             };
         let tool_calls = parsear_tool_calls(tool_calls);
 
-        /* [069A-9 07-09-2026] Prioridad: routed_via (gloryapi exacto) >
-         * modelo_real del SSE > modelo solicitado. */
-        let provider_final = routed_via
-            .as_ref()
-            .map(|(p, _)| p.clone())
-            .unwrap_or_else(|| proveedor.to_string());
-        let modelo_final = routed_via
-            .as_ref()
-            .map(|(_, m)| m.clone())
-            .or(if modelo_real.is_empty() {
-                None
-            } else {
-                Some(modelo_real)
-            })
-            .unwrap_or_else(|| modelo.to_string());
+        /* Prioridad: modelo_real del SSE > modelo solicitado. */
+        let modelo_final = if modelo_real.is_empty() {
+            modelo.to_string()
+        } else {
+            modelo_real
+        };
 
         Ok(AiStreamResult {
             contenido,
@@ -201,7 +227,7 @@ impl LlmProviderService {
             tokens_prompt,
             tokens_complecion,
             finish_reason,
-            provider: provider_final,
+            provider: proveedor.to_string(),
             modelo: modelo_final,
         })
     }
@@ -220,24 +246,25 @@ impl LlmProviderService {
     ) -> Result<AiChatResult, Error> {
         let mut ultimo_error: Option<Error> = None;
         for intento in 0..=REINTENTOS_TRANSITORIOS {
-            match self
+            let resultado = self
                 .ejecutar_request(proveedor, api_key, modelo, mensajes, opciones)
-                .await
-            {
+                .await;
+            let error = match resultado {
                 Ok(resultado) => return Ok(resultado),
-                Err(error) if es_error_transitorio(&error) && intento < REINTENTOS_TRANSITORIOS => {
-                    tracing::warn!(
-                        %error,
-                        proveedor,
-                        modelo,
-                        intento,
-                        "error transitorio del proveedor, reintentando"
-                    );
-                    ultimo_error = Some(error);
-                    esperar_backoff(intento).await;
-                }
-                Err(error) => return Err(error),
+                Err(error) => error,
+            };
+            if !es_error_transitorio(&error) || intento >= REINTENTOS_TRANSITORIOS {
+                return Err(error);
             }
+            tracing::warn!(
+                %error,
+                proveedor,
+                modelo,
+                intento,
+                "error transitorio del proveedor, reintentando"
+            );
+            ultimo_error = Some(error);
+            esperar_backoff(intento).await;
         }
         Err(ultimo_error.unwrap_or_else(|| Error::Proveedor {
             detalle: "Error transitorio sin detalle".into(),
@@ -263,22 +290,24 @@ impl LlmProviderService {
                 token: &mut *salidas.token,
                 razonamiento: &mut *salidas.razonamiento,
             };
-            match self.ejecutar_request_stream(solicitud, por_intento).await {
+            let resultado = self.ejecutar_request_stream(solicitud, por_intento).await;
+            let error = match resultado {
                 Ok(resultado) => return Ok(resultado),
                 Err(Error::Cancelado) => return Err(Error::Cancelado),
-                Err(error) if es_error_transitorio(&error) && intento < REINTENTOS_TRANSITORIOS => {
-                    tracing::warn!(
-                        %error,
-                        proveedor,
-                        modelo,
-                        intento,
-                        "error transitorio del proveedor, reintentando"
-                    );
-                    ultimo_error = Some(error);
-                    esperar_backoff(intento).await;
-                }
-                Err(error) => return Err(error),
+                Err(error) => error,
+            };
+            if !es_error_transitorio(&error) || intento >= REINTENTOS_TRANSITORIOS {
+                return Err(error);
             }
+            tracing::warn!(
+                %error,
+                proveedor,
+                modelo,
+                intento,
+                "error transitorio del proveedor, reintentando"
+            );
+            ultimo_error = Some(error);
+            esperar_backoff(intento).await;
         }
         Err(ultimo_error.unwrap_or_else(|| Error::Proveedor {
             detalle: "Error transitorio sin detalle".into(),
@@ -297,14 +326,13 @@ impl LlmProviderService {
         opciones: &AiChatOptions,
     ) -> Result<AiChatResult, Error> {
         let url = url_solicitud(proveedor, modelo);
-        let modelo = modelo_proveedor(proveedor, modelo);
         /* [20-09-2026] Dialecto Responses (muse-spark): sin temperature ni
          * messages; `reasoning.effort+summary` en vez de `reasoning_effort`. */
-        let dialecto_responses = es_dialecto_responses(proveedor, &modelo);
+        let dialecto_responses = es_dialecto_responses(proveedor, modelo);
 
         /* Cuerpo en `cuerpos::armar_body_request` (309A-3). */
         let body =
-            cuerpos::armar_body_request(proveedor, &modelo, mensajes, opciones, dialecto_responses);
+            cuerpos::armar_body_request(proveedor, modelo, mensajes, opciones, dialecto_responses);
 
         /* Envío + validación de status en `respuestas::post_json` (309A-3). */
         let datos = respuestas::post_json(
@@ -324,7 +352,7 @@ impl LlmProviderService {
         /* Resultado común en `respuestas::armar_resultado_chat` (309A-3). */
         Ok(respuestas::armar_resultado_chat(
             proveedor,
-            &modelo,
+            modelo,
             dialecto_responses,
             contenido,
             &datos,

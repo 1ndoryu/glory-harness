@@ -75,8 +75,6 @@ pub(super) async fn enviar_solicitud(
 /// único `on_token` y construye el `AiStreamResult` (usage incluido). Si el
 /// cliente canceló (`on_token` → false) se aborta con `Error::Cancelado` sin
 /// devolver una respuesta parcial como éxito.
-/// [069A-9 07-09-2026] Captura `X-Routed-Via` header (gloryapi) como
-/// provider/modelo exacto, con prioridad sobre el campo `model` del body.
 /// [129A-2] Vía no-stream = respuesta batch: NO llama a `on_razonamiento`
 /// (no hay nada "en vivo" que emitir; el pensamiento viaja en el
 /// `AiStreamResult` para el evento único de cierre, secuencia 129A-1 intacta).
@@ -86,16 +84,6 @@ pub(super) async fn resultado_no_stream(
     modelo: &str,
     on_token: &mut (dyn FnMut(&str) -> bool + Send),
 ) -> Result<AiStreamResult, Error> {
-    /* [069A-9 07-09-2026] gloryapi expone el proveedor exacto que eligió
-     * su router auto en el header X-Routed-Via. Se extrae ANTES de consumir
-     * el body (respuesta.json() toma ownership de `respuesta`). */
-    let routed_via: Option<(String, String)> = respuesta
-        .headers()
-        .get("X-Routed-Via")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split_once('/'))
-        .map(|(p, m)| (p.to_string(), m.to_string()));
-
     let datos: serde_json::Value = respuesta.json().await.map_err(|error| Error::Proveedor {
         detalle: format!("Respuesta no JSON del proveedor: {error}"),
         causa: None,
@@ -134,10 +122,6 @@ pub(super) async fn resultado_no_stream(
         .get("model")
         .and_then(serde_json::Value::as_str)
         .unwrap_or(modelo);
-    let (provider_final, modelo_final) = match routed_via {
-        Some((p, m)) => (p, m),
-        None => (proveedor.to_string(), modelo_real.to_string()),
-    };
     Ok(AiStreamResult {
         contenido,
         razonamiento,
@@ -155,14 +139,71 @@ pub(super) async fn resultado_no_stream(
             .and_then(serde_json::Value::as_str)
             .unwrap_or("")
             .to_string(),
-        provider: provider_final,
-        modelo: modelo_final,
+        provider: proveedor.to_string(),
+        modelo: modelo_real.to_string(),
     })
 }
 
 /// [20-09-2026] Aplana un objeto `response` no-stream de Responses API al
 /// `AiStreamResult` común: concatena `output_text` (+ `refusal`), summaries
 /// de reasoning y `function_call` en formato chat para `parsear_tool_calls`.
+/// Texto de una parte de item `message` de Responses (`output_text`/`refusal`).
+fn texto_de_parte_responses(parte: &serde_json::Value) -> Option<&str> {
+    let tipo = parte
+        .get("type")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let campo = if tipo == "output_text" {
+        "text"
+    } else if tipo == "refusal" {
+        "refusal"
+    } else {
+        return None;
+    };
+    parte.get(campo).and_then(serde_json::Value::as_str)
+}
+
+/// Item `function_call` de Responses a la forma chat que espera `parsear_tool_calls`.
+fn item_llamada_responses(item: &serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "id": item.get("call_id"),
+        "type": "function",
+        "function": {
+            "name": item.get("name"),
+            "arguments": item.get("arguments"),
+        },
+    })
+}
+
+/// Acumula un item de `output` de Responses en texto, razonamiento y tool_calls.
+fn acumular_item_responses(
+    item: &serde_json::Value,
+    contenido: &mut String,
+    razonamiento: &mut String,
+    tool_calls: &mut Vec<serde_json::Value>,
+) {
+    match item.get("type").and_then(serde_json::Value::as_str) {
+        Some("message") => {
+            let Some(partes) = item.get("content").and_then(serde_json::Value::as_array) else {
+                return;
+            };
+            for parte in partes {
+                contenido.extend(texto_de_parte_responses(parte));
+            }
+        }
+        Some("reasoning") => {
+            let Some(summaries) = item.get("summary").and_then(serde_json::Value::as_array) else {
+                return;
+            };
+            for resumen in summaries {
+                razonamiento.extend(resumen.get("text").and_then(serde_json::Value::as_str));
+            }
+        }
+        Some("function_call") => tool_calls.push(item_llamada_responses(item)),
+        _ => {}
+    }
+}
+
 /// `usage {input_tokens, output_tokens}` y `model` directos del objeto.
 fn resultado_responses_no_stream(
     datos: serde_json::Value,
@@ -175,60 +216,7 @@ fn resultado_responses_no_stream(
     let mut tool_calls = Vec::new();
     if let Some(items) = datos.get("output").and_then(serde_json::Value::as_array) {
         for item in items {
-            match item.get("type").and_then(serde_json::Value::as_str) {
-                Some("message") => {
-                    if let Some(partes) =
-                        item.get("content").and_then(serde_json::Value::as_array)
-                    {
-                        for parte in partes {
-                            let tipo = parte
-                                .get("type")
-                                .and_then(serde_json::Value::as_str)
-                                .unwrap_or("");
-                            if tipo == "output_text" {
-                                if let Some(texto) = parte
-                                    .get("text")
-                                    .and_then(serde_json::Value::as_str)
-                                {
-                                    contenido.push_str(texto);
-                                }
-                            } else if tipo == "refusal" {
-                                if let Some(texto) = parte
-                                    .get("refusal")
-                                    .and_then(serde_json::Value::as_str)
-                                {
-                                    contenido.push_str(texto);
-                                }
-                            }
-                        }
-                    }
-                }
-                Some("reasoning") => {
-                    if let Some(summaries) =
-                        item.get("summary").and_then(serde_json::Value::as_array)
-                    {
-                        for resumen in summaries {
-                            if let Some(texto) = resumen
-                                .get("text")
-                                .and_then(serde_json::Value::as_str)
-                            {
-                                razonamiento.push_str(texto);
-                            }
-                        }
-                    }
-                }
-                Some("function_call") => {
-                    tool_calls.push(serde_json::json!({
-                        "id": item.get("call_id"),
-                        "type": "function",
-                        "function": {
-                            "name": item.get("name"),
-                            "arguments": item.get("arguments"),
-                        },
-                    }));
-                }
-                _ => {}
-            }
+            acumular_item_responses(item, &mut contenido, &mut razonamiento, &mut tool_calls);
         }
     }
     let estado = datos
@@ -281,11 +269,8 @@ pub(super) async fn post_json(
     sesion_externa: Option<&str>,
     body: &serde_json::Value,
 ) -> Result<serde_json::Value, Error> {
-    /* [27-08-2026] Glory API (free.empero.org) responde sin API key y
-     * REJECTA un header Authorization vacío (400). Con key presente se
-     * envía el header; sin key no se envía Authorization en absoluto.
-     * [02-09-2026] Con gloryapi local la key SÍ es necesaria (unified key
-     * de gloryapi); el header se envía si la env trae clave. */
+    /* [27-08-2026] Algunos proveedores rechazan un header Authorization
+     * vacío (400): el header se envía solo si hay clave. */
     let mut request = cliente.post(url);
     if !api_key.is_empty() {
         request = request.bearer_auth(api_key);
@@ -336,44 +321,36 @@ pub(super) async fn post_json(
 }
 
 /* [309A-3] Texto de la respuesta batch (extraído de `ejecutar_request`). */
+/// Texto concatenado de un item `message` de Responses (`output_text`/`refusal`).
+fn texto_de_item_responses(item: &serde_json::Value) -> String {
+    let mut texto = String::new();
+    let Some(partes) = item.get("content").and_then(serde_json::Value::as_array) else {
+        return texto;
+    };
+    for parte in partes {
+        texto.extend(texto_de_parte_responses(parte));
+    }
+    texto
+}
+
 pub(super) fn extraer_contenido(
     datos: &serde_json::Value,
     dialecto_responses: bool,
 ) -> Result<String, Error> {
     if dialecto_responses {
-        let mut texto = String::new();
-        if let Some(items) = datos.get("output").and_then(serde_json::Value::as_array)
-        {
-            for item in items {
-                if item.get("type").and_then(serde_json::Value::as_str)
-                    != Some("message")
-                {
-                    continue;
-                }
-                if let Some(partes) =
-                    item.get("content").and_then(serde_json::Value::as_array)
-                {
-                    for parte in partes {
-                        let tipo = parte
-                            .get("type")
-                            .and_then(serde_json::Value::as_str)
-                            .unwrap_or("");
-                        let fragmento = if tipo == "output_text" {
-                            parte.get("text")
-                        } else if tipo == "refusal" {
-                            parte.get("refusal")
-                        } else {
-                            None
-                        };
-                        if let Some(fragmento) =
-                            fragmento.and_then(serde_json::Value::as_str)
-                        {
-                            texto.push_str(fragmento);
-                        }
-                    }
-                }
-            }
-        }
+        let texto: String = datos
+            .get("output")
+            .and_then(serde_json::Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter(|item| {
+                        item.get("type").and_then(serde_json::Value::as_str) == Some("message")
+                    })
+                    .map(texto_de_item_responses)
+                    .collect()
+            })
+            .unwrap_or_default();
         let texto = texto.trim();
         if texto.is_empty() {
             return Err(Error::Proveedor {

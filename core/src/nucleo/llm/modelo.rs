@@ -21,36 +21,7 @@ const PROVIDERS: &[(&str, &str, &[&str])] = &[
         "https://api.deepseek.com/chat/completions",
         &["deepseek-v4-flash"],
     ),
-    /* [02-09-2026] Glory API = gloryapi LOCAL (http://127.0.0.1:3101). La URL
-     * real se resuelve en tiempo de ejecución por url_proveedor(): env
-     * GLORY_API_URL con default gloryapi local; la URL estática de aquí solo
-     * alimenta la validación del allowlist de modelos. La ruta "auto" usa el
-     * modelo `commandcode`, que mapea a deepseek/deepseek-v4-flash en gloryapi
-     * (la vía que el usuario prefiere porque siempre funciona).
-     * [318A-11 02-09-2026] Allowlist ampliada con los modelos REALES del
-     * catálogo de gloryapi (verificado contra GET /v1/models el 02-09):
-     * deepseek-v4-flash y sus variantes, deepseek-ai/deepseek-v4-flash-0731,
-     * deepseek/deepseek-v4-flash, meta/muse-spark-1.2-contributor y
-     * stealth/ox-alpha. Se conservan los alias legacy commandcode/glm-5.3-flash
-     * (ruta auto) y `auto` como router explícito. Los IDs reales se pasan tal
-     * cual a gloryapi en modelo_proveedor(). */
-    (
-        "glory",
-        "http://127.0.0.1:3101/v1/chat/completions",
-        &[
-            "auto",
-            "commandcode",
-            "glm-5.3-flash",
-            "deepseek-v4-flash",
-            "deepseek-v4-flash-free",
-            "deepseek-v4-flash:free",
-            "deepseek-ai/deepseek-v4-flash-0731",
-            "deepseek/deepseek-v4-flash",
-            "meta/muse-spark-1.2-contributor",
-            "stealth/ox-alpha",
-        ],
-    ),
-    /* [02-09-2026] Command Code Provider API DIRECTA (sin gloryapi): la key
+    /* [02-09-2026] Command Code Provider API DIRECTA: la key
      * del Studio/CLI (COMMAND_CODE_API_KEY) autentica Bearer. Modelo gratuito
      * `poolside/laguna-s-2.1-free` (Laguna S 2.1 de Poolside, 100% OFF while
      * capacity lasts) — el prefijo `poolside/` es el ID real que el endpoint
@@ -61,7 +32,7 @@ const PROVIDERS: &[(&str, &str, &[&str])] = &[
         "https://api.commandcode.ai/provider/v1/chat/completions",
         &["poolside/laguna-s-2.1-free"],
     ),
-    /* [20-09-2026] OpenCode Go DIRECTO (sin gloryapi): gateway OpenAI-compatible
+    /* [20-09-2026] OpenCode Go DIRECTO: gateway OpenAI-compatible
      * de opencode.ai para sus modelos Zen/Go. Endpoint verificado el 20-09
      * (GET /zen/go/v1/models → 200 con `muse-spark-1.3-contributor` y
      * `muse-spark-1.2-contributor` en el catálogo público). El ID del modelo se
@@ -120,9 +91,8 @@ pub fn catalogo_proveedores() -> Vec<(&'static str, Vec<&'static str>)> {
  * agotan el presupuesto corto dejando content vacío, por eso van detrás. */
 const CHAT_FALLBACK_CHAIN: &[(&str, &str)] = &[
     /* [02-09-2026] Command Code Provider API directa con el modelo GRATIS
-     * `poolside/laguna-s-2.1-free` va PRIMERO: cuesta $0 y es la vía
-     * preferida para probar el agente sin pasar por gloryapi. Si no hay key
-     * o falla, cae a glory (ruta auto -> DeepSeek Flash). */
+     * `poolside/laguna-s-2.1-free` va PRIMERO: cuesta $0. Si no hay key
+     * o falla, cae a DeepSeek directo. */
     ("commandcode", "poolside/laguna-s-2.1-free"),
     /* [318A-10 02-09-2026] DeepSeek DIRECTO (api.deepseek.com) va SEGUNDO:
      * es la vía que "siempre funciona" (modelo `deepseek-v4-flash` verificado
@@ -133,13 +103,6 @@ const CHAT_FALLBACK_CHAIN: &[(&str, &str)] = &[
      * inestable, da 503 puntuales) falla, el agente salta directo a la vía
      * fiable en lugar de encadenar 8 fallos. */
     ("deepseek", "deepseek-v4-flash"),
-    /* [29-08-2026] Glory API/`commandcode` (ruta auto -> DeepSeek Flash) sin
-     * clave va PRIMERO: es la vía que siempre funciona y el default del agente.
-     * La nutrición no cambia: pasa un modelo groq válido, que `candidato_valido`
-     * pone antes de esta cadena (la cadena solo rige cuando el candidato
-     * solicitado es inválido/ausente). */
-    ("glory", "commandcode"),
-    ("glory", "glm-5.3-flash"),
     ("groq", "groq/compound-mini"),
     ("groq", "groq/compound"),
     ("cerebras", "gemma-4-31b"),
@@ -148,11 +111,6 @@ const CHAT_FALLBACK_CHAIN: &[(&str, &str)] = &[
     ("groq", "qwen/qwen3.6-27b"),
 ];
 
-/* [02-09-2026] Glory API = gloryapi LOCAL. URL configurable por env
- * (GLORY_API_URL, default http://127.0.0.1:3101/v1/chat/completions) para no
- * hardcodear loopback en producción: si el operador despliega contra una
- * gloryapi remota o mantiene free.empero.org, lo decide el entorno, no el
- * código. */
 /* Override de URL completa por proveedor: GLORY_URL_<PROVEEDOR> (mayúsculas, '-' a '_'),
  * p.ej. GLORY_URL_DEEPSEEK=http://llm.local/deepseek/chat/completions. Pensado para
  * invitados sin red directa (consola unkernel del OS, donde fetchRoutes solo intercepta
@@ -171,10 +129,6 @@ fn url_override(proveedor: &str) -> Option<String> {
 pub(crate) fn url_proveedor(proveedor: &str) -> String {
     if let Some(url) = url_override(proveedor) {
         return url;
-    }
-    if proveedor == "glory" {
-        return std::env::var("GLORY_API_URL")
-            .unwrap_or_else(|_| "http://127.0.0.1:3101/v1/chat/completions".to_string());
     }
     PROVIDERS
         .iter()
@@ -205,29 +159,6 @@ pub(crate) fn url_solicitud(proveedor: &str, modelo: &str) -> String {
         RESPONSES_API_URL.to_string()
     } else {
         url_proveedor(proveedor)
-    }
-}
-
-/* [02-09-2026] Glory API local mapea el alias interno `commandcode` (y
- * `glm-5.3-flash`) al ID real del catálogo de gloryapi. El alias que el
- * usuario ve en la UI es `commandcode`; el request real usa el ID del
- * catálogo para que gloryapi lo enrute a DeepSeek V4 Flash.
- * [02-09-2026] El proveedor `commandcode` (Provider API directa) NO mapea:
- * sus modelos (`poolside/laguna-s-2.1-free`) son IDs reales y se pasan tal cual.
- * [318A-11 02-09-2026] `auto` (router explícito de gloryapi) también se
- * resuelve a deepseek/deepseek-v4-flash: es la vía que "siempre funciona"
- * (preferencia documentada del usuario). Los demás IDs reales del catálogo
- * (deepseek-v4-flash*, deepseek-ai/..., meta/muse-spark-1.2-contributor,
- * stealth/ox-alpha) se pasan tal cual a gloryapi: ya son IDs del catálogo.
- * [069A-7 06-09-2026] `auto` ya NO se mapea aquí: pasa literal como "auto"
- * a glory API para que su router decida el modelo real. */
-pub(crate) fn modelo_proveedor(proveedor: &str, modelo: &str) -> String {    if proveedor == "glory" {
-        match modelo {
-            "commandcode" | "glm-5.3-flash" => "deepseek/deepseek-v4-flash".to_string(),
-            otro => otro.to_string(),
-        }
-    } else {
-        modelo.to_string()
     }
 }
 
@@ -381,7 +312,6 @@ pub struct LlavesProveedor {
     pub cerebras: Vec<String>,
     pub groq: Vec<String>,
     pub deepseek: Vec<String>,
-    pub glory: Vec<String>,
     /// [02-09-2026] Command Code Provider API directa (api.commandcode.ai).
     /// Env: COMMAND_CODE_API_KEY (la misma key del Studio/CLI).
     pub commandcode: Vec<String>,
@@ -396,8 +326,7 @@ pub struct LlavesProveedor {
 impl LlavesProveedor {
     /// Carga las keys desde variables de entorno (mismos nombres que task:
     /// GROQ_API/GROQ_API_1..3, DEEPSEEK_API/DEEPSEEK-API/DEEPSEEK_API_KEY,
-    /// GLORY_API_KEY/GLORY_API/EMPERO_API_KEY, COMMAND_CODE_API_KEY,
-    /// OPENCODE_GO_API_KEY, CEREBRAS_API_KEY).
+    /// COMMAND_CODE_API_KEY, OPENCODE_GO_API_KEY, CEREBRAS_API_KEY).
     #[must_use]
     pub fn from_env() -> Self {
         fn env_list(names: &[&str]) -> Vec<String> {
@@ -412,7 +341,6 @@ impl LlavesProveedor {
             cerebras: env_list(&["CEREBRAS_API_KEY"]),
             groq: env_list(&["GROQ_API", "GROQ_API_1", "GROQ_API_2", "GROQ_API_3"]),
             deepseek: env_list(&["DEEPSEEK_API", "DEEPSEEK-API", "DEEPSEEK_API_KEY"]),
-            glory: env_list(&["GLORY_API_KEY", "GLORY_API", "EMPERO_API_KEY"]),
             commandcode: env_list(&["COMMAND_CODE_API_KEY"]),
             opencode_go: env_list(&["OPENCODE_GO_API_KEY"]),
             sybil: env_list(&["SYBIL_API_KEY"]),
@@ -449,7 +377,7 @@ pub(crate) fn validar_mensajes(mensajes: Vec<AiMessage>) -> Result<Vec<AiMessage
         .take(25)
         /* [27-08-2026] El rev().take(25) anterior dejaba el historial EN ORDEN
          * INVERSO: el último mensaje enviado al proveedor era el más antiguo
-         * (system), y groq/glory rechazaban con "last message role must be
+         * (system), y groq rechazaba con "last message role must be
          * 'user'". Se vuelve a invertir para restaurar el orden cronológico. */
         .rev()
         .filter(|mensaje| {
