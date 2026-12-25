@@ -1,8 +1,8 @@
 # Roadmap — glory-harness
 
-**Objetivo.** Alcanzar el estado del arte en harness de IA: primero el núcleo y el CLI; después la app de escritorio, ultra eficiente y completa como Claude Code y OpenCode. La interfaz no se hace hasta que la usuaria decida la identidad visual.
+**Objetivo.** Alcanzar el estado del arte en harness de IA: primero el núcleo y el CLI sólidos; después una TUI sólida estilo OpenCode; y al final, con el motor sólido, la interfaz (app de escritorio), ultra eficiente y completa como Claude Code y OpenCode. La interfaz no se hace hasta que la usuaria decida la identidad visual.
 
-**Orden.** 1) Núcleo + CLI funcionando bien (foco actual). 2) App de escritorio, cuando el CLI funcione bien.
+**Orden.** 1) **CLI sólido** (núcleo + CLI funcionando bien; foco actual). 2) **TUI sólida** (interfaz de texto a pantalla completa sobre el mismo núcleo, copiando la TUI de OpenCode en todo lo posible). 3) **Con el motor sólido, la interfaz final** (app de escritorio, cuando el motor sea sólido).
 
 **Reglas de medida (todo lo medible):**
 - Rendimiento: superar a `jcode` (https://jcode.sh/) en uso de RAM y CPU bajo los mismos escenarios fijos.
