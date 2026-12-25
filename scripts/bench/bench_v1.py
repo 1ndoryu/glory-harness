@@ -309,7 +309,14 @@ def correr_harness(args, tarea, ws):
 
 
 def interpretar_opencode_json(salida):
-    """Eventos de `opencode run --format json`: texto final y uso por paso."""
+    """Eventos de `opencode run --format json`: texto final y uso por paso.
+
+    `step_finish` separa el prompt en `input` (no cacheado) y
+    `cache.read`/`cache.write`; el total de prompt es la suma de los tres,
+    igual que `usage.prompt_tokens` del harness. Contar solo `input` fue el
+    error de V20 (opencode parecia usar 3,7x menos tokens de prompt).
+    `reasoning` es salida del modelo y suma a completion.
+    """
     textos, prompt, completion, llamadas, tools = [], 0, 0, 0, 0
     for linea in salida.splitlines():
         try:
@@ -322,8 +329,11 @@ def interpretar_opencode_json(salida):
             textos.append(parte.get("text") or "")
         elif tipo == "step_finish":
             tokens = parte.get("tokens") or {}
-            prompt += int(tokens.get("input") or 0)
-            completion += int(tokens.get("output") or 0)
+            cache = tokens.get("cache") or {}
+            prompt += (int(tokens.get("input") or 0)
+                       + int(cache.get("read") or 0)
+                       + int(cache.get("write") or 0))
+            completion += int(tokens.get("output") or 0) + int(tokens.get("reasoning") or 0)
             llamadas += 1
         if "tool" in tipo:
             tools += 1
