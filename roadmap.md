@@ -31,7 +31,7 @@
 
 ## Siguiente bloque
 
-El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), bajo la skill `bucle-mejora`), sin tareas individuales ni planes. `V23` cerró la paridad selectiva del tool schema (4 396 tok en 20 tools, por debajo de los 4 486 tok / 15 tools de jcode); con la cadencia 80/20, `V24`..`V40` son progreso y `V41` es la próxima vuelta de bench (bench-v1 + bench de jcode + actualización de `docs/bench/index.html`). En las vueltas de progreso se preparan los benches (adaptador de `jcode-bench`, medición PTY de primera entrada/frame, RAM por sesión) sin ejecutarlos. La antigua `24CA-2` queda absorbida en el foco de paridad selectiva del bucle.
+El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), bajo la skill `bucle-mejora`), sin tareas individuales ni planes. `V23` cerró la paridad selectiva del tool schema (4 396 tok en 20 tools, por debajo de los 4 486 tok / 15 tools de jcode) y `V24` dejó listo el adaptador de `jcode-bench` (`scripts/bench/jcode_bench.py`, 3 tareas, pendiente de corrida real en V41); con la cadencia 80/20, `V25`..`V40` son progreso y `V41` es la próxima vuelta de bench (bench-v1 + bench de jcode + actualización de `docs/bench/index.html`). En las vueltas de progreso se preparan los benches (adaptador de `jcode-bench`, medición PTY de primera entrada/frame, RAM por sesión) sin ejecutarlos. La antigua `24CA-2` queda absorbida en el foco de paridad selectiva del bucle.
 
 ## Pendientes
 
