@@ -172,7 +172,8 @@ def correr_harness(args, tarea, ws):
             cmd += ["--razonamiento", args.razonamiento]
     inicio = time.monotonic()
     try:
-        r = correr(cmd, timeout=args.timeout)
+        # Las referencias trabajan sobre el directorio actual: el workspace de la tarea.
+        r = correr(cmd, timeout=args.timeout, cwd=ws if args.comando else None)
     except subprocess.TimeoutExpired:
         return {"texto": "", "tools": [], "ok": False, "uso": {}, "error": f"timeout {args.timeout}s"}, time.monotonic() - inicio
     dt = time.monotonic() - inicio
