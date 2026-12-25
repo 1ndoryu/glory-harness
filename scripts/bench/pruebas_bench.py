@@ -88,6 +88,19 @@ class RatioCache(unittest.TestCase):
         self.assertEqual(uso["llamadas"], 2)
 
 
+class PaginaBench(unittest.TestCase):
+    def test_genera_html_con_todos_los_benches(self):
+        import pagina_bench
+        html = pagina_bench.generar_html()
+        for texto in ("glory-harness vs jcode", "RAM por sesión adicional", "float-print",
+                      "json-unescape", "utf16-transcode", "System prompt", "Tool schema",
+                      "bench-v1", "Confidence stepping", "Hill-climbable goals"):
+            self.assertIn(texto, html)
+        self.assertIn("172 tok", html)
+        self.assertIn("5 014 tok", html)
+        self.assertIn("pendiente V41", html)
+
+
 class MencionaLinea(unittest.TestCase):
     def test_archivo_dos_puntos_linea(self):
         self.assertTrue(bench_v1._menciona_linea("paquete/proceso.py:5", "paquete/proceso.py:5"))
