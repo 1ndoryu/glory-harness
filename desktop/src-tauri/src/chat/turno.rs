@@ -255,6 +255,7 @@ fn tipo_de_evento(ev: &AgenteEvento) -> &'static str {
         AgenteEvento::PlanPropuesto { .. } => "plan_propuesto",
         AgenteEvento::SubagenteFin { .. } => "subagente_fin",
         AgenteEvento::Usage { .. } => "usage",
+        AgenteEvento::UsageCache { .. } => "usage_cache",
         AgenteEvento::Contexto { .. } => "contexto",
         AgenteEvento::ContextoDetalle { .. } => "contexto_detalle",
         AgenteEvento::Telemetria { .. } => "telemetria",
@@ -340,6 +341,22 @@ fn escalar_bloqueo_del_turno(
 
 /// [079A-1 F5] Cierra el turno: persiste el uso real (best-effort) y emite
 /// `turno-fin` ok/error (auxiliar de `enviar_turno`).
+/// [039A-3 P1] Persiste el uso/modelo REAL del turno (best-effort): si el
+/// UPDATE falla, el pie de turno no se bloquea.
+fn persistir_uso_del_turno(sesion: &Sesion, turno_id: Uuid, uso_accum: &Mutex<UsoAcumulado>) {
+    let Ok(uso) = uso_accum.lock() else { return; };
+    if uso.tokens_prompt == 0 && uso.tokens_complecion == 0 && uso.provider.is_none() {
+        return;
+    }
+    let _ = sesion.persistencia.turno_actualizar_uso(
+        turno_id,
+        uso.tokens_prompt,
+        uso.tokens_complecion,
+        uso.provider.as_deref(),
+        uso.modelo.as_deref(),
+    );
+}
+
 fn cerrar_turno(
     w: &tauri::Window,
     sesion: &Sesion,
@@ -351,20 +368,7 @@ fn cerrar_turno(
 ) {
     match resultado {
         Ok(()) => {
-            // [039A-3 P1] Persistir el uso/modelo REAL del turno (los
-            // campos que el runtime guardó son 0 / solicitado). El UPDATE
-            // es best-effort: si falla, el pie de turno no se bloquea.
-            if let Ok(uso) = uso_accum.lock() {
-                if uso.tokens_prompt > 0 || uso.tokens_complecion > 0 || uso.provider.is_some() {
-                    let _ = sesion.persistencia.turno_actualizar_uso(
-                        turno_id,
-                        uso.tokens_prompt,
-                        uso.tokens_complecion,
-                        uso.provider.as_deref(),
-                        uso.modelo.as_deref(),
-                    );
-                }
-            }
+            persistir_uso_del_turno(sesion, turno_id, uso_accum);
             /* [109A-5 F4] El turno terminó: se cierra la escalada del bloqueo
              * ANTES de anunciar el fin, para que el aviso viaje con él. */
             let _ = escalar_bloqueo_del_turno(w, sesion, conv_id, runtime);
@@ -445,6 +449,29 @@ pub(crate) fn log_turno(
     Ok(eventos)
 }
 
+/// [039A-3 P5] Cancela el turno en segundo plano y avisa `turno-fin`; si la
+/// sesión está bloqueada, avisa el error en vez de cancelar.
+async fn cancelar_turno_en_segundo_plano(
+    sesion: Arc<Sesion>,
+    window: tauri::Window,
+    turno_id: Option<Uuid>,
+) {
+    if let Some(id) = turno_id {
+        let Ok(comun) = sesion.comun.lock().map(|g| g.clone()) else {
+            let _ = window.emit(
+                "turno-fin",
+                serde_json::json!({"ok": false, "error": "sesión bloqueada al cancelar"}),
+            );
+            return;
+        };
+        let _ = comun.cancelar_turno(id).await;
+    }
+    let _ = window.emit(
+        "turno-fin",
+        serde_json::json!({"ok": false, "error": "cancelado por el usuario"}),
+    );
+}
+
 /// Aborta el turno en curso (el runtime se detiene al cerrar el canal) y lo
 /// marca `cancelado` en la BD para que no quede como pendiente eternamente.
 /// [039A-3 P5] `panel_id` opcional: el turno a cancelar es el de ESE panel.
@@ -472,24 +499,6 @@ pub(crate) fn cancelar_turno(
         .lock()
         .map(|mut g| g.get_mut(&panel_id).and_then(|d| d.turno_id.take()))
         .map_err(|_| "sesión bloqueada".to_string())?;
-    tauri::async_runtime::spawn(async move {
-        if let Some(id) = turno_id {
-            let comun = match sesion.comun.lock() {
-                Ok(guard) => guard.clone(),
-                Err(_) => {
-                    let _ = window.emit(
-                        "turno-fin",
-                        serde_json::json!({"ok": false, "error": "sesión bloqueada al cancelar"}),
-                    );
-                    return;
-                }
-            };
-            let _ = comun.cancelar_turno(id).await;
-        }
-        let _ = window.emit(
-            "turno-fin",
-            serde_json::json!({"ok": false, "error": "cancelado por el usuario"}),
-        );
-    });
+    tauri::async_runtime::spawn(cancelar_turno_en_segundo_plano(sesion, window, turno_id));
     Ok(())
 }

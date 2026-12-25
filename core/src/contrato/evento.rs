@@ -153,6 +153,10 @@ pub enum AgenteEvento {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         modelo: Option<String>,
     },
+    /// Tokens de prompt servidos desde la caché del proveedor en una llamada
+    /// al LLM (0 si el proveedor no lo reporta). Evento aparte de `Usage` para
+    /// no romper consumidores existentes; el CLI lo suma al uso del turno.
+    UsageCache { tokens_cache: u32 },
     /// [31-08-2026] Fase 3 (skills v1): cuántas skills activas se inyectaron
     /// como contexto en este turno (observabilidad real; el front lo ignora
     /// de forma segura).

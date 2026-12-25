@@ -497,6 +497,7 @@ pub async fn ejecutar_turno_run(
                 provider,
                 ..
             } if provider.is_some() => uso.sumar(tokens_prompt, tokens_complecion),
+            AgenteEvento::UsageCache { tokens_cache } => uso.sumar_cache(tokens_cache),
             AgenteEvento::Error { mensaje: m, .. } => {
                 eprintln!("[glory-harness] error: {m}");
                 ok = false;
@@ -568,8 +569,12 @@ pub async fn run(prompt: Option<String>, opciones: OpcionesRun, json: bool) -> s
                 );
             }
             eprintln!(
-                "[glory-harness] uso: {} prompt + {} completion tokens, {} llamada(s)",
-                salida.uso.tokens_prompt, salida.uso.tokens_complecion, salida.uso.llamadas
+                "[glory-harness] uso: {} prompt + {} completion tokens, {} en caché ({:.1}%), {} llamada(s)",
+                salida.uso.tokens_prompt,
+                salida.uso.tokens_complecion,
+                salida.uso.tokens_cache,
+                salida.uso.cache_ratio() * 100.0,
+                salida.uso.llamadas
             );
             if json {
                 println!("{}", salida_json(&salida));

@@ -170,6 +170,13 @@ impl AgentRuntime {
                 modelo: Some(resultado.modelo.clone()),
             })
             .await;
+        if resultado.tokens_cache > 0 {
+            let _ = tx
+                .send(AgenteEvento::UsageCache {
+                    tokens_cache: resultado.tokens_cache,
+                })
+                .await;
+        }
         /* [129A-1] El pensamiento no fluye por `on_token`: se emite una vez,
          * completo, para pintarlo como summary. Sin razonamiento no hay
          * evento y nada cambia en la UI. */
