@@ -100,6 +100,20 @@ pub(crate) struct RespuestaLlm {
     pub tokens_complecion: u32,
 }
 
+/// [25-12-2026] Texto de cierre cuando el wrap-up no devuelve contenido.
+pub(crate) const WRAP_UP_SIN_RESUMEN: &str =
+    "El turno agotó el límite de pasos sin que el modelo devolviera un resumen de cierre.";
+
+/// [25-12-2026] El wrap-up siempre deja respuesta final: usa el texto del
+/// modelo si llegó y, si no, un aviso explícito del límite de pasos.
+pub(crate) fn texto_cierre_wrap_up(contenido: &str) -> String {
+    if contenido.trim().is_empty() {
+        WRAP_UP_SIN_RESUMEN.to_string()
+    } else {
+        contenido.to_string()
+    }
+}
+
 impl AgentRuntime {
     /// Llamada LLM sin devolver el uso: la usa el subagente (su uso viaja en
     /// los eventos `Usage` por llamada, no en el total del turno padre).
@@ -200,8 +214,8 @@ impl AgentRuntime {
     /// el resumen de cierre (hecho / pendiente / siguiente paso) cuando el
     /// turno agotó `max_turns` sin respuesta final. Vive aquí (no en
     /// `turno/mod.rs`) para no superar el tope de 500 líneas efectivas por
-    /// servicio. Si el cierre también queda vacío (proveedor caído), el turno
-    /// queda sin respuesta y el consumidor decide reintentar.
+    /// servicio. Si el proveedor devuelve contenido vacío, se usa el aviso
+    /// explícito del límite de pasos: el turno nunca queda sin respuesta.
     pub(crate) async fn cierre_wrap_up(
         &self,
         estado: &mut super::turno::EstadoTurno,
@@ -237,16 +251,16 @@ impl AgentRuntime {
         /* [129A-1] El cierre también razona: se conserva con el resto del
          * turno (el evento en vivo ya salió por `tx`). */
         estado.guardar_razonamiento(resultado.razonamiento);
-        if resultado.tool_calls.is_empty() {
-            let _ = tx
-                .send(AgenteEvento::Token {
-                    texto: ultimo_contenido.clone(),
-                })
-                .await;
-            if !ultimo_contenido.trim().is_empty() {
-                estado.respuesta_final = Some(ultimo_contenido);
-            }
-        }
+        /* [25-12-2026] El wrap-up corre sin tools: si el proveedor devuelve
+         * tool_calls espurios o contenido vacío, el cierre no se descarta.
+         * Siempre hay respuesta final (texto del modelo o aviso de límite). */
+        let texto = texto_cierre_wrap_up(&ultimo_contenido);
+        let _ = tx
+            .send(AgenteEvento::Token {
+                texto: texto.clone(),
+            })
+            .await;
+        estado.respuesta_final = Some(texto);
         Ok(())
     }
 
@@ -405,5 +419,11 @@ mod pruebas_emisor_vivo {
             otro => panic!("se esperaba Token reemitido, llegó {otro:?}"),
         }
         assert_eq!(vivo.enviados, 301);
+    }
+
+    #[test]
+    fn wrap_up_vacio_deja_aviso_de_limite() {
+        assert_eq!(texto_cierre_wrap_up("   "), WRAP_UP_SIN_RESUMEN);
+        assert_eq!(texto_cierre_wrap_up("HECHO: listo"), "HECHO: listo");
     }
 }
