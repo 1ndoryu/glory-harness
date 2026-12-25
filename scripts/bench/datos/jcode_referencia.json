@@ -1,0 +1,131 @@
+{
+  "fuente": "https://jcode.sh/ (consultado 2026-12-25)",
+  "fecha_consulta": "2026-12-25",
+  "ram_sesion_adicional_mib": {
+    "metodo": "PSS Linux; mediana de 5 pares (1 vs 10 sesiones); 5 turnos con respuestas scripted y tools reales",
+    "headless": [
+      {"nombre": "jcode local", "valor": 0.62},
+      {"nombre": "jcode serverless", "valor": 0.48},
+      {"nombre": "Claude Code", "valor": 123.57}
+    ],
+    "interactiva": [
+      {"nombre": "jcode local", "valor": 6.95},
+      {"nombre": "jcode serverless", "valor": 6.92},
+      {"nombre": "Claude Code", "valor": 164.62}
+    ],
+    "terminal_fresca": [
+      {"nombre": "jcode local", "valor": 6.10},
+      {"nombre": "jcode serverless", "valor": 6.31}
+    ]
+  },
+  "memoria_sesion_interactiva_mb": [
+    {"nombre": "jcode (embedding local off)", "valor": 9.9},
+    {"nombre": "jcode", "valor": 10.4},
+    {"nombre": "Codex CLI", "valor": 21.6},
+    {"nombre": "pi", "valor": 76.5},
+    {"nombre": "Antigravity CLI", "valor": 86.4},
+    {"nombre": "Cursor Agent", "valor": 157.5},
+    {"nombre": "GitHub Copilot CLI", "valor": 158.1},
+    {"nombre": "Claude Code", "valor": 212.7},
+    {"nombre": "OpenCode", "valor": 318.4}
+  ],
+  "tiempo_primera_entrada_ms": [
+    {"nombre": "jcode", "valor": 48.7},
+    {"nombre": "Antigravity CLI", "valor": 383.7},
+    {"nombre": "pi", "valor": 596.4},
+    {"nombre": "Codex CLI", "valor": 905.8},
+    {"nombre": "OpenCode", "valor": 1047.9},
+    {"nombre": "GitHub Copilot CLI", "valor": 1583.4},
+    {"nombre": "Cursor Agent", "valor": 1978.7},
+    {"nombre": "Claude Code", "valor": 3512.8}
+  ],
+  "tiempo_primer_frame_ms": [
+    {"nombre": "jcode", "valor": 14.0},
+    {"nombre": "Antigravity CLI", "valor": 383.5},
+    {"nombre": "pi", "valor": 590.7},
+    {"nombre": "Codex CLI", "valor": 882.8},
+    {"nombre": "OpenCode", "valor": 1035.9},
+    {"nombre": "GitHub Copilot CLI", "valor": 1518.6},
+    {"nombre": "Cursor Agent", "valor": 1949.7},
+    {"nombre": "Claude Code", "valor": 3436.9}
+  ],
+  "optimizacion": {
+    "metodo": "jcode bench v1: score = log2(coste inicial / coste final), doublings; verificación exhaustiva; sin límite de tiempo",
+    "tareas": {
+      "json-unescape": {
+        "jcode_opus_4_8": 2.6889,
+        "claude_code_opus_4_8": 2.0920,
+        "mejores": [
+          {"herramienta": "jcode", "modelo": "Claude Opus 5 (high)", "score": 3.0453, "speedup": 8.3},
+          {"herramienta": "Claude Code", "modelo": "Claude Opus 5 (high)", "score": 3.0193, "speedup": 8.1},
+          {"herramienta": "jcode", "modelo": "Claude Fable 5", "score": 2.8390, "speedup": 7.2},
+          {"herramienta": "jcode", "modelo": "Claude Opus 4.8", "score": 2.6889, "speedup": 6.4},
+          {"herramienta": "Codex CLI", "modelo": "GPT-5.6 Sol", "score": 2.4228, "speedup": 5.4},
+          {"herramienta": "OpenCode", "modelo": "GPT-5.6 Sol", "score": 2.1894, "speedup": 4.6},
+          {"herramienta": "Claude Code", "modelo": "Claude Opus 4.8", "score": 2.0920, "speedup": 4.3}
+        ]
+      },
+      "float-print": {
+        "jcode_opus_4_8": 8.6385,
+        "claude_code_opus_4_8": 7.1692,
+        "mejores": [
+          {"herramienta": "jcode", "modelo": "Claude Fable 5", "score": 12.0086, "speedup": 4120},
+          {"herramienta": "Claude Code", "modelo": "Claude Opus 5 (high)", "score": 10.1698, "speedup": 1151.9},
+          {"herramienta": "jcode", "modelo": "Claude Opus 4.8", "score": 8.6385, "speedup": 399},
+          {"herramienta": "jcode", "modelo": "GPT-5.6 Sol", "score": 7.8107, "speedup": 225},
+          {"herramienta": "Codex CLI", "modelo": "GPT-5.6 Sol", "score": 7.4165, "speedup": 171},
+          {"herramienta": "OpenCode", "modelo": "GPT-5.6 Sol", "score": 7.2181, "speedup": 149},
+          {"herramienta": "Claude Code", "modelo": "Claude Opus 4.8", "score": 7.1692, "speedup": 144}
+        ]
+      },
+      "utf16-transcode": {
+        "jcode_opus_4_8": 3.2797,
+        "claude_code_opus_4_8": 2.3903,
+        "mejores": [
+          {"herramienta": "Claude Code", "modelo": "Claude Opus 5 (high)", "score": 3.3615, "speedup": 10.3},
+          {"herramienta": "jcode", "modelo": "Claude Opus 4.8", "score": 3.2797, "speedup": 9.7},
+          {"herramienta": "jcode", "modelo": "Claude Fable 5", "score": 2.5515, "speedup": 5.9},
+          {"herramienta": "Claude Code", "modelo": "Claude Opus 4.8", "score": 2.3903, "speedup": 5.2},
+          {"herramienta": "jcode", "modelo": "GPT-5.6 Sol", "score": 2.1142, "speedup": 4.3},
+          {"herramienta": "OpenCode", "modelo": "Claude Opus 4.8", "score": 1.8638, "speedup": 3.6},
+          {"herramienta": "Codex CLI", "modelo": "GPT-5.6 Sol", "score": 1.8327, "speedup": 3.6}
+        ]
+      }
+    }
+  },
+  "system_prompt_tokens": [
+    {"nombre": "Jcode", "valor": 194, "alcance": "normal core"},
+    {"nombre": "pi", "valor": 336, "alcance": "default core; normalized docs paths; no tool descriptions"},
+    {"nombre": "OpenCode", "valor": 1766, "alcance": "provider fallback"},
+    {"nombre": "Claude Code", "valor": 2300, "alcance": "leaked v2.1.88 default core", "aproximado": true},
+    {"nombre": "Codex CLI", "valor": 4365, "alcance": "default base instructions"},
+    {"nombre": "Prime Agent", "valor": 5502, "alcance": "core + usage + opinionated; no model extras"}
+  ],
+  "tool_schema_tokens": [
+    {"nombre": "Prime Agent", "valor": 166, "tools": 1},
+    {"nombre": "pi", "valor": 589, "tools": 4},
+    {"nombre": "Codex CLI", "valor": 3638, "tools": 9},
+    {"nombre": "Jcode", "valor": 4486, "tools": 15},
+    {"nombre": "OpenCode", "valor": 4982, "tools": 11},
+    {"nombre": "Jcode (all loaded)", "valor": 7198, "tools": 26}
+  ],
+  "confidence_stepping": {
+    "sesiones": 5512,
+    "todos_terminados": 16434,
+    "niveles": [
+      {"nivel": "speculative", "terminado_pct": 0.0, "cancelado_pct": 9.5},
+      {"nivel": "plausible", "terminado_pct": 2.8, "cancelado_pct": 2.3},
+      {"nivel": "validated", "terminado_pct": 22.1, "cancelado_pct": 0.9},
+      {"nivel": "verified", "terminado_pct": 75.1, "cancelado_pct": 0.3}
+    ],
+    "nota": "Items empezados en speculative se cancelan 30× más que los empezados en verified."
+  },
+  "hill_climbable_goals": {
+    "n": 2012,
+    "sesiones": 815,
+    "media": 91.29,
+    "mediana": 90,
+    "bajo_gate_pct": 18.0,
+    "rango": "55–100"
+  }
+}
