@@ -87,7 +87,9 @@ impl Default for TurnoConfig {
             prompt_sistema: String::new(),
             incluir_memoria: true,
             incluir_skills: true,
-            max_turns: 10,
+            /* [25-12-2026] 20 pasos: 10 agotaba tareas reales de varios
+             * archivos (dogfooding V25) y el wrap-up quedaba sin respuesta. */
+            max_turns: 20,
             timeout_tool: Duration::from_secs(15),
             contexto: ContextoConfig::default(),
             modo: "predeterminado".into(),
@@ -258,5 +260,13 @@ fn sandbox_desde_entorno(workspace: Option<&str>) -> Option<Arc<SandboxArchivos>
             tracing::warn!(%error, "AGENTE_MODO=local pero el workspace no es accesible; tools de archivo desactivadas");
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    #[test]
+    fn max_turns_por_defecto_alcanza_tareas_reales() {
+        assert_eq!(super::TurnoConfig::default().max_turns, 20);
     }
 }
