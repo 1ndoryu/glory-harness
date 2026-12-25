@@ -219,6 +219,8 @@ def correr_tarea(args, tarea):
         "tools": len(datos.get("tools") or []),
         "fallos": [d for ok, d in checks if not ok],
         "error": datos.get("error", ""),
+        # Respuesta recortada para diagnosticar fallos sin volver a correr la tarea.
+        "respuesta": (datos.get("texto") or "").strip()[:600],
     }
 
 
