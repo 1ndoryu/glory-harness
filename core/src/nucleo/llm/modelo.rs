@@ -153,7 +153,25 @@ const CHAT_FALLBACK_CHAIN: &[(&str, &str)] = &[
  * hardcodear loopback en producción: si el operador despliega contra una
  * gloryapi remota o mantiene free.empero.org, lo decide el entorno, no el
  * código. */
+/* Override de URL completa por proveedor: GLORY_URL_<PROVEEDOR> (mayúsculas, '-' a '_'),
+ * p.ej. GLORY_URL_DEEPSEEK=http://llm.local/deepseek/chat/completions. Pensado para
+ * invitados sin red directa (consola unkernel del OS, donde fetchRoutes solo intercepta
+ * HTTP plano hacia un relay mismo-origen): el resto de proveedores conservan su URL fija. */
+fn url_override(proveedor: &str) -> Option<String> {
+    let clave = format!(
+        "GLORY_URL_{}",
+        proveedor.to_ascii_uppercase().replace('-', "_")
+    );
+    match std::env::var(&clave) {
+        Ok(url) if !url.trim().is_empty() => Some(url),
+        _ => None,
+    }
+}
+
 pub(crate) fn url_proveedor(proveedor: &str) -> String {
+    if let Some(url) = url_override(proveedor) {
+        return url;
+    }
     if proveedor == "glory" {
         return std::env::var("GLORY_API_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:3101/v1/chat/completions".to_string());
@@ -180,6 +198,9 @@ pub(crate) fn es_dialecto_responses(proveedor: &str, modelo: &str) -> bool {
 
 /// URL de solicitud según dialecto (Responses para muse-spark, chat para el resto).
 pub(crate) fn url_solicitud(proveedor: &str, modelo: &str) -> String {
+    if let Some(url) = url_override(proveedor) {
+        return url;
+    }
     if es_dialecto_responses(proveedor, modelo) {
         RESPONSES_API_URL.to_string()
     } else {
