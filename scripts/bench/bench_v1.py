@@ -275,6 +275,8 @@ def correr_harness(args, tarea, ws):
             "run", "--provider", args.provider, "--modelo", args.modelo,
             "--dir", str(ws), "--prompt", tarea["prompt"], "--json",
         ]
+        if args.modo:
+            cmd += ["--modo", args.modo]
         if args.razonamiento:
             cmd += ["--razonamiento", args.razonamiento]
     trayectoria = ws / ref["trayectoria"] if ref and ref.get("trayectoria") else None
@@ -375,6 +377,8 @@ def main():
     ap.add_argument("--provider", default="sybil")
     ap.add_argument("--modelo", default="deepseek-ai/DeepSeek-V4.1-Flash-1214")
     ap.add_argument("--razonamiento", default="medium")
+    ap.add_argument("--modo", default="autonomo",
+                    help="modo del harness (autonomo por defecto, igual que el --auto/-y de las referencias; predeterminado pide aprobación y no edita en --json)")
     ap.add_argument("--tarea", default="", help="id o lista separada por comas (canario-v1: t01-bug-logica,t05-localizar,t06-recuperar-tool,t07-restringir)")
     grupo = ap.add_mutually_exclusive_group()
     grupo.add_argument("--comando", default="", help="plantilla de una referencia ad hoc con {prompt} y {dir}")
