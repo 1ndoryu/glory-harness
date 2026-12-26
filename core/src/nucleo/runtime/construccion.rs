@@ -76,11 +76,11 @@ pub struct TurnoConfig {
 impl Default for TurnoConfig {
     fn default() -> Self {
         Self {
-            /* Default del agente: Command Code directo con el modelo gratuito
-             * Laguna S 2.1; si falla, el fallback global salta a DeepSeek
-             * directo y luego a Groq. */
-            provider: "commandcode".into(),
-            modelo: "poolside/laguna-s-2.1-free".into(),
+            /* [26-12-2026] Default del agente: OpenCode Go con `hy4-flash`
+             * (antes CommandCode/Laguna, clave en 401 en sonda); si falla,
+             * el fallback global salta a la cadena (Laguna, DeepSeek, Groq). */
+            provider: "opencode-go".into(),
+            modelo: "hy4-flash".into(),
             temperatura: 0.2,
             max_tokens: 2048,
             idioma: "es".into(),

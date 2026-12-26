@@ -226,14 +226,14 @@ fn glory_no_es_proveedor_ni_tiene_url_local() {
     use crate::llm::modelo::url_proveedor;
     assert_eq!(url_proveedor("glory"), "");
     let candidatos = resolver_candidatos("glory", "commandcode");
-    assert_eq!(candidatos[0], ("commandcode", "poolside/laguna-s-2.1-free"));
+    assert_eq!(candidatos[0], ("opencode-go", "hy4-flash"));
     assert!(candidatos.iter().all(|(p, _)| *p != "glory"));
 }
 
 #[test]
 fn candidato_invalido_cae_a_la_cadena() {
     let candidatos = resolver_candidatos("groq", "modelo-inexistente");
-    assert_eq!(candidatos[0], ("commandcode", "poolside/laguna-s-2.1-free"));
+    assert_eq!(candidatos[0], ("opencode-go", "hy4-flash"));
 }
 
 #[test]

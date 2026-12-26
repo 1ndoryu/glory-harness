@@ -7,11 +7,11 @@
 //! así que el resultado es idéntico al que vería el frontend de task vía SSE.
 //!
 //! [02-09-2026] Modo "trabaja en la carpeta donde lo ejecutas": `run` usa por
-//! defecto el modelo gratuito Laguna S 2.1 (`commandcode` /
-//! `poolside/laguna-s-2.1-free`) con la raíz del workspace = cwd actual (o la
-//! de `--dir`), activando las tools de archivo en esa carpeta si
+//! defecto `hy4-flash` (OpenCode Go; fijado el 2026-12-26, antes Laguna S 2.1
+//! de `commandcode` con la clave en 401) con la raíz del workspace = cwd actual
+//! (o la de `--dir`), activando las tools de archivo en esa carpeta si
 //! `AGENTE_MODO=local`. Si el proveedor falla, el núcleo salta solo a la
-//! cadena de respaldo (DeepSeek directo, Groq).
+//! cadena de respaldo (Laguna/commandcode, DeepSeek directo, Groq).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -36,9 +36,9 @@ use crate::ui::turno::{salida_json, UsoTurno};
 /// Opciones del subcomando `run`.
 #[derive(Clone, Default)]
 pub struct OpcionesRun {
-    /// Proveedor LLM. `None` → `commandcode` (Laguna S 2.1 free).
+    /// Proveedor LLM. `None` → `opencode-go`.
     pub provider: Option<String>,
-    /// Modelo LLM. `None` → `poolside/laguna-s-2.1-free`.
+    /// Modelo LLM. `None` → `hy4-flash`.
     pub modelo: Option<String>,
     /// Raíz del workspace. `None` → cwd actual (trabaja donde se ejecuta).
     pub dir: Option<PathBuf>,
@@ -424,15 +424,15 @@ pub fn construir_harness_con_impl(
     }
 }
 
-/// Default del CLI: Laguna S 2.1 free (commandcode directo). Si falla, el
-/// núcleo salta solo a la cadena de respaldo (deepseek, groq).
+/// Default del CLI: `hy4-flash` (OpenCode Go; antes Laguna/commandcode).
+/// Si falla, el núcleo salta solo a la cadena de respaldo (deepseek, groq).
 /// Compartido con `chat` (Fase 5): ambos subcomandos construyen el mismo
 /// runtime con la misma configuración por defecto.
 pub fn turno_config_default(workspace: Option<PathBuf>) -> TurnoConfig {
     let sentinela = SentinelaConfig::cargar_para_workspace(workspace.as_deref());
     TurnoConfig {
-        provider: "commandcode".into(),
-        modelo: "poolside/laguna-s-2.1-free".into(),
+        provider: "opencode-go".into(),
+        modelo: "hy4-flash".into(),
         workspace: workspace.map(|p| p.to_string_lossy().into_owned()),
         sentinela,
         ..TurnoConfig::default()

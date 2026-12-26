@@ -94,11 +94,12 @@ pub fn catalogo_proveedores() -> Vec<(&'static str, Vec<&'static str>)> {
  * verificado. gpt-oss son de razonamiento y agotan el presupuesto corto
  * dejando content vacío, por eso van detrás. */
 const CHAT_FALLBACK_CHAIN: &[(&str, &str)] = &[
-    /* [02-09-2026] Command Code Provider API directa con el modelo GRATIS
-     * `poolside/laguna-s-2.1-free` va PRIMERO: cuesta $0. Si no hay key
-     * o falla, cae a DeepSeek directo. */
+    /* [26-12-2026] Default fijado: OpenCode Go con `hy4-flash` va PRIMERO
+     * (verificado OK en sonda). Laguna queda segundo como respaldo $0
+     * (su clave devolvía 401 en la misma sonda). */
+    ("opencode-go", "hy4-flash"),
     ("commandcode", "poolside/laguna-s-2.1-free"),
-    /* [318A-10 02-09-2026] DeepSeek DIRECTO (api.deepseek.com) va SEGUNDO:
+    /* [318A-10 02-09-2026] DeepSeek DIRECTO (api.deepseek.com) va en los puestos tempranos:
      * es la vía que "siempre funciona" (modelo `deepseek-v4-flash` verificado
      * contra GET /models con la key real de DEEPSEEK-API). Antes quedaba de
      * ÚLTIMO, tras 6 proveedores que fallan con 400/403/402, y además la key

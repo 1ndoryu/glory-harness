@@ -52,6 +52,6 @@ El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucl
 
 ## Bloqueos
 
-- `26CA-1` — **Sello/push pendientes de `26CA-1` (limpieza de referencias a modelos muertos).** Código y tests del core verdes (`sentinela cargo test -p glory-harness-core`: catálogo y candidatos), commiteado aparte sin el `gate.rs` ajeno. Falta `sentinela check` + `close` + push: el árbol tiene `cli/src/ui/tui/gate.rs` ajeno sin commit (2026-12-26) cuyo test nuevo no compila (E0308) y bloquea los tests del crate `cli`. Desbloqueo: cuando ese cambio se commiteé o se retire, correr `sentinela check` y `sentinela close "glory-harness" --tarea 26CA-1`.
+- `26CA-1` — **Sello/push pendientes de `26CA-1` (limpieza de referencias a modelos muertos).** Código y tests del core verdes (`sentinela cargo test -p glory-harness-core`: catálogo y candidatos), commiteado aparte sin el `gate.rs` ajeno. Falta `sentinela check` + `close` + push: el árbol tiene `cli/src/ui/tui/gate.rs` ajeno sin commit (2026-12-26) cuyo test nuevo no compila (E0308) y bloquea los tests del crate `cli`. Desbloqueo: cuando ese cambio se commiteé o se retire, correr `sentinela check` y `sentinela close "glory-harness" --tarea 26CA-1`. En la misma situación queda `26CA-2`: default `hy4-flash` (OpenCode Go) ya fijado en core/CLI y TUI abierta en ese modo; falta rehacer el binario instalado (`sentinela app`) y el sello.
 
 ## Planes activos
