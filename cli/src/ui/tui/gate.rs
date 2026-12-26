@@ -26,12 +26,16 @@ pub(crate) async fn resolver_gate_aprobaciones(
      * lee la decisión del canal de entrada (la UI queda viva; el
      * prompt lo indica). "Permitir siempre" pide confirmación antes
      * de persistir la regla de la CLASE (categoría + `**`). */
-    let mut todo_resuelto = true;
+    /* Nace en false: solo hay reenvío si hubo peticiones y todas se
+     * resolvieron con palabra clave. Con true inicial, sin pendientes el
+     * worker reenviaba el último mensaje en bucle sin esperar entrada. */
+    let mut todo_resuelto = false;
     'gate: loop {
         let pendientes = runtime.peticiones_aprobacion_pendientes();
         if pendientes.is_empty() {
             break 'gate;
         }
+        todo_resuelto = true;
         for peticion in &pendientes {
             let _ = tx_eventos.send(EventoTui::Estado(format!(
                 "⚠ {} pide aprobación (clase: {}) — [n] Rechazar · [p] Permitir una vez · [s] Permitir siempre",
@@ -115,4 +119,39 @@ pub(crate) async fn resolver_gate_aprobaciones(
     }
 
     Some(todo_resuelto)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::persistencia::PersistenciaMemoria;
+    use glory_harness_core::llm::{LlavesProveedor, LlmProviderService};
+    use glory_harness_core::runtime::{AgentRuntime, PuertosHarness, TurnoConfig};
+    use glory_harness_core::tool::AgentToolRegistry;
+    use std::sync::Arc;
+    use tokio::sync::mpsc;
+
+    #[tokio::test]
+    async fn sin_pendientes_no_pide_reintento() {
+        let persistencia = Arc::new(PersistenciaMemoria::nuevo());
+        let llm = Arc::new(LlmProviderService::new(LlavesProveedor::from_env()));
+        let puertos = PuertosHarness {
+            persistencia,
+            llm,
+            web_search: None,
+            web_fetch: None,
+            dominio: None,
+            ejecutor_comando: None,
+            programador_tareas: None,
+            navegador: None,
+        };
+        let runtime = AgentRuntime::nuevo(AgentToolRegistry::new(), puertos, TurnoConfig::default());
+        let (_tx_entrada, mut rx_entrada) = mpsc::channel::<String>(1);
+        let (tx_eventos, _rx_eventos) = mpsc::unbounded_channel::<EventoTui>();
+        let mut reintento = None;
+        let resultado =
+            resolver_gate_aprobaciones(&runtime, &mut rx_entrada, &tx_eventos, &mut reintento).await;
+        assert_eq!(resultado, Some(false));
+        assert!(reintento.is_none());
+    }
 }
