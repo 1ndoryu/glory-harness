@@ -1,15 +1,15 @@
 {
-  "fecha": "2026-12-25",
+  "fecha": "2026-12-26",
   "ram_sesion_adicional_mib": {
-    "headless": 14.2,
-    "interactiva": 14.3,
-    "nota": "RSS de un proceso glory-harness (V0, Linux colab-1): turno simple 14.2 MB; reposo TUI 14.3 MB. Sin daemon compartido: cada sesión es un proceso."
+    "headless": 0.03,
+    "interactiva": 13.7,
+    "nota": "V29 (Linux colab-1, release): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 9 431−9 111 KB / 9 ≈ 0.03 MiB; desde 0: 0.29 MiB); interactiva = RSS de un proceso `chat --tui` en reposo (14 064 KB ≈ 13.7 MiB). jcode mide PSS de daemon; interactiva no es directamente comparable."
   },
-  "tiempo_primera_entrada_ms": null,
-  "tiempo_primer_frame_ms": null,
-  "arranque_cli_ms": 4.0,
-  "arranque_jcode_ms": 11.0,
-  "arranque_nota": "Mediana de 3 de `--version` en Linux (V0); no es time-to-first-input/frame interactivo.",
+  "tiempo_primera_entrada_ms": 4.8,
+  "tiempo_primer_frame_ms": 4.2,
+  "arranque_cli_ms": 3.0,
+  "arranque_jcode_ms": 9.0,
+  "arranque_nota": "V29: mediana de 3 de `--version` en Linux (colab-1, release); jcode 9 ms en el mismo entorno (publicado 11 ms).",
   "system_prompt_tokens": 172,
   "system_prompt_tokens_completo": 234,
   "system_prompt_nota": "Core antes de [ENTORNO] (172 tok; 234 tok con fecha/workspace/git/modelo); o200k_base. jcode mide core sin contexto de runtime.",
@@ -23,31 +23,88 @@
     "nota": "Adaptador `scripts/bench/jcode_bench.py` listo en V24 (3 tareas, grade oficial, final/peak/grades); corrida real pendiente en V41 en Linux x86-64 con gcc/valgrind."
   },
   "canario_v1": {
-    "fecha": "2026-12-25",
-    "modelo": "deepseek-ai/DeepSeek-V4.1-Flash-1214 (sybil)",
-    "pasan": 4, "total": 4,
-    "tokens_prompt": 94128, "tokens_complecion": 1172,
-    "tokens_cache": 66688, "cache_ratio": 0.7085,
-    "llamadas": 17, "tiempo_s": 28.8,
-    "nota": "V23 con el exe final: t01 7 llam., t05 3, t06 2, t07 5."
+    "fecha": "2026-12-26",
+    "modelo": "hy4-flash (opencode-go)",
+    "pasan": 4,
+    "total": 4,
+    "tokens_prompt": 70406,
+    "tokens_complecion": 1790,
+    "tokens_cache": 36480,
+    "cache_ratio": 0.518,
+    "llamadas": 14,
+    "tiempo_s": 35.7,
+    "nota": "V28 con el exe final (sentinela opt-in apagada): t01 6 llam., t05 3, t06 2, t07 3."
   },
   "bench_v1": {
     "fecha": "2026-12-25",
     "modelo": "deepseek-ai/DeepSeek-V4.1-Flash-1214 (sybil)",
     "harness": {
-      "pasan": 9, "total": 10,
-      "tokens_prompt": 323488, "tokens_complecion": 5511,
-      "tokens_cache": 245120, "cache_ratio": 0.7577,
-      "llamadas": 50, "tiempo_s": 125.1,
+      "pasan": 9,
+      "total": 10,
+      "tokens_prompt": 323488,
+      "tokens_complecion": 5511,
+      "tokens_cache": 245120,
+      "cache_ratio": 0.7577,
+      "llamadas": 50,
+      "tiempo_s": 125.1,
       "nota": "t03 bloqueada por límite del proveedor; reintentada sola PASA (69 069+934, 60 416 caché 87,5%, 11 llamadas, 14,2 s). Medición V22; el bench completo se repite en V41."
     },
     "opencode": {
-      "pasan": 10, "total": 10,
-      "tokens_prompt": 535735, "tokens_complecion": 5228,
-      "tokens_cache": 441600, "cache_ratio": 0.8243,
-      "llamadas": 51, "tiempo_s": 368.7
+      "pasan": 10,
+      "total": 10,
+      "tokens_prompt": 535735,
+      "tokens_complecion": 5228,
+      "tokens_cache": 441600,
+      "cache_ratio": 0.8243,
+      "llamadas": 51,
+      "tiempo_s": 368.7
     }
   },
   "confidence_stepping": null,
-  "hill_climbable_goals": null
+  "hill_climbable_goals": null,
+  "tiempo_primera_entrada_nota": "V29 PTY (Linux colab-1, mediana de 5): primer frame 4.2 ms + eco de primera tecla 0.6 ms ≈ 4.8 ms; jcode publicado 48.7 ms usa time-to-first-input, no directamente comparable.",
+  "tiempo_primer_frame_nota": "V29 PTY (Linux colab-1, mediana de 5): primer byte/frame 4.2 ms; jcode medido en el mismo PTY 9.1 ms (publicado 14.0 ms).",
+  "daemon_v29": {
+    "fecha": "2026-12-26",
+    "metodo": "PSS/RSS de /proc/<pid> con 0, 1 y 10 sesiones `sesion_abrir` en `glory-harness daemon` (Linux colab-1, release)",
+    "pss_0_kb": 6451,
+    "pss_1_kb": 9111,
+    "pss_10_kb": 9431,
+    "pss_por_sesion_1_10_mib": 0.03,
+    "pss_por_sesion_0_10_mib": 0.29
+  },
+  "pty_v29": {
+    "fecha": "2026-12-26",
+    "metodo": "PTY 120x40, mediana de 5 en Linux colab-1; primer byte/frame y eco de primera tecla `x`",
+    "glory_harness": {
+      "primer_frame_ms": 4.2,
+      "primera_entrada_ms": 0.6,
+      "frames_ok": 5,
+      "ecos_ok": 5
+    },
+    "jcode": {
+      "primer_frame_ms": 9.1,
+      "primera_entrada_ms": 0.1,
+      "frames_ok": 5,
+      "ecos_ok": 4
+    }
+  },
+  "reposo_v29": {
+    "fecha": "2026-12-26",
+    "metodo": "RSS/CPU tras 10 s sin entrada en PTY 120x40 (Linux colab-1, release)",
+    "glory_harness": {
+      "rss_kb": 14064,
+      "cpu_s": 0.05
+    },
+    "jcode": {
+      "rss_kb": 52248,
+      "cpu_s": 0.1
+    }
+  },
+  "turno_simple_v29": {
+    "fecha": "2026-12-26",
+    "metodo": "mock local, 3 repeticiones, Linux colab-1, release",
+    "tiempo_ms": 7,
+    "rss_kb": 14464
+  }
 }

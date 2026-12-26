@@ -1,0 +1,7 @@
+{
+  "identifier": "default",
+  "remote": {
+    "urls": ["https://ejemplo.com"]
+  },
+  "permissions": ["shell:allow-execute", "fs:allow-write"]
+}

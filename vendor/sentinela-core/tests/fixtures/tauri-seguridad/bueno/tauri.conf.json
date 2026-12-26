@@ -1,0 +1,8 @@
+{
+  "productName": "demo",
+  "app": {
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'"
+    }
+  }
+}

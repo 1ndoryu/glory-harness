@@ -1,0 +1,9 @@
+/* `--marca` y `--alto` se declaran aquí y en otro archivo (`bueno.ts`), como en un proyecto real. */
+:root {
+  --marca: #2f6fed;
+}
+
+.titulo {
+  color: var(--marca);
+  height: var(--alto);
+}

@@ -9,8 +9,11 @@ Mide para glory-harness y jcode:
 """
 import argparse
 import fcntl
+import json
 import os
 import pty
+import select
+import socket
 import statistics
 import struct
 import subprocess
@@ -188,14 +191,236 @@ def turno(binario, etiqueta, modo, tools, reps):
     return etiqueta, statistics.median(tiempos), max(rss), codigo, salida
 
 
+def leer_pss(pid):
+    """PSS en KB desde smaps_rollup (Linux); fallback a RSS."""
+    try:
+        with open(f"/proc/{pid}/smaps_rollup") as f:
+            for linea in f:
+                if linea.startswith("Pss:"):
+                    return int(linea.split()[1])
+    except OSError:
+        pass
+    rss, _ = leer_proc(pid)
+    return rss
+
+
+def puerto_libre():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def esperar_puerto(puerto, proc, timeout=5.0):
+    limite = time.monotonic() + timeout
+    while time.monotonic() < limite:
+        if proc.poll() is not None:
+            raise RuntimeError(f"daemon salió con código {proc.returncode}")
+        try:
+            with socket.create_connection(("127.0.0.1", puerto), timeout=0.2):
+                return
+        except OSError:
+            time.sleep(0.05)
+    raise RuntimeError(f"daemon no abrió el puerto {puerto} en {timeout}s")
+
+
+def abrir_sesion_daemon(puerto, token):
+    sock = socket.create_connection(("127.0.0.1", puerto), timeout=5)
+    sock.sendall((json.dumps({"tipo": "sesion_abrir", "token": token}) + "\n").encode())
+    datos = b""
+    while b"\n" not in datos:
+        trozo = sock.recv(4096)
+        if not trozo:
+            break
+        datos += trozo
+    linea = datos.split(b"\n", 1)[0].decode("utf-8", "replace")
+    msg = json.loads(linea)
+    if msg.get("tipo") != "sesion_abierta":
+        raise RuntimeError(f"sesion_abrir falló: {msg}")
+    return sock, msg["session_id"]
+
+
+def medir_daemon(binario):
+    """RAM adicional por sesión en `glory-harness daemon` (0, 1 y 10 sesiones)."""
+    token = "medir-v29"
+    puerto = puerto_libre()
+    env = os.environ.copy()
+    env["GLORY_HARNESS_DAEMON_TOKEN"] = token
+    proc = subprocess.Popen(
+        [binario, "daemon", "--puerto", str(puerto)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=env,
+    )
+    sockets = []
+    try:
+        esperar_puerto(puerto, proc)
+        time.sleep(0.2)
+        pss0 = leer_pss(proc.pid)
+        rss0, _ = leer_proc(proc.pid)
+        sock, _ = abrir_sesion_daemon(puerto, token)
+        sockets.append(sock)
+        time.sleep(0.2)
+        pss1 = leer_pss(proc.pid)
+        rss1, _ = leer_proc(proc.pid)
+        for _ in range(9):
+            sock, _ = abrir_sesion_daemon(puerto, token)
+            sockets.append(sock)
+        time.sleep(0.3)
+        pss10 = leer_pss(proc.pid)
+        rss10, _ = leer_proc(proc.pid)
+        return {
+            "pss_0_kb": pss0,
+            "pss_1_kb": pss1,
+            "pss_10_kb": pss10,
+            "rss_0_kb": rss0,
+            "rss_1_kb": rss1,
+            "rss_10_kb": rss10,
+            "pss_por_sesion_1_10_kb": (pss10 - pss1) / 9.0,
+            "pss_por_sesion_0_10_kb": (pss10 - pss0) / 10.0,
+            "rss_por_sesion_1_10_kb": (rss10 - rss1) / 9.0,
+            "rss_por_sesion_0_10_kb": (rss10 - rss0) / 10.0,
+        }
+    finally:
+        for sock in sockets:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+def medir_pty(binario, etiqueta, args, reps):
+    """Primer frame y eco de primera entrada en un PTY Linux (mediana de reps)."""
+    frames, ecos = [], []
+    for _ in range(reps):
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.environ["TERM"] = "xterm-256color"
+            os.environ["COLUMNS"] = "120"
+            os.environ["LINES"] = "40"
+            try:
+                os.execv(binario, [binario] + args)
+            finally:
+                os._exit(127)
+        try:
+            fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+        except OSError:
+            pass
+        os.set_blocking(fd, False)
+        t0 = time.monotonic()
+        primer = None
+        limite = t0 + 5.0
+        while time.monotonic() < limite:
+            listos, _, _ = select.select([fd], [], [], 0.05)
+            if not listos:
+                continue
+            try:
+                trozo = os.read(fd, 4096)
+            except OSError:
+                trozo = b""
+            if trozo:
+                primer = time.monotonic() - t0
+                break
+        t_envio = time.monotonic()
+        eco = None
+        try:
+            os.write(fd, b"x")
+        except OSError:
+            pass
+        limite = t_envio + 2.0
+        despues = b""
+        while time.monotonic() < limite:
+            listos, _, _ = select.select([fd], [], [], 0.05)
+            if not listos:
+                continue
+            try:
+                trozo = os.read(fd, 4096)
+            except OSError:
+                trozo = b""
+            if trozo:
+                despues += trozo
+                if b"x" in despues:
+                    eco = time.monotonic() - t_envio
+                    break
+        frames.append(primer)
+        ecos.append(eco)
+        try:
+            os.kill(pid, 15)
+            os.waitpid(pid, 0)
+        except OSError:
+            pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    frames_ok = [x for x in frames if x is not None]
+    ecos_ok = [x for x in ecos if x is not None]
+    return {
+        "etiqueta": etiqueta,
+        "primer_frame_ms": statistics.median(frames_ok) * 1000 if frames_ok else None,
+        "primera_entrada_ms": statistics.median(ecos_ok) * 1000 if ecos_ok else None,
+        "reps": reps,
+        "frames_ok": len(frames_ok),
+        "ecos_ok": len(ecos_ok),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--reposo", type=int, default=30)
     ap.add_argument("--solo", default="", help="solo este binario (glory-harness|jcode)")
     ap.add_argument("--turno", default="", help="mide turno contra el mock (simple|tools)")
+    ap.add_argument("--daemon", action="store_true", help="mide RAM por sesión de glory-harness daemon")
+    ap.add_argument("--pty", action="store_true", help="mide primer frame y primera entrada PTY (glory-harness vs jcode)")
+    ap.add_argument("--json", default="", help="guarda el resultado de --daemon/--pty en JSON")
     args = ap.parse_args()
     asegurar_jcode()
+    if args.daemon:
+        if not os.path.exists(GH):
+            print(f"glory-harness: no existe {GH}")
+            return
+        datos = medir_daemon(GH)
+        if args.json:
+            with open(args.json, "w", encoding="utf-8") as f:
+                json.dump({"daemon": datos}, f, indent=2)
+        pss = datos["pss_por_sesion_1_10_kb"] / 1024.0
+        rss = datos["rss_por_sesion_1_10_kb"] / 1024.0
+        pss0 = datos["pss_por_sesion_0_10_kb"] / 1024.0
+        print(
+            f"glory-harness daemon: PSS 0={datos['pss_0_kb']} KB, 1={datos['pss_1_kb']} KB, "
+            f"10={datos['pss_10_kb']} KB; adicional/sesión (1→10) PSS {pss:.2f} MiB, "
+            f"RSS {rss:.2f} MiB; desde 0 PSS {pss0:.2f} MiB"
+        )
+        return
+    if args.pty:
+        resultados = []
+        for binario, etiqueta, tui in (
+            (GH, "glory-harness", ["chat", "--tui"]),
+            (JCODE, "jcode", []),
+        ):
+            if args.solo and args.solo != etiqueta:
+                continue
+            if not os.path.exists(binario):
+                print(f"{etiqueta}: no existe {binario}")
+                continue
+            resultados.append(medir_pty(binario, etiqueta, tui, args.reps))
+        if args.json:
+            with open(args.json, "w", encoding="utf-8") as f:
+                json.dump({"pty": resultados}, f, indent=2)
+        for r in resultados:
+            frame = f"{r['primer_frame_ms']:.1f} ms" if r["primer_frame_ms"] is not None else "sin frame"
+            eco = f"{r['primera_entrada_ms']:.1f} ms" if r["primera_entrada_ms"] is not None else "sin eco"
+            print(
+                f"{r['etiqueta']} PTY: primer frame {frame}, primera entrada {eco} "
+                f"({r['frames_ok']}/{r['reps']} frames, {r['ecos_ok']}/{r['reps']} ecos)"
+            )
+        return
     if args.turno:
         if not os.path.exists(GH):
             print(f"glory-harness: no existe {GH}")

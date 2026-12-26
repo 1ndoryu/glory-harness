@@ -1,0 +1,15 @@
+:root {
+  --azul: #1f6feb;
+  --rojo: #d1242f;
+}
+
+/* El mismo valor en otro ámbito es el tema oscuro, no una duplicación. */
+.dark {
+  --azul: #58a6ff;
+  --enlace: #79c0ff;
+}
+
+/* Dos expresiones distintas comparten el arranque `var(`: no son el mismo valor. */
+.tema {
+  --ancho-panel: var(--ancho-base);
+}

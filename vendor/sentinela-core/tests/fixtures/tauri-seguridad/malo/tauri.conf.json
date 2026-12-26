@@ -1,0 +1,14 @@
+{
+  "productName": "demo",
+  "productName": "demo2",
+  "app": {
+    "withGlobalTauri": true,
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["**"]
+      }
+    }
+  }
+}
