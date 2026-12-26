@@ -231,6 +231,12 @@ fn candidato_invalido_cae_a_la_cadena() {
     assert_eq!(candidatos[0], ("commandcode", "poolside/laguna-s-2.1-free"));
 }
 
+#[test]
+fn hy4_flash_es_candidato_valido_de_opencode_go() {
+    let candidatos = resolver_candidatos("opencode-go", "hy4-flash");
+    assert_eq!(candidatos[0], ("opencode-go", "hy4-flash"));
+}
+
 /* [20-09-2026] Dialecto Responses (muse-spark en OpenCode Go): otro
  * endpoint que el chat; el resto de modelos Go sigue en chat. */
 #[test]

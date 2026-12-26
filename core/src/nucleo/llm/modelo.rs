@@ -42,7 +42,9 @@ const PROVIDERS: &[(&str, &str, &[&str])] = &[
     (
         "opencode-go",
         "https://opencode.ai/zen/go/v1/chat/completions",
-        &["muse-spark-1.3-contributor"],
+        /* [25-12-2026] `hy4-flash` añadido al allowlist: modelo más barato de
+         * OpenCode Go, usado en bench/canario cuando sybil limita por cuota. */
+        &["muse-spark-1.3-contributor", "hy4-flash"],
     ),
     (
         "cerebras",
