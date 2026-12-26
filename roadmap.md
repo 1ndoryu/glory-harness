@@ -49,6 +49,7 @@ El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucl
 ## Pendientes
 
 - [ ] `24CA-1` — **Front nuevo desde cero (F0: stack, arquitectura y base).** Depende de que el CLI funcione bien y de que la usuaria decida la identidad visual; no se hace interfaz antes. Hecho cuando `Agente/documentacion/arquitectura/front-nuevo-2026-12-24.md` fije el stack, la arquitectura y la carpeta del front nuevo, y la base mínima compile (`tsc --noEmit` y `vite build` verdes) y la ventana Tauri abra con esa base. El front legacy (`desktop/ui/LEGACY.md`) no se toca; si el front nuevo ocupa `desktop/ui`, quitar `desktop/ui/` de `.sentinelaignore`.
+- [ ] `26CA-3` — **Exportar conversaciones fácil y exacto.** Hoy no hay forma fiable: `session list` filtra por `user_id` (muestra 7 de 12 conversaciones), la última listada (`823f6d38…`) está vacía, hay mensajes huérfanos sin fila en `conversaciones` (p. ej. 606 mensajes bajo un id sin metadatos) y las peticiones del usuario no están en `mensajes` (quedan en turnos), así que ni `session ver <id>` (`no existe` fuera de su usuario) ni un volcado directo reproducen la conversación completa y en orden. Hecho cuando exista un comando de exportación (`session ver/export`) que vuelque una conversación por id con todos sus turnos exactos y en orden cronológico (peticiones del usuario, respuestas, tool calls/resultados y reasoning si existe), sin filtro opaco de usuario, verificado contra la BD con una sesión fixture conocida (el export contiene las mismas N peticiones que la BD, ni una menos).
 
 ## Bloqueos
 
