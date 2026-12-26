@@ -1,13 +1,16 @@
 //! [059A-N S2] Split mecánico de `runtime.rs`: capa de llamada LLM y ejecución de
 //! tools del bucle principal (`llm_llamada`, `ejecutar_tool`). Movimiento puro.
 
+use std::sync::{Arc, Mutex};
+
 use tokio::sync::mpsc::Sender;
 use uuid::Uuid;
 
 use serde_json::Value;
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::evento::AgenteEvento;
+use crate::guardas::GuardaChanting;
 use crate::hooks::EventoHook;
 use crate::llm::{AiChatOptions, AiMessage, AiToolCall};
 use crate::ports::AccionAuditable;
@@ -114,6 +117,30 @@ pub(crate) fn texto_cierre_wrap_up(contenido: &str) -> String {
     }
 }
 
+fn registrar_chanting(chanting: &Mutex<Option<String>>, origen: &str, motivo: String) {
+    if let Ok(mut aviso) = chanting.lock() {
+        *aviso = Some(format!("{origen}: {motivo}"));
+    }
+}
+
+fn leer_chanting(chanting: &Mutex<Option<String>>) -> Option<String> {
+    chanting.lock().ok().and_then(|aviso| aviso.clone())
+}
+
+async fn error_chanting(tx: &Sender<AgenteEvento>, motivo: String) -> Error {
+    let mensaje = format!("chanting detectado: {motivo}");
+    let _ = tx
+        .send(AgenteEvento::Error {
+            mensaje: mensaje.clone(),
+            retryable: false,
+        })
+        .await;
+    Error::Proveedor {
+        detalle: mensaje,
+        causa: None,
+    }
+}
+
 impl AgentRuntime {
     /// Llamada LLM sin devolver el uso: la usa el subagente (su uso viaja en
     /// los eventos `Usage` por llamada, no en el total del turno padre).
@@ -140,15 +167,32 @@ impl AgentRuntime {
          * elemento dice qué prefijo del contenido total ya salió en vivo para
          * que el cierre solo envíe la cola (sin duplicados). */
         let mut vivo = EmisorVivo::nuevo();
+        let mut guarda_texto = GuardaChanting::nuevo();
+        let mut guarda_razonamiento = GuardaChanting::nuevo();
+        let chanting: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+        let chanting_texto = Arc::clone(&chanting);
         let mut con_vivo = |fragmento: &str| -> bool {
+            if let Some(motivo) = guarda_texto.empujar(fragmento) {
+                registrar_chanting(&chanting_texto, "texto", motivo);
+                return false;
+            }
             if en_vivo {
                 vivo.empujar(fragmento, tx);
             }
             on_token(fragmento)
         };
+        let chanting_razonamiento = Arc::clone(&chanting);
+        let mut con_razonamiento = |fragmento: &str| -> bool {
+            if let Some(motivo) = guarda_razonamiento.empujar(fragmento) {
+                registrar_chanting(&chanting_razonamiento, "razonamiento", motivo);
+                return false;
+            }
+            on_razonamiento(fragmento);
+            true
+        };
         let salidas = SalidasVivo {
             token: &mut con_vivo,
-            razonamiento: on_razonamiento,
+            razonamiento: &mut con_razonamiento,
         };
         let resultado = self
             .puertos
@@ -169,7 +213,11 @@ impl AgentRuntime {
                 schemas.to_vec(),
                 salidas,
             )
-            .await?;
+            .await;
+        if let Some(motivo) = leer_chanting(&chanting) {
+            return Err(error_chanting(tx, motivo).await);
+        }
+        let resultado = resultado?;
         /* [02-09-2026] El resultado del stream lleva el provider/modelo REAL
          * tras resolver la cadena de fallback (enviar_chat_stream devuelve el
          * primer candidato que respondió, no el solicitado). Se propagan en el
@@ -495,66 +543,5 @@ impl AgentRuntime {
 }
 
 #[cfg(test)]
-mod pruebas_emisor_vivo {
-    /* [129A-2 F3] Verificación real de la lógica viva sin red: umbral de
-     * tamaño, throttle temporal y rebuffer ante canal lleno (backpressure). */
-    use super::*;
-    use tokio::sync::mpsc;
-
-    #[tokio::test]
-    async fn envia_al_superar_umbral() {
-        let (tx, mut rx) = mpsc::channel::<AgenteEvento>(16);
-        let mut vivo = EmisorVivo::nuevo();
-        vivo.empujar(&"a".repeat(300), &tx);
-        assert_eq!(vivo.enviados, 300);
-        match rx.recv().await {
-            Some(AgenteEvento::Token { texto }) => assert_eq!(texto.len(), 300),
-            otro => panic!("se esperaba Token, llegó {otro:?}"),
-        }
-    }
-
-    #[tokio::test]
-    async fn acumula_y_envia_por_intervalo() {
-        let (tx, mut rx) = mpsc::channel::<AgenteEvento>(16);
-        let mut vivo = EmisorVivo::nuevo();
-        vivo.empujar("hola", &tx);
-        assert_eq!(vivo.enviados, 0, "fragmento pequeño: aún no debe emitir");
-        assert!(rx.try_recv().is_err());
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        vivo.empujar(" mundo", &tx);
-        match rx.recv().await {
-            Some(AgenteEvento::Token { texto }) => assert_eq!(texto, "hola mundo"),
-            otro => panic!("se esperaba Token acumulado, llegó {otro:?}"),
-        }
-        assert_eq!(vivo.enviados, 10);
-    }
-
-    #[tokio::test]
-    async fn reintenta_tras_canal_lleno_sin_perder_texto() {
-        let (tx, mut rx) = mpsc::channel::<AgenteEvento>(1);
-        tx.send(AgenteEvento::Token {
-            texto: "ocupante".to_string(),
-        })
-        .await
-        .expect("canal con hueco");
-        let mut vivo = EmisorVivo::nuevo();
-        vivo.empujar(&"y".repeat(300), &tx);
-        assert_eq!(vivo.enviados, 0, "canal lleno: nada emitido");
-        assert!(rx.recv().await.is_some(), "drena el ocupante");
-        vivo.empujar("z", &tx);
-        match rx.recv().await {
-            Some(AgenteEvento::Token { texto }) => {
-                assert_eq!(texto.len(), 301);
-                assert!(texto.ends_with('z'));
-            }
-            otro => panic!("se esperaba Token reemitido, llegó {otro:?}"),
-        }
-        assert_eq!(vivo.enviados, 301);
-    }
-
-    #[test]
-    fn wrap_up_vacio_deja_aviso_de_limite() {
-        assert_eq!(texto_cierre_wrap_up("   "), WRAP_UP_SIN_RESUMEN);
-        assert_eq!(texto_cierre_wrap_up("HECHO: listo"), "HECHO: listo");
-    }
-}
+#[path = "tools_pruebas.rs"]
+mod pruebas_emisor_vivo;

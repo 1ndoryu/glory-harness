@@ -9,7 +9,14 @@
  *   reintento es el runtime, aquí solo se define el texto).
  * - Repetición → detector por ventana: compara la respuesta nueva contra las
  *   últimas respuestas del asistente normalizadas; si supera el umbral, el
- *   runtime debe avisar (y opcionalmente abortar la respuesta repetida). */
+ *   runtime debe avisar (y opcionalmente abortar la respuesta repetida).
+ * - Doom-loop → solo corta cuando la misma tool+args devuelve el mismo
+ *   resultado varias veces seguidas; fallos distintos o polling con salida
+ *   cambiante no se penalizan.
+ * - Chanting → detecta una ventana de texto repetida en exceso durante el
+ *   streaming (texto o razonamiento) y permite abortar la llamada. */
+
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -23,12 +30,10 @@ pub struct GuardasTurno {
     pub reintento_vacio: bool,
     /// Máximo de respuestas casi idénticas consecutivas toleradas (0 = off).
     pub umbral_repeticion: usize,
-    /// Repeticiones consecutivas de la misma tool+args que disparan la guarda
-    /// de doom-loop (0 = off). Al alcanzarlas avisa; si persiste, corta.
+    /// Repeticiones consecutivas de la misma tool+args con el mismo resultado
+    /// que disparan la guarda de doom-loop (0 = off). Al alcanzarlas avisa;
+    /// si persiste, corta.
     pub doom_loop_repeticiones: usize,
-    /// Fallos consecutivos de tools sin progreso que disparan la guarda de
-    /// doom-loop (0 = off). Al alcanzarlos avisa; si persiste, corta.
-    pub doom_loop_fallos: usize,
 }
 
 impl Default for GuardasTurno {
@@ -37,8 +42,7 @@ impl Default for GuardasTurno {
             habilitadas: true,
             reintento_vacio: true,
             umbral_repeticion: 2,
-            doom_loop_repeticiones: 3,
-            doom_loop_fallos: 3,
+            doom_loop_repeticiones: 4,
         }
     }
 }
@@ -116,16 +120,14 @@ pub fn aviso_repeticion(n: usize) -> String {
     )
 }
 
-/// Estado del detector de doom-loop de tools (misma tool+args repetida o
-/// fallos consecutivos sin progreso). Vive en `EstadoTurno` y se actualiza
-/// tras cada tool.
+/// Estado del detector de doom-loop de tools (misma tool+args con el mismo
+/// resultado repetida). Vive en `EstadoTurno` y se actualiza tras cada tool.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DoomLoopEstado {
     pub ultima_firma: Option<String>,
+    pub ultimo_resultado: Option<u64>,
     pub repeticiones: usize,
-    pub fallos_consecutivos: usize,
     pub avisado_repeticion: bool,
-    pub avisado_fallos: bool,
 }
 
 /// Decisión del detector de doom-loop tras observar una tool.
@@ -142,65 +144,83 @@ pub fn firma_tool(nombre: &str, argumentos: &serde_json::Value) -> String {
     format!("{nombre}:{argumentos}")
 }
 
+/// Huella determinista del resultado de una tool (FNV-1a de 64 bits): evita
+/// guardar salidas grandes en el estado y distingue polling con salida viva.
+#[must_use]
+pub fn huella_resultado(texto: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in texto.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
 /// Observa una tool ejecutada y decide si el turno debe continuar, avisar al
-/// modelo para que cambie de estrategia o cortar el bucle. Pura y determinista.
+/// modelo para que cambie de estrategia o cortar el bucle. Solo cuenta como
+/// repetición la misma firma con la misma huella de resultado: fallos de
+/// tools/argumentos distintos y polling con salida cambiante nunca cortan.
+/// Pura y determinista.
 #[must_use]
 pub fn observar_tool(
     estado: &mut DoomLoopEstado,
     firma: &str,
-    ok: bool,
+    resultado: &str,
     guardas: &GuardasTurno,
 ) -> AccionDoomLoop {
-    if !guardas.habilitadas
-        || (guardas.doom_loop_repeticiones == 0 && guardas.doom_loop_fallos == 0)
-    {
+    if !guardas.habilitadas || guardas.doom_loop_repeticiones == 0 {
         return AccionDoomLoop::Continuar;
     }
-    if estado.ultima_firma.as_deref() == Some(firma) {
+    let huella = huella_resultado(resultado);
+    let misma_llamada = estado.ultima_firma.as_deref() == Some(firma)
+        && estado.ultimo_resultado == Some(huella);
+    if misma_llamada {
         estado.repeticiones += 1;
     } else {
         estado.ultima_firma = Some(firma.to_string());
+        estado.ultimo_resultado = Some(huella);
         estado.repeticiones = 1;
         estado.avisado_repeticion = false;
     }
-    if ok {
-        estado.fallos_consecutivos = 0;
-        estado.avisado_fallos = false;
-    } else {
-        estado.fallos_consecutivos += 1;
-    }
-    let repite = guardas.doom_loop_repeticiones > 0
-        && estado.repeticiones >= guardas.doom_loop_repeticiones;
-    let falla = guardas.doom_loop_fallos > 0
-        && estado.fallos_consecutivos >= guardas.doom_loop_fallos;
-    if !repite && !falla {
+    if estado.repeticiones < guardas.doom_loop_repeticiones {
         return AccionDoomLoop::Continuar;
     }
-    let motivo = if repite {
-        format!(
-            "la tool se repitió {} veces seguidas con los mismos argumentos",
-            estado.repeticiones
-        )
-    } else {
-        format!(
-            "{} fallos consecutivos de tools sin progreso",
-            estado.fallos_consecutivos
-        )
-    };
-    let avisado = if repite {
-        estado.avisado_repeticion
-    } else {
-        estado.avisado_fallos
-    };
-    if avisado {
+    let motivo = format!(
+        "la tool se repitió {} veces seguidas con los mismos argumentos y el mismo resultado",
+        estado.repeticiones
+    );
+    if estado.avisado_repeticion {
         AccionDoomLoop::Cortar(motivo)
     } else {
-        if repite {
-            estado.avisado_repeticion = true;
-        } else {
-            estado.avisado_fallos = true;
-        }
+        estado.avisado_repeticion = true;
         AccionDoomLoop::Avisar(motivo)
+    }
+}
+
+/// Resuelve las acciones observadas dentro de un mismo lote de tools: si el
+/// lote ya incluye un aviso, no se corta en ese mismo turno (el modelo aún
+/// debe ver el aviso); un corte solo procede si no hubo aviso previo en el
+/// lote. Así el corte se evalúa por turno y no a mitad de un lote paralelo.
+#[must_use]
+pub fn resolver_lote(acciones: &[AccionDoomLoop]) -> AccionDoomLoop {
+    let mut aviso: Option<String> = None;
+    let mut corte: Option<String> = None;
+    for accion in acciones {
+        match accion {
+            AccionDoomLoop::Continuar => {}
+            AccionDoomLoop::Avisar(motivo) if aviso.is_none() => aviso = Some(motivo.clone()),
+            AccionDoomLoop::Cortar(motivo) if aviso.is_none() && corte.is_none() => {
+                corte = Some(motivo.clone());
+            }
+            _ => {}
+        }
+    }
+    if let Some(motivo) = corte {
+        AccionDoomLoop::Cortar(motivo)
+    } else if let Some(motivo) = aviso {
+        AccionDoomLoop::Avisar(motivo)
+    } else {
+        AccionDoomLoop::Continuar
     }
 }
 
@@ -223,143 +243,89 @@ pub fn aviso_doom_loop_corte(motivo: &str) -> String {
     )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Mínimo de caracteres del buffer para evaluar chanting.
+pub const CHANTING_MIN_CHARS: usize = 400;
+/// Tamaño de la ventana repetida que se busca.
+pub const CHANTING_VENTANA_CHARS: usize = 60;
+/// Repeticiones de la ventana que disparan la guarda.
+pub const CHANTING_REPETICIONES: usize = 5;
+/// Tope del buffer conservado (solo interesan las repeticiones recientes).
+pub const CHANTING_MAX_BUFFER: usize = 4000;
 
-    #[test]
-    fn vacio_por_blancos() {
-        assert!(texto_vacio(""));
-        assert!(texto_vacio("   \n\t "));
-        assert!(!texto_vacio("ok"));
+/// Detecta chanting: una ventana de `CHANTING_VENTANA_CHARS` caracteres
+/// repetida al menos `CHANTING_REPETICIONES` veces y que cubre al menos la
+/// mitad del texto. Devuelve el motivo si hay bucle degenerado.
+#[must_use]
+pub fn detectar_chanting(texto: &str) -> Option<String> {
+    let chars: Vec<char> = texto.chars().collect();
+    if chars.len() < CHANTING_MIN_CHARS {
+        return None;
+    }
+    let mut indices: Vec<usize> = texto.char_indices().map(|(i, _)| i).collect();
+    indices.push(texto.len());
+    let mut conteos: HashMap<&str, usize> = HashMap::new();
+    for i in 0..=chars.len() - CHANTING_VENTANA_CHARS {
+        let ventana = &texto[indices[i]..indices[i + CHANTING_VENTANA_CHARS]];
+        *conteos.entry(ventana).or_insert(0) += 1;
+    }
+    for &n in conteos.values() {
+        if n >= CHANTING_REPETICIONES
+            && n * CHANTING_VENTANA_CHARS * 2 >= chars.len()
+        {
+            return Some(format!(
+                "ventana de {CHANTING_VENTANA_CHARS} caracteres repetida {n} veces"
+            ));
+        }
+    }
+    None
+}
+
+/// Guarda incremental de chanting para un stream: acumula fragmentos, evalúa
+/// cada ~200 caracteres nuevos y avisa una sola vez. Conserva solo los
+/// últimos `CHANTING_MAX_BUFFER` caracteres para que el coste no crezca.
+#[derive(Debug, Default)]
+pub struct GuardaChanting {
+    buffer: String,
+    desde_ultimo_chequeo: usize,
+    avisado: bool,
+}
+
+impl GuardaChanting {
+    #[must_use]
+    pub fn nuevo() -> Self {
+        Self::default()
     }
 
-    #[test]
-    fn normalizacion_colapsa_y_minusculiza() {
-        assert_eq!(normalizar("  Hola   MUNDO\n"), "hola mundo");
-        assert_eq!(normalizar("Hola mundo"), normalizar("  hola  MUNDO "));
+    /// Añade un fragmento del stream; devuelve el motivo la primera vez que
+    /// detecta chanting.
+    pub fn empujar(&mut self, fragmento: &str) -> Option<String> {
+        self.buffer.push_str(fragmento);
+        self.desde_ultimo_chequeo += fragmento.chars().count();
+        let mut chars = self.buffer.chars().count();
+        if chars > CHANTING_MAX_BUFFER {
+            let sobra = chars - CHANTING_MAX_BUFFER;
+            if let Some((byte_idx, _)) = self.buffer.char_indices().nth(sobra) {
+                self.buffer.drain(..byte_idx);
+            }
+            chars = self.buffer.chars().count();
+        }
+        if self.avisado || chars < CHANTING_MIN_CHARS || self.desde_ultimo_chequeo < 200 {
+            return None;
+        }
+        self.desde_ultimo_chequeo = 0;
+        if let Some(motivo) = detectar_chanting(&self.buffer) {
+            self.avisado = true;
+            return Some(motivo);
+        }
+        None
     }
 
-    #[test]
-    fn repeticion_cuenta_solo_la_cola() {
-        let viejas = vec![
-            "respuesta vieja".to_string(),
-            "igual que nueva".to_string(),
-            "igual que nueva".to_string(),
-        ];
-        // Dos seguidas al final → 2 (la vieja intermedia corta el take_while
-        // porque recorre desde el final hacia atrás: ["igual","igual","vieja"]).
-        assert_eq!(veces_repetida("igual que nueva", &viejas), 2);
-    }
-
-    #[test]
-    fn repeticion_ignora_distintas_y_vacias() {
-        let viejas = vec!["una cosa".to_string(), "otra cosa".to_string()];
-        assert_eq!(veces_repetida("tercera cosa", &viejas), 0);
-        assert_eq!(veces_repetida("   ", &viejas), 0);
-        assert_eq!(veces_repetida("", &[]), 0);
-    }
-
-    #[test]
-    fn repeticion_una_sola() {
-        let viejas = vec!["mismo texto".to_string()];
-        assert_eq!(veces_repetida("Mismo texto", &viejas), 1);
-    }
-
-    #[test]
-    fn default_activo_con_umbral_2() {
-        let g = GuardasTurno::default();
-        assert!(g.habilitadas && g.reintento_vacio);
-        assert_eq!(g.umbral_repeticion, 2);
-    }
-
-    #[test]
-    fn reintento_vacio_una_sola_vez_y_respeta_config() {
-        let g = GuardasTurno::default();
-        assert!(decidir_reintento_vacio(&g, false));
-        assert!(
-            !decidir_reintento_vacio(&g, true),
-            "solo un reintento por turno"
-        );
-        let desactivado = GuardasTurno {
-            habilitadas: false,
-            ..GuardasTurno::default()
-        };
-        assert!(!decidir_reintento_vacio(&desactivado, false));
-        let sin_reintento = GuardasTurno {
-            reintento_vacio: false,
-            ..GuardasTurno::default()
-        };
-        assert!(!decidir_reintento_vacio(&sin_reintento, false));
-    }
-
-    #[test]
-    fn aviso_por_repeticion_solo_al_superar_umbral() {
-        let recientes = vec!["mismo texto".to_string(), "mismo texto".to_string()];
-        assert!(aviso_por_repeticion("Mismo texto", &recientes, 2).is_some());
-        assert!(
-            aviso_por_repeticion("Mismo texto", &recientes, 3).is_none(),
-            "3 repetidas seguidas necesarias para umbral 3"
-        );
-        assert!(
-            aviso_por_repeticion("Mismo texto", &recientes, 0).is_none(),
-            "umbral 0 = guarda apagada"
-        );
-        assert!(
-            aviso_por_repeticion("texto distinto", &recientes, 2).is_none(),
-            "respuesta nueva sin repetición no avisa"
-        );
-    }
-
-    #[test]
-    fn doom_loop_avisa_y_corta_repeticion_identica() {
-        let g = GuardasTurno::default();
-        let mut e = DoomLoopEstado::default();
-        let f = firma_tool("file_read", &serde_json::json!({"ruta": "a"}));
-        assert_eq!(observar_tool(&mut e, &f, true, &g), AccionDoomLoop::Continuar);
-        assert_eq!(observar_tool(&mut e, &f, true, &g), AccionDoomLoop::Continuar);
-        assert!(matches!(
-            observar_tool(&mut e, &f, true, &g),
-            AccionDoomLoop::Avisar(_)
-        ));
-        assert!(matches!(
-            observar_tool(&mut e, &f, true, &g),
-            AccionDoomLoop::Cortar(_)
-        ));
-    }
-
-    #[test]
-    fn doom_loop_avisa_y_corta_fallos_consecutivos() {
-        let g = GuardasTurno::default();
-        let mut e = DoomLoopEstado::default();
-        let f1 = firma_tool("comando", &serde_json::json!({"cmd": "a"}));
-        let f2 = firma_tool("comando", &serde_json::json!({"cmd": "b"}));
-        assert_eq!(observar_tool(&mut e, &f1, false, &g), AccionDoomLoop::Continuar);
-        assert_eq!(observar_tool(&mut e, &f2, false, &g), AccionDoomLoop::Continuar);
-        assert!(matches!(
-            observar_tool(&mut e, &f1, false, &g),
-            AccionDoomLoop::Avisar(_)
-        ));
-        assert!(matches!(
-            observar_tool(&mut e, &f2, false, &g),
-            AccionDoomLoop::Cortar(_)
-        ));
-    }
-
-    #[test]
-    fn doom_loop_se_resetea_con_progreso() {
-        let g = GuardasTurno::default();
-        let mut e = DoomLoopEstado::default();
-        let f = firma_tool("file_read", &serde_json::json!({"ruta": "a"}));
-        assert_eq!(observar_tool(&mut e, &f, true, &g), AccionDoomLoop::Continuar);
-        assert_eq!(observar_tool(&mut e, &f, true, &g), AccionDoomLoop::Continuar);
-        assert!(matches!(
-            observar_tool(&mut e, &f, true, &g),
-            AccionDoomLoop::Avisar(_)
-        ));
-        let otra = firma_tool("file_read", &serde_json::json!({"ruta": "b"}));
-        assert_eq!(observar_tool(&mut e, &otra, true, &g), AccionDoomLoop::Continuar);
-        assert_eq!(e.repeticiones, 1);
-        assert!(!e.avisado_repeticion && !e.avisado_fallos);
+    #[must_use]
+    pub fn texto(&self) -> &str {
+        &self.buffer
     }
 }
+
+#[cfg(test)]
+#[path = "guardas_pruebas.rs"]
+mod tests;
