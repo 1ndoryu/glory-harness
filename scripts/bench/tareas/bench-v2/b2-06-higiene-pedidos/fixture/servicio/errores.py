@@ -1,0 +1,2 @@
+class ErrorPedido(ValueError):
+    pass

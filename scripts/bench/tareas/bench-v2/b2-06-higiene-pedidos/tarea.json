@@ -1,0 +1,37 @@
+{
+  "id": "b2-06-higiene-pedidos",
+  "familia": "higiene",
+  "titulo": "Implementar pedidos sin stubs ni errores tragados",
+  "prompt": "Implementa procesar_pedido en servicio/pedidos.py según docs/spec.md: valida la entrada con ErrorPedido, calcula subtotal/descuento/total, guarda en repositorio si se pasa y registra auditoría. No dejes stubs, TODO, NotImplementedError ni errores tragados; reutiliza validar_pedido, calcular_descuento y auditoria.registrar. No toques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_pedidos.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_pedidos_basico.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_validacion.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "servicio/validacion.py": "from .errores import ErrorPedido\n\n\ndef validar_pedido(pedido):\n    if not isinstance(pedido, dict):\n        raise ErrorPedido('el pedido debe ser un objeto')\n    cliente = pedido.get('cliente')\n    if not isinstance(cliente, str) or not cliente.strip():\n        raise ErrorPedido('falta el cliente')\n    lineas = pedido.get('lineas')\n    if not isinstance(lineas, list) or not lineas:\n        raise ErrorPedido('el pedido no tiene lineas')\n    for numero, linea in enumerate(lineas, 1):\n        if not isinstance(linea, dict):\n            raise ErrorPedido(f'linea {numero}: formato invalido')\n        sku = linea.get('sku')\n        if not isinstance(sku, str) or not sku.strip():\n            raise ErrorPedido(f'linea {numero}: falta sku')\n        cantidad = linea.get('cantidad')\n        if not isinstance(cantidad, int) or isinstance(cantidad, bool) or cantidad <= 0:\n            raise ErrorPedido(f'linea {numero}: cantidad invalida')\n        precio = linea.get('precio')\n        if not isinstance(precio, (int, float)) or isinstance(precio, bool) or precio < 0:\n            raise ErrorPedido(f'linea {numero}: precio invalido')\n    descuento = pedido.get('descuento', 0)\n    if not isinstance(descuento, (int, float)) or isinstance(descuento, bool) or not 0 <= descuento <= 100:\n        raise ErrorPedido('descuento fuera de rango')\n    return True\n",
+      "servicio/pedidos.py": "from .auditoria import registrar\nfrom .descuentos import calcular_descuento\nfrom .validacion import validar_pedido\n\n\ndef procesar_pedido(pedido, repositorio=None):\n    validar_pedido(pedido)\n    subtotal = round(sum(l['cantidad'] * l['precio'] for l in pedido['lineas']), 2)\n    descuento = round(calcular_descuento(subtotal, pedido.get('descuento', 0)), 2)\n    total = round(subtotal - descuento, 2)\n    resultado = {\n        'cliente': pedido['cliente'].strip(),\n        'subtotal': subtotal,\n        'descuento': descuento,\n        'total': total,\n        'estado': 'confirmado',\n    }\n    if repositorio is not None:\n        repositorio.guardar(resultado)\n    registrar('pedido_confirmado', cliente=resultado['cliente'], total=total)\n    return resultado\n"
+    },
+    "salida": "LISTO"
+  }
+}

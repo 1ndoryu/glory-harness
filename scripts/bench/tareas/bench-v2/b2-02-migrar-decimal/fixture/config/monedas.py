@@ -1,0 +1,1 @@
+MONEDAS = ('EUR', 'USD')

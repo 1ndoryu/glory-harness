@@ -1,0 +1,2 @@
+class ErrorCsv(ValueError):
+    pass
