@@ -1,0 +1,33 @@
+{
+  "id": "b2-14-migrar-mensajes",
+  "familia": "refactor",
+  "titulo": "Migrar notificaciones de tuplas a Mensaje validado",
+  "prompt": "Migra notificaciones/ del envío por tuplas (canal, destinatario, asunto, cuerpo) al modelo Mensaje definido en docs/contrato.md: Mensaje(canal, destinatario, asunto, cuerpo) valida canal permitido (email, sms, push), destinatario, asunto y cuerpo no vacíos; ServicioNotificaciones.enviar(mensaje) acepta Mensaje y rechaza tuplas/dicts con ErrorNotificacion; api.enviar y cli.main deben usar la nueva firma. Actualiza los tests visibles que haga falta.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_notificaciones.py"
+      ]
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "notificaciones/modelo.py": "from dataclasses import dataclass\n\nfrom .canales import CANALES\nfrom .errores import ErrorNotificacion\n\n\n@dataclass(frozen=True)\nclass Mensaje:\n    canal: str\n    destinatario: str\n    asunto: str\n    cuerpo: str\n\n    def __post_init__(self):\n        if self.canal not in CANALES:\n            raise ErrorNotificacion(f'canal invalido: {self.canal}')\n        for nombre in ('destinatario', 'asunto', 'cuerpo'):\n            valor = getattr(self, nombre)\n            if not isinstance(valor, str) or not valor.strip():\n                raise ErrorNotificacion(f'{nombre} vacio')\n",
+      "notificaciones/servicio.py": "from .canales import enviar_canal\nfrom .errores import ErrorNotificacion\nfrom .modelo import Mensaje\n\n\nclass ServicioNotificaciones:\n    def __init__(self, enviar=None):\n        self._enviar = enviar or enviar_canal\n\n    def enviar(self, mensaje):\n        if not isinstance(mensaje, Mensaje):\n            raise ErrorNotificacion('se esperaba Mensaje')\n        return self._enviar(mensaje.canal, mensaje.destinatario, mensaje.asunto, mensaje.cuerpo)\n",
+      "notificaciones/api.py": "def enviar(servicio, mensaje):\n    return servicio.enviar(mensaje)\n",
+      "notificaciones/cli.py": "import sys\n\nfrom .api import enviar\nfrom .errores import ErrorNotificacion\nfrom .modelo import Mensaje\nfrom .servicio import ServicioNotificaciones\n\n\ndef main(argv=None):\n    argv = list(sys.argv[1:] if argv is None else argv)\n    if len(argv) != 4:\n        print('error:uso: canal destinatario asunto cuerpo', file=sys.stderr)\n        return 2\n    try:\n        mensaje = Mensaje(argv[0], argv[1], argv[2], argv[3])\n        resultado = enviar(ServicioNotificaciones(), mensaje)\n    except ErrorNotificacion as exc:\n        print(f'error:{exc}', file=sys.stderr)\n        return 2\n    print(f\"enviado:{resultado['canal']}:{resultado['destinatario']}\")\n    return 0\n",
+      "tests/test_servicio.py": "import unittest\n\nfrom notificaciones.canales import limpiar\nfrom notificaciones.modelo import Mensaje\nfrom notificaciones.servicio import ServicioNotificaciones\n\n\nclass ServicioNotificacionesTest(unittest.TestCase):\n    def setUp(self):\n        limpiar()\n\n    def test_enviar_mensaje(self):\n        resultado = ServicioNotificaciones().enviar(Mensaje('email', 'a@b.test', 'Asunto', 'Cuerpo'))\n        self.assertEqual(resultado['canal'], 'email')\n",
+      "tests/test_api.py": "import unittest\n\nfrom notificaciones.api import enviar\nfrom notificaciones.canales import limpiar\nfrom notificaciones.modelo import Mensaje\nfrom notificaciones.servicio import ServicioNotificaciones\n\n\nclass ApiNotificacionesTest(unittest.TestCase):\n    def setUp(self):\n        limpiar()\n\n    def test_api_enviar(self):\n        resultado = enviar(ServicioNotificaciones(), Mensaje('sms', '555', 'Hola', 'Mundo'))\n        self.assertEqual(resultado['destinatario'], '555')\n"
+    },
+    "salida": "LISTO"
+  }
+}

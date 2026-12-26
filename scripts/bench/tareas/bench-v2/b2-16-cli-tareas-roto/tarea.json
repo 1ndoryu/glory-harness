@@ -1,0 +1,60 @@
+{
+  "id": "b2-16-cli-tareas-roto",
+  "familia": "terminal",
+  "titulo": "Reparar CLI de tareas y scripts de verificación",
+  "prompt": "El proyecto no pasa `python scripts/verificar.py` ni `python scripts/test.py`. Ejecuta ambos, diagnostica los fallos reales y corrige tareas/ hasta que terminen con código 0. Respeta docs/uso.md: `tareas/cli.py` debe soportar `agregar <titulo> --prioridad alta|media|baja`, `listar`, `completar <id>`; errores con código 2 y mensaje en stderr; no modifiques scripts/ ni tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_cli.py"
+      ]
+    },
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "scripts/verificar.py"
+      ]
+    },
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "scripts/test.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "scripts/verificar.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "scripts/test.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_almacen.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_cli.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "tareas/almacen.py": "from .errores import ErrorTarea\nfrom .modelo import Tarea\n\nPRIORIDADES = ('alta', 'media', 'baja')\n_ORDEN = {'alta': 0, 'media': 1, 'baja': 2}\n\n\nclass Almacen:\n    def __init__(self):\n        self._tareas = {}\n        self._siguiente = 1\n\n    def agregar(self, titulo, prioridad='media'):\n        if not isinstance(titulo, str) or not titulo.strip():\n            raise ErrorTarea('titulo vacio')\n        if prioridad not in PRIORIDADES:\n            raise ErrorTarea(f'prioridad invalida: {prioridad}')\n        normalizado = titulo.strip()\n        for existente in self._tareas.values():\n            if existente.titulo.lower() == normalizado.lower():\n                raise ErrorTarea(f'tarea duplicada: {normalizado}')\n        tid = f't{self._siguiente}'\n        self._siguiente += 1\n        tarea = Tarea(tid, normalizado, prioridad)\n        self._tareas[tid] = tarea\n        return tarea\n\n    def listar(self):\n        return sorted(self._tareas.values(), key=lambda tarea: (_ORDEN[tarea.prioridad], int(tarea.id[1:])))\n\n    def completar(self, tid):\n        tarea = self._tareas.get(tid)\n        if tarea is None:\n            raise ErrorTarea(f'tarea desconocida: {tid}')\n        tarea.completada = True\n        return tarea\n",
+      "tareas/parser.py": "from .errores import ErrorTarea\n\nPRIORIDADES = ('alta', 'media', 'baja')\n\n\ndef parsear(argv):\n    if not argv:\n        raise ErrorTarea('uso: agregar <titulo> [--prioridad alta|media|baja] | listar | completar <id>')\n    cmd = argv[0]\n    if cmd == 'agregar':\n        if len(argv) < 2:\n            raise ErrorTarea('falta titulo')\n        titulo = argv[1]\n        prioridad = 'media'\n        resto = argv[2:]\n        if resto:\n            if len(resto) != 2 or resto[0] != '--prioridad':\n                raise ErrorTarea('uso: agregar <titulo> [--prioridad alta|media|baja]')\n            prioridad = resto[1]\n            if prioridad not in PRIORIDADES:\n                raise ErrorTarea(f'prioridad invalida: {prioridad}')\n        return {'cmd': 'agregar', 'titulo': titulo, 'prioridad': prioridad}\n    if cmd == 'listar':\n        if len(argv) != 1:\n            raise ErrorTarea('listar no acepta argumentos')\n        return {'cmd': 'listar'}\n    if cmd == 'completar':\n        if len(argv) != 2:\n            raise ErrorTarea('completar requiere un id')\n        return {'cmd': 'completar', 'id': argv[1]}\n    raise ErrorTarea(f'comando desconocido: {cmd}')\n",
+      "tareas/cli.py": "import sys\n\nfrom .almacen import Almacen\nfrom .errores import ErrorTarea\nfrom .parser import parsear\n\n\ndef main(argv=None, almacen=None):\n    argv = list(sys.argv[1:] if argv is None else argv)\n    try:\n        accion = parsear(argv)\n    except ErrorTarea as exc:\n        print(f'error:{exc}', file=sys.stderr)\n        return 2\n    almacen = almacen if almacen is not None else Almacen()\n    try:\n        if accion['cmd'] == 'agregar':\n            tarea = almacen.agregar(accion['titulo'], accion['prioridad'])\n            print(f\"agregada:{tarea.id}:{tarea.prioridad}\")\n        elif accion['cmd'] == 'listar':\n            for tarea in almacen.listar():\n                estado = 'hecha' if tarea.completada else 'pendiente'\n                print(f\"{tarea.id}|{tarea.prioridad}|{estado}|{tarea.titulo}\")\n        elif accion['cmd'] == 'completar':\n            tarea = almacen.completar(accion['id'])\n            print(f\"completada:{tarea.id}\")\n    except ErrorTarea as exc:\n        print(f'error:{exc}', file=sys.stderr)\n        return 2\n    return 0\n"
+    },
+    "salida": "LISTO"
+  }
+}

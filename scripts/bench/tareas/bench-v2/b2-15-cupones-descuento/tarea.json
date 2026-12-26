@@ -1,0 +1,33 @@
+{
+  "id": "b2-15-cupones-descuento",
+  "familia": "spec",
+  "titulo": "Implementar descuentos con cupones apilables y redondeo",
+  "prompt": "Implementa calcular_descuento y aplicar_cupon en descuentos/ según docs/reglas.md: subtotal en centavos entero >= 0; cupones porcentuales (0-100) o fijos (>=0), máximo 2 cupones, no acumulables del mismo tipo, orden fijo antes de porcentaje, redondeo half-up a centavos y ErrorDescuento para cupón inválido, duplicado, exceso o subtotal inválido. No modifiques tests/ ni docs/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_descuentos.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_cupones.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "descuentos/cupones.py": "from dataclasses import dataclass\n\nfrom .errores import ErrorDescuento\nfrom .reglas import TIPOS\n\n\n@dataclass(frozen=True)\nclass Cupon:\n    tipo: str\n    valor: int\n    codigo: str\n\n\ndef validar_cupon(cupon):\n    if not isinstance(cupon, Cupon):\n        raise ErrorDescuento('cupon invalido')\n    if cupon.tipo not in TIPOS:\n        raise ErrorDescuento(f'tipo invalido: {cupon.tipo}')\n    if not isinstance(cupon.valor, int) or isinstance(cupon.valor, bool):\n        raise ErrorDescuento('valor invalido')\n    if cupon.tipo == 'porcentaje' and not 0 <= cupon.valor <= 100:\n        raise ErrorDescuento('porcentaje fuera de rango')\n    if cupon.tipo == 'fijo' and cupon.valor < 0:\n        raise ErrorDescuento('monto fijo negativo')\n    if not isinstance(cupon.codigo, str) or not cupon.codigo.strip():\n        raise ErrorDescuento('codigo vacio')\n    return cupon\n",
+      "descuentos/calculadora.py": "from .cupones import validar_cupon\nfrom .errores import ErrorDescuento\nfrom .reglas import MAX_CUPONES\n\n\ndef _validar_subtotal(subtotal_centavos):\n    if not isinstance(subtotal_centavos, int) or isinstance(subtotal_centavos, bool) or subtotal_centavos < 0:\n        raise ErrorDescuento('subtotal invalido')\n    return subtotal_centavos\n\n\ndef calcular_descuento(subtotal_centavos, cupones):\n    subtotal = _validar_subtotal(subtotal_centavos)\n    if not isinstance(cupones, (list, tuple)):\n        raise ErrorDescuento('cupones invalidos')\n    if len(cupones) > MAX_CUPONES:\n        raise ErrorDescuento('demasiados cupones')\n    validados = []\n    codigos = set()\n    tipos = set()\n    for cupon in cupones:\n        validar_cupon(cupon)\n        if cupon.codigo in codigos:\n            raise ErrorDescuento(f'cupon duplicado: {cupon.codigo}')\n        if cupon.tipo in tipos:\n            raise ErrorDescuento(f'tipo de cupon repetido: {cupon.tipo}')\n        codigos.add(cupon.codigo)\n        tipos.add(cupon.tipo)\n        validados.append(cupon)\n    fijos = [cupon for cupon in validados if cupon.tipo == 'fijo']\n    porcentajes = [cupon for cupon in validados if cupon.tipo == 'porcentaje']\n    descuento_fijo = min(subtotal, sum(cupon.valor for cupon in fijos))\n    base = subtotal - descuento_fijo\n    descuento_porcentaje = 0\n    for cupon in porcentajes:\n        descuento_porcentaje = (base * cupon.valor + 50) // 100\n    descuento = min(subtotal, descuento_fijo + descuento_porcentaje)\n    orden = [cupon.codigo for cupon in fijos] + [cupon.codigo for cupon in porcentajes]\n    return {\n        'subtotal': subtotal,\n        'descuento': descuento,\n        'total': subtotal - descuento,\n        'cupones': orden,\n    }\n\n\ndef aplicar_cupon(subtotal_centavos, cupon):\n    return calcular_descuento(subtotal_centavos, [cupon])\n"
+    },
+    "salida": "LISTO"
+  }
+}

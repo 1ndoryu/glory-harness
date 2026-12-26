@@ -125,13 +125,13 @@ class MencionaLinea(unittest.TestCase):
 class BenchV2(unittest.TestCase):
     def test_carga_tareas_y_filtra_familia(self):
         tareas = bench_v2.cargar_tareas()
-        self.assertEqual(len(tareas), 12)
+        self.assertEqual(len(tareas), 18)
         self.assertEqual({t['familia'] for t in tareas}, set(bench_v2.FAMILIAS))
         for familia in bench_v2.FAMILIAS:
-            self.assertEqual(len(bench_v2.cargar_tareas(familia=familia)), 2)
+            self.assertEqual(len(bench_v2.cargar_tareas(familia=familia)), 3)
         self.assertEqual(
             [t['id'] for t in bench_v2.cargar_tareas(familia='depuracion')],
-            ['b2-01-cache-invalida', 'b2-07-zona-horaria'],
+            ['b2-01-cache-invalida', 'b2-07-zona-horaria', 'b2-13-facturacion-duplicada'],
         )
 
     def test_oculto_no_esta_en_fixture(self):

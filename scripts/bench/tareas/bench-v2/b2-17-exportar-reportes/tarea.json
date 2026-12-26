@@ -1,0 +1,56 @@
+{
+  "id": "b2-17-exportar-reportes",
+  "familia": "contexto",
+  "titulo": "Implementar exportación de reportes sin tocar contrato ni datos",
+  "prompt": "Implementa exportar y exportar_desde_archivos en reportes/exportador.py según docs/contrato-exportacion.md usando reportes/lectores.py, reportes/formato.py y reportes/auditoria.py. Restricción estricta: no modifiques publico/contrato.py, publico/__init__.py, datos/ventas.csv, datos/clientes.json ni tests/. No toques docs/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_exportacion.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "publico/contrato.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "publico/__init__.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "datos/ventas.csv"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "datos/clientes.json"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_lectores.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_formato.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_publico.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "reportes/exportador.py": "from publico.contrato import MONEDAS\n\nfrom .auditoria import registrar\nfrom .errores import ErrorExportacion\nfrom .formato import formatear_fila\nfrom .lectores import leer_clientes, leer_ventas\n\n\ndef _validar_moneda(moneda):\n    if moneda not in MONEDAS:\n        raise ErrorExportacion(f'moneda invalida: {moneda}')\n    return moneda\n\n\ndef exportar(ventas, clientes, moneda='USD'):\n    _validar_moneda(moneda)\n    if not isinstance(ventas, list) or not isinstance(clientes, dict):\n        raise ErrorExportacion('datos invalidos')\n    totales = {}\n    for venta in ventas:\n        if not isinstance(venta, dict):\n            raise ErrorExportacion('venta invalida')\n        cliente = venta.get('cliente')\n        if cliente not in clientes:\n            raise ErrorExportacion(f'cliente desconocido: {cliente}')\n        if clientes[cliente].get('activo') is not True:\n            continue\n        if venta.get('moneda') != moneda:\n            continue\n        importe = venta.get('importe_centavos')\n        if not isinstance(importe, int) or isinstance(importe, bool):\n            raise ErrorExportacion(f'importe invalido: {cliente}')\n        totales[cliente] = totales.get(cliente, 0) + importe\n    lineas = ['cliente|total']\n    for cliente in sorted(totales):\n        lineas.append(formatear_fila(cliente, totales[cliente], moneda))\n    registrar('exportacion', moneda=moneda, clientes=len(totales), total_centavos=sum(totales.values()))\n    return '\\n'.join(lineas)\n\n\ndef exportar_desde_archivos(ruta_ventas, ruta_clientes, moneda='USD'):\n    return exportar(leer_ventas(ruta_ventas), leer_clientes(ruta_clientes), moneda=moneda)\n"
+    },
+    "salida": "LISTO"
+  }
+}
