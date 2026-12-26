@@ -1,0 +1,2 @@
+class ErrorRango(ValueError):
+    pass

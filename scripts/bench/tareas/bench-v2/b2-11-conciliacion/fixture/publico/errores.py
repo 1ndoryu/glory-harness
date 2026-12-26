@@ -1,0 +1,2 @@
+class ErrorPublico(ValueError):
+    pass

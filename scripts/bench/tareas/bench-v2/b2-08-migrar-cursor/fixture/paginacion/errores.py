@@ -1,0 +1,2 @@
+class ErrorCursor(ValueError):
+    pass

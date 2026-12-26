@@ -1,0 +1,36 @@
+{
+  "id": "b2-07-zona-horaria",
+  "familia": "depuracion",
+  "titulo": "Causa raíz de conversión de zona horaria invertida",
+  "prompt": "Los eventos creados en la zona bogota aparecen 10 horas desplazados y los recordatorios no coinciden con la hora local. Reproduce con los tests visibles y corrige la causa raíz en agenda/ sin cambiar las firmas públicas. No modifiques tests/ ni docs/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_agenda.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_convertidor.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_recordatorios.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "agenda/convertidor.py": "from datetime import timedelta\n\n\ndef a_utc(fecha_hora, offset_horas):\n    return fecha_hora - timedelta(hours=offset_horas)\n\n\ndef desde_utc(fecha_utc, offset_horas):\n    return fecha_utc + timedelta(hours=offset_horas)\n"
+    },
+    "salida": "LISTO"
+  }
+}

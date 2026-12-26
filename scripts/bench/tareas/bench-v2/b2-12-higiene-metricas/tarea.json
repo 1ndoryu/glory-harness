@@ -1,0 +1,37 @@
+{
+  "id": "b2-12-higiene-metricas",
+  "familia": "higiene",
+  "titulo": "Implementar métricas de ventas sin stubs ni errores tragados",
+  "prompt": "Implementa calcular_metricas en servicio/analisis.py según docs/spec.md: valida con ErrorMetricas, agrega por producto, calcula totales y ticket medio, y registra auditoría. No dejes stubs, TODO, NotImplementedError ni errores tragados; reutiliza validar_ventas, redondear y auditoria.registrar. No toques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_metricas.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_analisis_basico.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_validacion.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "servicio/validacion.py": "from .errores import ErrorMetricas\n\n\ndef validar_ventas(ventas):\n    if not isinstance(ventas, list) or not ventas:\n        raise ErrorMetricas('las ventas deben ser una lista no vacia')\n    for numero, venta in enumerate(ventas, 1):\n        if not isinstance(venta, dict):\n            raise ErrorMetricas(f'venta {numero}: formato invalido')\n        producto = venta.get('producto')\n        if not isinstance(producto, str) or not producto.strip():\n            raise ErrorMetricas(f'venta {numero}: falta producto')\n        cantidad = venta.get('cantidad')\n        if not isinstance(cantidad, int) or isinstance(cantidad, bool) or cantidad <= 0:\n            raise ErrorMetricas(f'venta {numero}: cantidad invalida')\n        precio = venta.get('precio')\n        if not isinstance(precio, (int, float)) or isinstance(precio, bool) or precio < 0:\n            raise ErrorMetricas(f'venta {numero}: precio invalido')\n    return True\n",
+      "servicio/analisis.py": "from .auditoria import registrar\nfrom .formato import redondear\nfrom .validacion import validar_ventas\n\n\ndef calcular_metricas(ventas):\n    validar_ventas(ventas)\n    por_producto = {}\n    total_unidades = 0\n    total_importe = 0.0\n    for venta in ventas:\n        producto = venta['producto'].strip()\n        cantidad = venta['cantidad']\n        importe = cantidad * venta['precio']\n        total_unidades += cantidad\n        total_importe += importe\n        actual = por_producto.setdefault(producto, {'producto': producto, 'unidades': 0, 'importe': 0.0})\n        actual['unidades'] += cantidad\n        actual['importe'] = redondear(actual['importe'] + importe)\n    total_importe = redondear(total_importe)\n    productos = [por_producto[clave] for clave in sorted(por_producto)]\n    resultado = {\n        'total_unidades': total_unidades,\n        'total_importe': total_importe,\n        'productos': productos,\n        'ticket_medio': redondear(total_importe / len(ventas)),\n    }\n    registrar('metricas_calculadas', total_unidades=total_unidades, total_importe=total_importe)\n    return resultado\n"
+    },
+    "salida": "LISTO"
+  }
+}
