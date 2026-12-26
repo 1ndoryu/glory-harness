@@ -52,5 +52,6 @@ El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucl
 
 ## Bloqueos
 
+- `26CA-1`/`26CA-2` — **`close` pendiente por nivel de sello.** Código, tests tocados, `sentinela check`, commits pusheados (`295d408`, `ab883da`, `23611a0`, `eadceae`) y binario reinstalado. El `close` exige clippy + suite completa (§8: no se corre la suite solo para desbloquearlo). Desbloqueo: un `sentinela test` completo en una tarea transversal y entonces `sentinela close "glory-harness" --tarea 26CA-1` (y `--tarea 26CA-2`).
 
 ## Planes activos
