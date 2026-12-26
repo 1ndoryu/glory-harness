@@ -48,7 +48,7 @@ mod pruebas {
     fn texto_modelos_lista_proveedores_y_filtra() {
         let todo = texto_modelos(None, |id| id == "groq");
         assert!(todo.contains("groq (clave):"));
-        assert!(todo.contains("  qwen/qwen3.6-27b"));
+        assert!(todo.contains("  qwen/qwen3.8-27b"));
         assert!(todo.contains("cerebras (sin clave):"));
         let solo = texto_modelos(Some("cerebras"), |_| false);
         assert!(solo.contains("cerebras (sin clave):"));

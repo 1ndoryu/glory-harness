@@ -78,7 +78,7 @@ impl Default for TurnoConfig {
         Self {
             /* Default del agente: Command Code directo con el modelo gratuito
              * Laguna S 2.1; si falla, el fallback global salta a DeepSeek
-             * directo y luego a groq/cerebras. */
+             * directo y luego a Groq. */
             provider: "commandcode".into(),
             modelo: "poolside/laguna-s-2.1-free".into(),
             temperatura: 0.2,

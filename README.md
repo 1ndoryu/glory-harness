@@ -90,7 +90,7 @@ glory-harness run --provider deepseek --modelo deepseek-v4-flash --prompt "hola"
 
 - **Modelo por defecto:** Laguna S 2.1 free (`commandcode/poolside/laguna-s-2.1-free`,
   cuesta $0). Si falla (sin key, 401/503), el núcleo **salta solo** a la cadena de
-  respaldo: DeepSeek directo → groq/cerebras (orden en
+  respaldo: DeepSeek directo → Groq (orden en
   `CHAT_FALLBACK_CHAIN` del core).
 - **Workspace:** la raíz es el cwd (o `--dir`). Con `AGENTE_MODO=local` (default del
   CLI) se activan las tools de archivo (`file_read/file_write/…`) acotadas a esa

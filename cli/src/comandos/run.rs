@@ -11,7 +11,7 @@
 //! `poolside/laguna-s-2.1-free`) con la raíz del workspace = cwd actual (o la
 //! de `--dir`), activando las tools de archivo en esa carpeta si
 //! `AGENTE_MODO=local`. Si el proveedor falla, el núcleo salta solo a la
-//! cadena de respaldo (DeepSeek directo, groq/cerebras).
+//! cadena de respaldo (DeepSeek directo, Groq).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -425,7 +425,7 @@ pub fn construir_harness_con_impl(
 }
 
 /// Default del CLI: Laguna S 2.1 free (commandcode directo). Si falla, el
-/// núcleo salta solo a la cadena de respaldo (deepseek, groq, cerebras).
+/// núcleo salta solo a la cadena de respaldo (deepseek, groq).
 /// Compartido con `chat` (Fase 5): ambos subcomandos construyen el mismo
 /// runtime con la misma configuración por defecto.
 pub fn turno_config_default(workspace: Option<PathBuf>) -> TurnoConfig {

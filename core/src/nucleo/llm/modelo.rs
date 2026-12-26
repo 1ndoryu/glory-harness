@@ -5,15 +5,15 @@ use super::*;
 
 /// Los nombres de env replican exactamente LLMProviderService.php (Coolify).
 const PROVIDERS: &[(&str, &str, &[&str])] = &[
+    /* [26-12-2026] Sonda HTTP: `groq/compound(-mini)` y `qwen/qwen3.6-27b` -> 404
+     * (retirados solo como referencias); `qwen/qwen3.8-27b` verificado OK. */
     (
         "groq",
         "https://api.groq.com/openai/v1/chat/completions",
         &[
-            "groq/compound",
-            "groq/compound-mini",
             "openai/gpt-oss-20b",
             "openai/gpt-oss-120b",
-            "qwen/qwen3.6-27b",
+            "qwen/qwen3.8-27b",
         ],
     ),
     (
@@ -34,8 +34,8 @@ const PROVIDERS: &[(&str, &str, &[&str])] = &[
     ),
     /* [20-09-2026] OpenCode Go DIRECTO: gateway OpenAI-compatible
      * de opencode.ai para sus modelos Zen/Go. Endpoint verificado el 20-09
-     * (GET /zen/go/v1/models → 200 con `muse-spark-1.3-contributor` y
-     * `muse-spark-1.2-contributor` en el catálogo público). El ID del modelo se
+     * (GET /zen/go/v1/models -> 200; sonda 2026-12-26: `muse-ember-1.1` OK y
+     * `muse-spark-1.3-contributor` deprecado con 410). El ID del modelo se
      * pasa tal cual (sin prefijo `meta/`). Acepta `reasoning_effort` (valores
      * minimal/low/medium/high/xhigh según models.dev) y emite pensamiento en
      * el stream. Auth: Bearer con OPENCODE_GO_API_KEY. */
@@ -44,15 +44,18 @@ const PROVIDERS: &[(&str, &str, &[&str])] = &[
         "https://opencode.ai/zen/go/v1/chat/completions",
         /* [25-12-2026] `hy4-flash` añadido al allowlist: modelo más barato de
          * OpenCode Go, usado en bench/canario cuando sybil limita por cuota. */
-        &["muse-spark-1.3-contributor", "hy4-flash"],
+        &["muse-ember-1.1", "hy4-flash"],
     ),
+    /* [26-12-2026] Sin modelos anunciados: sonda con la clave local ->
+     * `gemma-4-31b` 404 y `gpt-oss-120b` 402. El proveedor y su plomeria
+     * (endpoint, clave, cooldown) permanecen; solo salen las referencias. */
     (
         "cerebras",
         "https://api.cerebras.ai/v1/chat/completions",
-        &["gemma-4-31b", "gpt-oss-120b"],
+        &[],
     ),
     /* [24-12-2026] Sybil Hub (api.hub.sybil.com): gateway OpenAI-compatible
-     * gratuito temporalmente (hasta 2026-01-01; `unbilled: true` en
+     * gratuito temporalmente (`unbilled: true` reverificado el 2026-12-26 en
      * GET /v1/models). Auth: Bearer con SYBIL_API_KEY. Catálogo verificado
      * contra GET /v1/models el 24-12: incluye DeepSeek V4.1 Flash 1214,
      * GLM-5.3-Flash, Qwen3.8-27B-FP8, gpt-oss-120b/20b y MiniMax M3.1 Flash. */
@@ -61,7 +64,6 @@ const PROVIDERS: &[(&str, &str, &[&str])] = &[
         "https://api.hub.sybil.com/v1/chat/completions",
         &[
             "deepseek-ai/DeepSeek-V4.1-Flash-1214",
-            "deepseek-ai/DeepSeek-V4.1-Flash-1017",
             "zai-org/GLM-5.3-Flash",
             "Qwen/Qwen3.8-27B-FP8",
             "openai/gpt-oss-120b",
@@ -87,10 +89,10 @@ pub fn catalogo_proveedores() -> Vec<(&'static str, Vec<&'static str>)> {
 }
 
 /// Cadena de fallback cuando el candidato solicitado falla (PHP CHAT_FALLBACK_CHAIN).
-/* [26-08-2026] Cadena actualizada a modelos reales de la cuenta (verificados
- * contra /models de cada proveedor el 26-08): groq/compound-mini responde
- * JSON en pocos tokens (ideal nutrición); gpt-oss son de razonamiento y
- * agotan el presupuesto corto dejando content vacío, por eso van detrás. */
+/* [26-12-2026] Cadena podada por sonda HTTP: fuera groq/compound(-mini),
+ * cerebras/gemma-4-31b y groq/qwen3.6-27b (404); entra groq/qwen3.8-27b
+ * verificado. gpt-oss son de razonamiento y agotan el presupuesto corto
+ * dejando content vacío, por eso van detrás. */
 const CHAT_FALLBACK_CHAIN: &[(&str, &str)] = &[
     /* [02-09-2026] Command Code Provider API directa con el modelo GRATIS
      * `poolside/laguna-s-2.1-free` va PRIMERO: cuesta $0. Si no hay key
@@ -105,12 +107,9 @@ const CHAT_FALLBACK_CHAIN: &[(&str, &str)] = &[
      * inestable, da 503 puntuales) falla, el agente salta directo a la vía
      * fiable en lugar de encadenar 8 fallos. */
     ("deepseek", "deepseek-v4-flash"),
-    ("groq", "groq/compound-mini"),
-    ("groq", "groq/compound"),
-    ("cerebras", "gemma-4-31b"),
     ("groq", "openai/gpt-oss-20b"),
     ("groq", "openai/gpt-oss-120b"),
-    ("groq", "qwen/qwen3.6-27b"),
+    ("groq", "qwen/qwen3.8-27b"),
 ];
 
 /* Override de URL completa por proveedor: GLORY_URL_<PROVEEDOR> (mayúsculas, '-' a '_'),

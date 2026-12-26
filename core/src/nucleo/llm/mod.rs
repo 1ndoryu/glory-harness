@@ -298,7 +298,7 @@ impl LlmProviderService {
                 AiChatOptions {
                     temperature: 0.1,
                     /* [26-08-2026] 180 era el contrato PHP, pero los modelos
-                     * actuales (compound-mini, gpt-oss, qwen) razonan antes de
+                     * actuales (gpt-oss, qwen) razonan antes de
                      * responder: con presupuesto corto se cortan en thinking y
                      * devuelven content vacío o JSON truncado. 512 deja margen. */
                     max_tokens: 512,
@@ -314,8 +314,8 @@ impl LlmProviderService {
          * y/o precedido de un bloque think.../think (modelos que razonan en
          * voz alta). Se limpia todo eso antes de parsear. */
         let contenido = respuesta.contenido.trim();
-        /* [26-08-2026] Los modelos que razonan en voz alta (compound-mini,
-         * qwen, gpt-oss) pueden envolver su razonamiento en think.../think
+        /* [26-08-2026] Los modelos que razonan en voz alta (qwen, gpt-oss)
+         * pueden envolver su razonamiento en think.../think
          * ANTES del JSON. Hay que remover el bloque COMPLETO (etiquetas y
          * contenido interior), no solo las etiquetas: si el texto del
          * razonamiento queda pegado al JSON, el parseo falla. */

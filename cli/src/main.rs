@@ -4,7 +4,7 @@
 //! - `run [--prompt "..." | --stdin] [--provider P] [--modelo M] [--dir R]`
 //!   → un turno one-shot. Trabaja en la carpeta actual (o `--dir`); usa por
 //!   defecto Laguna S 2.1 free (`commandcode/poolside/laguna-s-2.1-free`) y
-//!   salta a DeepSeek directo o groq/cerebras si falla.
+//!   salta a DeepSeek directo o Groq si falla.
 //! - `chat [--provider P] [--modelo M] [--dir R] [--tui]` → sesión interactiva
 //!   que mantiene la misma conversación entre turnos. Default: REPL lineal
 //!   `gh> ` (comandos `/salir`, `/nuevo`, `/ayuda`; Ctrl+C o EOF terminan).

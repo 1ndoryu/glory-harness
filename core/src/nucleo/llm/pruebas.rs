@@ -57,7 +57,12 @@ fn catalogo_proveedores_expone_allowlist_sin_duplicar_tabla() {
     }
     assert!(!ids.contains(&"glory"), "gloryapi no es proveedor de glory-harness");
     for (id, modelos) in &catalogo {
-        assert!(!modelos.is_empty(), "el proveedor {id} no tiene modelos");
+        // [26-12-2026] cerebras sin modelos anunciados (sonda: 404/402); el
+        // proveedor y su plomería permanecen en el catálogo.
+        assert!(
+            !modelos.is_empty() || *id == "cerebras",
+            "el proveedor {id} no tiene modelos"
+        );
     }
 }
 
