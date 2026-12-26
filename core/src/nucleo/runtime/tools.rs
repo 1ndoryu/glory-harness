@@ -264,6 +264,125 @@ impl AgentRuntime {
         Ok(())
     }
 
+    /// [V28] Contenido real de un `file_write`/`file_patch` exitoso para el
+    /// análisis en memoria de `sentinela-core` (None si no aplica).
+    pub(crate) fn contenido_escrito(&self, call: &AiToolCall) -> Option<(String, String)> {
+        let ruta = call.argumentos.get("ruta")?.as_str()?.to_owned();
+        match call.nombre.as_str() {
+            "file_write" => {
+                let contenido = call.argumentos.get("contenido")?.as_str()?.to_owned();
+                Some((ruta, contenido))
+            }
+            "file_patch" => {
+                let sandbox = self.registry.sandbox()?;
+                let (contenido, _) = sandbox
+                    .leer(&ruta, crate::sandbox::FileSystemPolicy::MAX_LECTURA_BYTES)
+                    .ok()?;
+                Some((ruta, contenido))
+            }
+            _ => None,
+        }
+    }
+
+    /// [V28] Registra el contenido real de un `file_write`/`file_patch`
+    /// exitoso para el aviso opcional `Pre-Done` (no registra propuestas de
+    /// modo plan, que no tocan disco).
+    pub(crate) fn registrar_archivo_tocado(
+        &self,
+        estado: &mut super::turno::EstadoTurno,
+        call: &AiToolCall,
+    ) {
+        if !matches!(call.nombre.as_str(), "file_write" | "file_patch") {
+            return;
+        }
+        let propuesta = estado.mensajes.last().is_some_and(|m| {
+            matches!(&m.content, Value::String(s) if s.contains("PROPUESTA (modo plan)"))
+        });
+        if propuesta {
+            return;
+        }
+        if let Some((ruta, contenido)) = self.contenido_escrito(call) {
+            estado.archivos_tocados.insert(ruta, contenido);
+        }
+    }
+
+    /// [V28] PreToolUse de sentinela-core: devuelve el resultado de bloqueo
+    /// listo para el modelo, o `None` si el comando no aplica/se permite.
+    fn bloqueo_sentinela_comando(&self, call: &AiToolCall) -> Option<crate::tool::AgentToolResult> {
+        if call.nombre != "comando" {
+            return None;
+        }
+        let comando = call.argumentos.get("comando")?.as_str()?;
+        let bloqueo = self.turno_config.sentinela.evaluar_comando(comando)?;
+        Some(crate::tool::AgentToolResult {
+            ok: false,
+            contenido: format!(
+                "[comando BLOQUEADO POR SENTINELA] {}. Sugerencia: {}",
+                bloqueo.motivo, bloqueo.sugerencia
+            ),
+            resumen: "bloqueado_por_sentinela".into(),
+            diff: None,
+            evento_extra: None,
+            consola_id: None,
+        })
+    }
+
+    /// [V28] PostToolUse de sentinela-core (opt-in): añade al resultado que ve
+    /// el modelo los hallazgos del archivo recién escrito/parcheado.
+    fn aplicar_sentinela_post_tool(
+        &self,
+        call: &AiToolCall,
+        resultado: &mut crate::tool::AgentToolResult,
+    ) {
+        let config = &self.turno_config.sentinela;
+        if !config.habilitada || !config.analizar_escrituras {
+            return;
+        }
+        if resultado.resumen.starts_with("propuesta") {
+            return;
+        }
+        let Some((ruta, contenido)) = self.contenido_escrito(call) else {
+            return;
+        };
+        if let Some(aviso) = config.analizar_archivo(&ruta, &contenido) {
+            resultado.contenido.push_str("\n\n[sentinela] Hallazgos en '");
+            resultado.contenido.push_str(&ruta);
+            resultado.contenido.push_str("':\n");
+            resultado.contenido.push_str(&aviso);
+        }
+    }
+
+    /// [V28] Pre-Done opcional de sentinela-core: si el turno tocó archivos y
+    /// quedan hallazgos, los anexa a la respuesta final (y los emite si el
+    /// cliente sigue conectado). No bloquea el cierre ni hace otra llamada LLM.
+    pub(crate) async fn aplicar_sentinela_pre_done(
+        &self,
+        estado: &mut super::turno::EstadoTurno,
+        tx: &Sender<AgenteEvento>,
+    ) {
+        let config = &self.turno_config.sentinela;
+        if !config.habilitada || !config.pre_done || estado.archivos_tocados.is_empty() {
+            return;
+        }
+        let archivos: Vec<(String, String)> = estado
+            .archivos_tocados
+            .iter()
+            .map(|(ruta, contenido)| (ruta.clone(), contenido.clone()))
+            .collect();
+        let Some(texto) = config.analizar_archivos(&archivos) else {
+            return;
+        };
+        let aviso = format!(
+            "\n\n[sentinela Pre-Done] Hallazgos pendientes en archivos tocados:\n{texto}"
+        );
+        if let Some(respuesta) = estado.respuesta_final.as_mut() {
+            respuesta.push_str(&aviso);
+            if !tx.is_closed() {
+                let _ = tx.send(AgenteEvento::Token { texto: aviso }).await;
+            }
+        }
+    }
+
     /* [209A-1 F1] `conversacion_id` viaja hasta el contexto de la tool para
      * el streaming de consola (`estado.sesion_llm` lo porta; el hijo
      * subagente pasa `nil` porque no tiene conversación propia). */
@@ -302,6 +421,13 @@ impl AgentRuntime {
                 consola_id: None,
             });
         }
+        /* [V28] PreToolUse de sentinela-core (opt-in): bloquea comandos
+         * destructivos antes de ejecutarlos; el modelo recibe motivo y
+         * sugerencia exacta. */
+        if let Some(bloqueo) = self.bloqueo_sentinela_comando(call) {
+            self.telemetria().registrar_denegacion();
+            return Ok(bloqueo);
+        }
         let ctx = AgentToolContext {
             user_id,
             /* [109A-2] El ámbito viaja en el ctx para que las tools de memoria
@@ -324,7 +450,7 @@ impl AgentRuntime {
             conversacion_id,
             tx_eventos: Some(tx.clone()),
         };
-        let resultado = self
+        let mut resultado = self
             .registry
             .ejecutar(&call.nombre, &ctx, call.argumentos.clone())
             .await
@@ -332,6 +458,11 @@ impl AgentRuntime {
                 tracing::warn!(tool = %call.nombre, args = %call.argumentos, %error, "tool del agente falló");
                 error
             })?;
+        /* [V28] PostToolUse de sentinela-core (opt-in): analiza el archivo
+         * recién escrito/parcheado y añade los hallazgos al resultado. */
+        if resultado.ok {
+            self.aplicar_sentinela_post_tool(call, &mut resultado);
+        }
         /* Auditoría de acción (sin secretos). */
         self.puertos
             .persistencia

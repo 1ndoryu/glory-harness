@@ -65,3 +65,24 @@ fn max_turns_por_defecto_sin_tope_llega_al_runtime() {
     assert_eq!(h.config.max_turns, None);
     assert_eq!(h.runtime.turno_config.max_turns, None);
 }
+
+#[test]
+fn sentinela_se_carga_del_workspace_y_por_defecto_esta_apagada() {
+    let dir = std::env::temp_dir().join(format!(
+        "gh-v28-cli-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&dir).expect("tmp");
+    let config = crate::comandos::run::turno_config_default(Some(dir.clone()));
+    assert!(!config.sentinela.habilitada);
+    std::fs::write(
+        dir.join("glory-harness.toml"),
+        "[sentinela]\nhabilitada = true\npre_done = true\n",
+    )
+    .expect("write");
+    let config = crate::comandos::run::turno_config_default(Some(dir.clone()));
+    assert!(config.sentinela.habilitada);
+    assert!(config.sentinela.pre_done);
+    let _ = std::fs::remove_dir_all(&dir);
+}

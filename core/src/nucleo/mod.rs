@@ -12,4 +12,5 @@ pub mod memoria;
 pub mod plan;
 pub mod prompt;
 pub mod runtime;
+pub mod sentinela;
 pub mod subagente;

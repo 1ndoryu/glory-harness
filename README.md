@@ -101,6 +101,31 @@ glory-harness run --provider deepseek --modelo deepseek-v4-flash --prompt "hola"
   las variables de entorno correspondientes.
 - Flags de `run`: `--prompt/-p/--mensaje`, `--stdin`, `--provider/--proveedor`,
   `--modelo/--model`, `--dir/--cwd/--workspace`.
+- **Integración opt-in `sentinela-core`:** apagada por defecto. Se activa con
+  `--sentinela` (o `--sin-sentinela` para forzar OFF en A/B) o con un
+  `glory-harness.toml` en el workspace (`GLORY_HARNESS_CONFIG` permite otra
+  ruta):
+
+  ```toml
+  [sentinela]
+  habilitada = true
+  bloquear_comandos = true      # PreToolUse en `comando`
+  analizar_escrituras = true    # PostToolUse en `file_write`/`file_patch`
+  pre_done = false              # aviso final opcional antes de Done
+  max_tokens = 400
+  bloquear_git_destructivo = true
+  bloquear_borrado_raiz = true
+  bloquear_pipas_shell = true
+
+  [[sentinela.reglas]]
+  binario = "docker"
+  motivo = "docker no está permitido en este workspace"
+  sugerencia = "usa el wrapper del proyecto"
+  ```
+
+  La guardia y el análisis corren en memoria (`< 5 ms`/archivo) y no tocan
+  disco ni red; los hallazgos se añaden al resultado de la tool o, con
+  `pre_done = true`, al final de la respuesta del turno.
 
 ## CLI `chat` — sesión interactiva (Fase 5)
 

@@ -33,6 +33,7 @@ fn main() -> ExitCode {
     cargar_env_usuario();
     let args: Vec<String> = std::env::args().skip(1).collect();
     aplicar_max_steps(&args);
+    aplicar_sentinela(&args);
     despachar(args)
 }
 
@@ -53,6 +54,23 @@ fn aplicar_max_steps(args: &[String]) {
     }
     if let Some(n) = valor.filter(|n| *n > 0) {
         std::env::set_var("GLORY_MAX_STEPS", n.to_string());
+    }
+}
+
+/// [V28] `--sentinela` / `--sin-sentinela` activan o desactivan la
+/// integración opt-in de `sentinela-core` por `GLORY_SENTINELA` (pisa el
+/// archivo `glory-harness.toml` para A/B explícito).
+fn aplicar_sentinela(args: &[String]) {
+    let mut valor = None;
+    for arg in args {
+        if arg == "--sentinela" {
+            valor = Some("1");
+        } else if arg == "--sin-sentinela" {
+            valor = Some("0");
+        }
+    }
+    if let Some(v) = valor {
+        std::env::set_var("GLORY_SENTINELA", v);
     }
 }
 
@@ -224,9 +242,9 @@ fn imprimir_ayuda() {
     );
     println!();
     println!(
-        "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--razonamiento/--max-steps/--gancho-pre-compact/--notificar/--json)"
+        "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--razonamiento/--max-steps/--sentinela/--sin-sentinela/--gancho-pre-compact/--notificar/--json)"
     );
-    println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --razonamiento low|medium|high; --max-steps N; --gancho-pre-compact para hook; --notificar para toast de Windows");
+    println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --razonamiento low|medium|high; --max-steps N; --sentinela/--sin-sentinela; --gancho-pre-compact para hook; --notificar para toast de Windows");
     println!("  daemon    servicio de fondo por NDJSON (consumidor-daemon.mjs)");
     println!("  web       servidor HTTP local (--puerto/--dir-ui/--fixture/--secreto-sesion)");
     println!("  schedule  tareas programadas: <list|create|remove|logs|run>");

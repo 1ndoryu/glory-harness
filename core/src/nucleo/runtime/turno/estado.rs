@@ -54,6 +54,9 @@ pub(crate) struct EstadoTurno {
     /// Detector de doom-loop de tools (misma llamada repetida o fallos
     /// consecutivos sin progreso). Se actualiza tras cada tool del lote.
     pub(crate) doom_loop: DoomLoopEstado,
+    /// [V28] Último contenido escrito/parcheado por ruta en este turno, para
+    /// el aviso opcional `Pre-Done` de `sentinela-core`.
+    pub(crate) archivos_tocados: std::collections::BTreeMap<String, String>,
 }
 
 impl EstadoTurno {
@@ -87,6 +90,7 @@ impl EstadoTurno {
             razonamientos: Vec::new(),
             sesion_llm,
             doom_loop: DoomLoopEstado::default(),
+            archivos_tocados: std::collections::BTreeMap::new(),
         }
     }
 }

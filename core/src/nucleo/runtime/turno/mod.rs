@@ -156,6 +156,9 @@ impl AgentRuntime {
          * decide reintentar (mismo contrato que hoy). */
         self.cierre_wrap_up(&mut estado, &mut tokens_prompt_total, &mut tokens_complecion_total, tx)
             .await?;
+        /* [V28] Pre-Done opcional de sentinela-core: aviso final con los
+         * hallazgos pendientes de los archivos tocados en el turno. */
+        self.aplicar_sentinela_pre_done(&mut estado, tx).await;
 
         /* Auditoría del turno (R3: siempre por el puerto, nunca SQL propio). */
         self.persistir_turno(

@@ -30,6 +30,7 @@ use crate::tool::AgentToolRegistry;
  * este módulo; los hijos los ven por privacidad de módulo). */
 mod subagente;
 mod tools;
+#[cfg(test)] mod pruebas_sentinela;
 /* [129A-2] `tools.rs` aloja `cierre_wrap_up` (mudado desde `turno/mod.rs` para
  * devolverlo bajo el tope de 500 líneas efectivas): necesita nombrar
  * `turno::EstadoTurno`, así que el módulo pasa a `pub(crate)`. */
