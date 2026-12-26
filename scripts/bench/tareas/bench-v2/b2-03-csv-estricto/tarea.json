@@ -1,0 +1,37 @@
+{
+  "id": "b2-03-csv-estricto",
+  "familia": "spec",
+  "titulo": "Parser CSV estricto con comillas, CRLF y BOM",
+  "prompt": "Implementa el parser CSV según docs/formato.md: campos entre comillas con comas y saltos de línea internos, comillas escapadas (\"\"), BOM UTF-8, CRLF/LF, campos vacíos y errores ErrorCsv con la palabra \"comilla\" para comillas sin cerrar o inesperadas. Implementa también validar_filas(filas, columnas_esperadas) con ErrorCsv indicando la línea 1-based. No modifiques tests/ ni docs/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_csv.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_parser_basico.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_validador.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "importador/csv_parser.py": "from .errores import ErrorCsv\n\n\ndef parsear_csv(texto):\n    if texto.startswith('\\ufeff'):\n        texto = texto[1:]\n    filas = []\n    fila = []\n    campo = []\n    en_comillas = False\n    i = 0\n    n = len(texto)\n    while i < n:\n        c = texto[i]\n        if en_comillas:\n            if c == '\"':\n                if i + 1 < n and texto[i + 1] == '\"':\n                    campo.append('\"')\n                    i += 2\n                    continue\n                en_comillas = False\n                i += 1\n                continue\n            campo.append(c)\n            i += 1\n            continue\n        if c == '\"':\n            if campo:\n                raise ErrorCsv(f'comilla inesperada en la linea {len(filas) + 1}')\n            en_comillas = True\n            i += 1\n            continue\n        if c == ',':\n            fila.append(''.join(campo))\n            campo = []\n            i += 1\n            continue\n        if c in '\\r\\n':\n            if c == '\\r' and i + 1 < n and texto[i + 1] == '\\n':\n                i += 1\n            fila.append(''.join(campo))\n            campo = []\n            filas.append(fila)\n            fila = []\n            i += 1\n            continue\n        campo.append(c)\n        i += 1\n    if en_comillas:\n        raise ErrorCsv(f'comilla sin cerrar en la linea {len(filas) + 1}')\n    if campo or fila:\n        fila.append(''.join(campo))\n        filas.append(fila)\n    return filas\n",
+      "importador/validador.py": "from .errores import ErrorCsv\n\n\ndef validar_filas(filas, columnas_esperadas):\n    for numero, fila in enumerate(filas, 1):\n        if len(fila) != columnas_esperadas:\n            raise ErrorCsv(\n                f'linea {numero}: se esperaban {columnas_esperadas} columnas y hay {len(fila)}'\n            )\n    return filas\n"
+    },
+    "salida": "LISTO"
+  }
+}

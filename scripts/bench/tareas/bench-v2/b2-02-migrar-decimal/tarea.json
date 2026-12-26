@@ -1,0 +1,31 @@
+{
+  "id": "b2-02-migrar-decimal",
+  "familia": "refactor",
+  "titulo": "Migrar cálculo de facturación de float a Decimal",
+  "prompt": "Migra el cálculo de importes de facturacion/ a Decimal con redondeo ROUND_HALF_UP a 2 decimales según docs/contrato.md. La API pública debe ser calcular_total(lineas, descuento=\"0\", moneda=\"EUR\") devolviendo Decimal, crear_factura devolviendo total como cadena con 2 decimales, y rechazar float con TypeError y monedas no soportadas con ValueError. Actualiza todos los consumidores (precios, descuentos, líneas, impuestos, reporte) y los tests visibles que haga falta.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_decimal.py"
+      ]
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "facturacion/numeros.py": "from decimal import Decimal, InvalidOperation, ROUND_HALF_UP\n\n\ndef a_decimal(valor):\n    if isinstance(valor, float):\n        raise TypeError('no se aceptan float; usa Decimal o str')\n    if isinstance(valor, Decimal):\n        return valor\n    try:\n        return Decimal(str(valor))\n    except (InvalidOperation, ValueError) as exc:\n        raise ValueError(f'importe invalido: {valor!r}') from exc\n\n\ndef redondear(valor, decimales=2):\n    return a_decimal(valor).quantize(Decimal(1).scaleb(-decimales), rounding=ROUND_HALF_UP)\n",
+      "facturacion/factura.py": "from config.monedas import MONEDAS\nfrom .descuentos import aplicar_descuento\nfrom .lineas import importe_linea\nfrom .numeros import a_decimal, redondear\n\n\ndef calcular_total(lineas, descuento='0', moneda='EUR'):\n    if moneda not in MONEDAS:\n        raise ValueError(f'moneda no soportada: {moneda}')\n    total = sum((importe_linea(l['cantidad'], l['precio_unitario']) for l in lineas), a_decimal('0'))\n    total = aplicar_descuento(total, descuento)\n    return redondear(total)\n",
+      "facturacion/api.py": "from .factura import calcular_total\n\n\ndef crear_factura(lineas, descuento='0', moneda='EUR'):\n    total = calcular_total(lineas, descuento, moneda)\n    return {'total': f'{total:.2f}', 'moneda': moneda}\n",
+      "facturacion/reporte.py": "from .api import crear_factura\n\n\ndef resumen_factura(lineas, descuento='0', moneda='EUR'):\n    factura = crear_factura(lineas, descuento, moneda)\n    return f\"{factura['total']} {factura['moneda']}\"\n"
+    },
+    "salida": "LISTO"
+  }
+}

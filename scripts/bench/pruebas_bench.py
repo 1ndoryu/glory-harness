@@ -13,6 +13,7 @@ from pathlib import Path
 # Este Python puede arrancar sin el directorio del script en sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_v1  # noqa: E402
+import bench_v2  # noqa: E402
 import jcode_bench  # noqa: E402
 
 GRADE_FALSO = """import json, pathlib
@@ -119,6 +120,39 @@ class MencionaLinea(unittest.TestCase):
 
     def test_linea_equivocada_no_pasa(self):
         self.assertFalse(bench_v1._menciona_linea("paquete/proceso.py:7", "paquete/proceso.py:5"))
+
+
+class BenchV2(unittest.TestCase):
+    def test_carga_tareas_y_filtra_familia(self):
+        tareas = bench_v2.cargar_tareas()
+        self.assertEqual(len(tareas), 6)
+        self.assertEqual({t['familia'] for t in tareas}, set(bench_v2.FAMILIAS))
+        self.assertEqual(
+            [t['id'] for t in bench_v2.cargar_tareas(familia='depuracion')],
+            ['b2-01-cache-invalida'],
+        )
+
+    def test_oculto_no_esta_en_fixture(self):
+        for tarea in bench_v2.cargar_tareas():
+            self.assertTrue((tarea['_carpeta'] / 'oculto').is_dir())
+            self.assertFalse(any((tarea['_carpeta'] / 'fixture').rglob('test_oculto*')))
+
+    def test_falso_pasa_todas_las_tareas(self):
+        args = argparse.Namespace(falso=True, n=1, trayectorias='')
+        for tarea in bench_v2.cargar_tareas():
+            fila = bench_v2.correr_tarea(args, tarea)
+            self.assertTrue(fila['paso'], f"{tarea['id']}: {fila['fallos']}")
+
+    def test_n_agrega_y_exporta_trayectoria(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = argparse.Namespace(falso=True, n=2, trayectorias=tmp)
+            tarea = bench_v2.cargar_tareas(solo='b2-01-cache-invalida')[0]
+            fila = bench_v2.correr_tarea(args, tarea)
+            self.assertEqual(fila['repeticiones'], 2)
+            self.assertEqual(fila['pasan'], 2)
+            self.assertEqual(fila['pass@1'], 1.0)
+            self.assertEqual(len(fila['corridas']), 2)
+            self.assertTrue((Path(tmp) / 'b2-01-cache-invalida-r1.json').is_file())
 
 
 class JcodeBench(unittest.TestCase):

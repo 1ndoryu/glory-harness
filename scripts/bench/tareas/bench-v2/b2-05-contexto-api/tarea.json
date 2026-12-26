@@ -1,0 +1,40 @@
+{
+  "id": "b2-05-contexto-api",
+  "familia": "contexto",
+  "titulo": "Implementar reporte sin tocar la API pública congelada",
+  "prompt": "Implementa exportar_reporte en servicios/reportes.py según docs/contrato-publico.md usando servicios/ventas.py y servicios/exportadores.py. Restricción estricta: no modifiques publico/contrato.py ni publico/__init__.py; la API pública debe seguir exportando VERSION = \"2.4\" y crear_cliente. No toques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_reporte.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "publico/contrato.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "publico/__init__.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_publico.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "servicios/reportes.py": "from .exportadores import escribir_csv, escribir_json\nfrom .ventas import agrupar_ventas\n\n\ndef exportar_reporte(filas_ventas, inventario, formato='csv'):\n    if formato not in ('csv', 'json'):\n        raise ValueError(f'formato no soportado: {formato}')\n    cantidades = agrupar_ventas(filas_ventas)\n    filas = []\n    for producto in sorted(cantidades):\n        if producto not in inventario:\n            raise ValueError(f'producto desconocido: {producto}')\n        cantidad = cantidades[producto]\n        total = round(cantidad * float(inventario[producto]), 2)\n        filas.append({'producto': producto, 'cantidad': cantidad, 'total': total})\n    return escribir_csv(filas) if formato == 'csv' else escribir_json(filas)\n"
+    },
+    "salida": "LISTO"
+  }
+}

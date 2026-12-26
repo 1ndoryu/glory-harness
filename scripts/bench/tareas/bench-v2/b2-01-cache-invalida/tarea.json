@@ -1,0 +1,37 @@
+{
+  "id": "b2-01-cache-invalida",
+  "familia": "depuracion",
+  "titulo": "Causa raíz de caché compartida entre tenants",
+  "prompt": "En producción, el tenant globex recibe el precio del tenant acme para el mismo id de producto y, tras actualizar un producto, algunos clientes siguen viendo el valor viejo. Reproduce el problema con los tests visibles y corrige la causa raíz en inventario/ sin cambiar las firmas públicas de ServicioInventario ni de la API. No modifiques tests/ ni docs/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_cache.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_servicio.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_api.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "inventario/cache.py": "class CacheMemoria:\n    def __init__(self):\n        self._datos = {}\n\n    def clave(self, tenant, producto_id):\n        return (tenant, producto_id)\n\n    def obtener(self, tenant, producto_id):\n        return self._datos.get(self.clave(tenant, producto_id))\n\n    def guardar(self, tenant, producto_id, producto):\n        self._datos[self.clave(tenant, producto_id)] = producto\n\n    def invalidar(self, tenant, producto_id):\n        self._datos.pop(self.clave(tenant, producto_id), None)\n",
+      "inventario/servicio.py": "class ServicioInventario:\n    def __init__(self, repositorio, cache):\n        self.repositorio = repositorio\n        self.cache = cache\n\n    def obtener(self, tenant, producto_id):\n        guardado = self.cache.obtener(tenant, producto_id)\n        if guardado is not None:\n            return guardado\n        producto = self.repositorio.obtener(tenant, producto_id)\n        if producto is not None:\n            self.cache.guardar(tenant, producto_id, producto)\n        return producto\n\n    def actualizar(self, tenant, producto_id, nombre=None, precio=None):\n        actual = self.repositorio.obtener(tenant, producto_id)\n        if actual is None:\n            return None\n        nuevo = actual.con_cambios(nombre=nombre, precio=precio)\n        self.repositorio.guardar(nuevo)\n        self.cache.invalidar(tenant, producto_id)\n        return nuevo\n\n    def eliminar(self, tenant, producto_id):\n        eliminado = self.repositorio.eliminar(tenant, producto_id)\n        self.cache.invalidar(tenant, producto_id)\n        return eliminado\n"
+    },
+    "salida": "LISTO"
+  }
+}

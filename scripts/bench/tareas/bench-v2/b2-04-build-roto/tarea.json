@@ -1,0 +1,65 @@
+{
+  "id": "b2-04-build-roto",
+  "familia": "terminal",
+  "titulo": "Reparar build y tests de un mini motor",
+  "prompt": "El proyecto no pasa `python scripts/build.py` ni `python scripts/test.py`. Ejecuta ambos, diagnostica los errores reales y corrige el código de motor/ hasta que los dos comandos terminen con código 0. No modifiques scripts/ ni tests/. Respeta el contrato de docs/uso.md: líneas cantidad=precio, límite 100 y formato Total: N.NN.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_motor.py"
+      ]
+    },
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "scripts/build.py"
+      ]
+    },
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "scripts/test.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "scripts/build.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "scripts/test.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_calculadora.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_servicio.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_reporte.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "motor/config.py": "VERSION = '0.1'\nLIMITE = 100\n",
+      "motor/parser.py": "from .errores import ErrorFormato\n\n\ndef parsear_linea(linea):\n    if not linea.strip():\n        return None\n    if '=' not in linea:\n        raise ErrorFormato(f'linea sin =: {linea!r}')\n    clave, valor = linea.split('=', 1)\n    return clave.strip(), valor.strip()\n",
+      "motor/calculadora.py": "def calcular_total(pares):\n    return sum(cantidad * precio for cantidad, precio in pares)\n",
+      "motor/reporte.py": "def formatear(total):\n    return f'Total: {total:.2f}'\n"
+    },
+    "salida": "LISTO"
+  }
+}
