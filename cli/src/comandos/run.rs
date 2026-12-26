@@ -302,6 +302,15 @@ fn aplicar_opciones_al_config(config: &mut TurnoConfig, opciones: &OpcionesRun) 
         config.contexto.max_ventana = v;
     }
     config.contexto.gancho_pre_compact = opciones.gancho_pre_compact.clone();
+    /* [25-12-2026] `--max-steps N` (parseado en `main` y pasado por entorno):
+     * techo explícito para runs desatendidos/bench; sin él queda `None`. */
+    if let Some(n) = std::env::var("GLORY_MAX_STEPS")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|n| *n > 0)
+    {
+        config.max_turns = Some(n);
+    }
 }
 
 pub fn construir_harness_con_impl(

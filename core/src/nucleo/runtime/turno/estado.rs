@@ -11,6 +11,7 @@
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::guardas::DoomLoopEstado;
 use crate::llm::AiMessage;
 
 /// [059A-S3] Estado mutable de un turno (extraído de `ejecutar_turno` para
@@ -50,6 +51,9 @@ pub(crate) struct EstadoTurno {
      * Go la exige como header `x-opencode-session` (enrutar + cachear entre
      * rondas del mismo turno); el resto de proveedores la ignora. */
     pub(crate) sesion_llm: Uuid,
+    /// Detector de doom-loop de tools (misma llamada repetida o fallos
+    /// consecutivos sin progreso). Se actualiza tras cada tool del lote.
+    pub(crate) doom_loop: DoomLoopEstado,
 }
 
 impl EstadoTurno {
@@ -82,6 +86,7 @@ impl EstadoTurno {
             respuesta_final: None,
             razonamientos: Vec::new(),
             sesion_llm,
+            doom_loop: DoomLoopEstado::default(),
         }
     }
 }
@@ -99,6 +104,8 @@ pub(crate) enum PasoIteracion {
     ConexionCerrada,
     /// Hubo tool_calls procesadas: continuar a la siguiente iteración.
     ProcesarTools,
+    /// El detector de doom-loop cortó el turno: salir al wrap-up.
+    DoomLoop,
 }
 
 /// [059A-S3] Resultado de procesar una tool individual del lote.

@@ -23,6 +23,12 @@ pub struct GuardasTurno {
     pub reintento_vacio: bool,
     /// Máximo de respuestas casi idénticas consecutivas toleradas (0 = off).
     pub umbral_repeticion: usize,
+    /// Repeticiones consecutivas de la misma tool+args que disparan la guarda
+    /// de doom-loop (0 = off). Al alcanzarlas avisa; si persiste, corta.
+    pub doom_loop_repeticiones: usize,
+    /// Fallos consecutivos de tools sin progreso que disparan la guarda de
+    /// doom-loop (0 = off). Al alcanzarlos avisa; si persiste, corta.
+    pub doom_loop_fallos: usize,
 }
 
 impl Default for GuardasTurno {
@@ -31,6 +37,8 @@ impl Default for GuardasTurno {
             habilitadas: true,
             reintento_vacio: true,
             umbral_repeticion: 2,
+            doom_loop_repeticiones: 3,
+            doom_loop_fallos: 3,
         }
     }
 }
@@ -105,6 +113,113 @@ pub fn aviso_repeticion(n: usize) -> String {
          seguidas). El usuario ya la vio. Reformula con contenido nuevo: \
          estado real, siguiente acción concreta o pregunta de decisión. Si no \
          hay nada nuevo que decir, cierra con el siguiente paso."
+    )
+}
+
+/// Estado del detector de doom-loop de tools (misma tool+args repetida o
+/// fallos consecutivos sin progreso). Vive en `EstadoTurno` y se actualiza
+/// tras cada tool.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DoomLoopEstado {
+    pub ultima_firma: Option<String>,
+    pub repeticiones: usize,
+    pub fallos_consecutivos: usize,
+    pub avisado_repeticion: bool,
+    pub avisado_fallos: bool,
+}
+
+/// Decisión del detector de doom-loop tras observar una tool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AccionDoomLoop {
+    Continuar,
+    Avisar(String),
+    Cortar(String),
+}
+
+/// Firma estable de una llamada a tool para detectar repeticiones idénticas.
+#[must_use]
+pub fn firma_tool(nombre: &str, argumentos: &serde_json::Value) -> String {
+    format!("{nombre}:{argumentos}")
+}
+
+/// Observa una tool ejecutada y decide si el turno debe continuar, avisar al
+/// modelo para que cambie de estrategia o cortar el bucle. Pura y determinista.
+#[must_use]
+pub fn observar_tool(
+    estado: &mut DoomLoopEstado,
+    firma: &str,
+    ok: bool,
+    guardas: &GuardasTurno,
+) -> AccionDoomLoop {
+    if !guardas.habilitadas
+        || (guardas.doom_loop_repeticiones == 0 && guardas.doom_loop_fallos == 0)
+    {
+        return AccionDoomLoop::Continuar;
+    }
+    if estado.ultima_firma.as_deref() == Some(firma) {
+        estado.repeticiones += 1;
+    } else {
+        estado.ultima_firma = Some(firma.to_string());
+        estado.repeticiones = 1;
+        estado.avisado_repeticion = false;
+    }
+    if ok {
+        estado.fallos_consecutivos = 0;
+        estado.avisado_fallos = false;
+    } else {
+        estado.fallos_consecutivos += 1;
+    }
+    let repite = guardas.doom_loop_repeticiones > 0
+        && estado.repeticiones >= guardas.doom_loop_repeticiones;
+    let falla = guardas.doom_loop_fallos > 0
+        && estado.fallos_consecutivos >= guardas.doom_loop_fallos;
+    if !repite && !falla {
+        return AccionDoomLoop::Continuar;
+    }
+    let motivo = if repite {
+        format!(
+            "la tool se repitió {} veces seguidas con los mismos argumentos",
+            estado.repeticiones
+        )
+    } else {
+        format!(
+            "{} fallos consecutivos de tools sin progreso",
+            estado.fallos_consecutivos
+        )
+    };
+    let avisado = if repite {
+        estado.avisado_repeticion
+    } else {
+        estado.avisado_fallos
+    };
+    if avisado {
+        AccionDoomLoop::Cortar(motivo)
+    } else {
+        if repite {
+            estado.avisado_repeticion = true;
+        } else {
+            estado.avisado_fallos = true;
+        }
+        AccionDoomLoop::Avisar(motivo)
+    }
+}
+
+/// Aviso de sistema cuando el detector ve un posible bucle de tools.
+#[must_use]
+pub fn aviso_doom_loop(motivo: &str) -> String {
+    format!(
+        "Posible bucle de herramientas: {motivo}. Cambia de estrategia: no repitas \
+         la misma llamada; revisa el resultado, prueba otra herramienta o explica \
+         el bloqueo. Si vuelve a ocurrir, el turno se cortará."
+    )
+}
+
+/// Aviso de sistema cuando el detector corta el turno por doom-loop.
+#[must_use]
+pub fn aviso_doom_loop_corte(motivo: &str) -> String {
+    format!(
+        "Turno cortado por bucle de herramientas: {motivo}. Cierra con un resumen \
+         breve de lo hecho, lo pendiente y el siguiente paso."
     )
 }
 
@@ -194,5 +309,57 @@ mod tests {
             aviso_por_repeticion("texto distinto", &recientes, 2).is_none(),
             "respuesta nueva sin repetición no avisa"
         );
+    }
+
+    #[test]
+    fn doom_loop_avisa_y_corta_repeticion_identica() {
+        let g = GuardasTurno::default();
+        let mut e = DoomLoopEstado::default();
+        let f = firma_tool("file_read", &serde_json::json!({"ruta": "a"}));
+        assert_eq!(observar_tool(&mut e, &f, true, &g), AccionDoomLoop::Continuar);
+        assert_eq!(observar_tool(&mut e, &f, true, &g), AccionDoomLoop::Continuar);
+        assert!(matches!(
+            observar_tool(&mut e, &f, true, &g),
+            AccionDoomLoop::Avisar(_)
+        ));
+        assert!(matches!(
+            observar_tool(&mut e, &f, true, &g),
+            AccionDoomLoop::Cortar(_)
+        ));
+    }
+
+    #[test]
+    fn doom_loop_avisa_y_corta_fallos_consecutivos() {
+        let g = GuardasTurno::default();
+        let mut e = DoomLoopEstado::default();
+        let f1 = firma_tool("comando", &serde_json::json!({"cmd": "a"}));
+        let f2 = firma_tool("comando", &serde_json::json!({"cmd": "b"}));
+        assert_eq!(observar_tool(&mut e, &f1, false, &g), AccionDoomLoop::Continuar);
+        assert_eq!(observar_tool(&mut e, &f2, false, &g), AccionDoomLoop::Continuar);
+        assert!(matches!(
+            observar_tool(&mut e, &f1, false, &g),
+            AccionDoomLoop::Avisar(_)
+        ));
+        assert!(matches!(
+            observar_tool(&mut e, &f2, false, &g),
+            AccionDoomLoop::Cortar(_)
+        ));
+    }
+
+    #[test]
+    fn doom_loop_se_resetea_con_progreso() {
+        let g = GuardasTurno::default();
+        let mut e = DoomLoopEstado::default();
+        let f = firma_tool("file_read", &serde_json::json!({"ruta": "a"}));
+        assert_eq!(observar_tool(&mut e, &f, true, &g), AccionDoomLoop::Continuar);
+        assert_eq!(observar_tool(&mut e, &f, true, &g), AccionDoomLoop::Continuar);
+        assert!(matches!(
+            observar_tool(&mut e, &f, true, &g),
+            AccionDoomLoop::Avisar(_)
+        ));
+        let otra = firma_tool("file_read", &serde_json::json!({"ruta": "b"}));
+        assert_eq!(observar_tool(&mut e, &otra, true, &g), AccionDoomLoop::Continuar);
+        assert_eq!(e.repeticiones, 1);
+        assert!(!e.avisado_repeticion && !e.avisado_fallos);
     }
 }

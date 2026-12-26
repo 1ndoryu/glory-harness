@@ -60,8 +60,8 @@ fn razonamiento_desconocido_se_ignora() {
 }
 
 #[test]
-fn max_turns_por_defecto_llega_al_runtime() {
+fn max_turns_por_defecto_sin_tope_llega_al_runtime() {
     let h = harness_con(None, None);
-    assert_eq!(h.config.max_turns, 20);
-    assert_eq!(h.runtime.turno_config.max_turns, 20);
+    assert_eq!(h.config.max_turns, None);
+    assert_eq!(h.runtime.turno_config.max_turns, None);
 }

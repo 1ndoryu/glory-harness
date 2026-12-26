@@ -31,7 +31,29 @@ fn main() -> ExitCode {
     // binario funcione "desde cualquier carpeta" sin depender del .env de un
     // proyecto). Solo define variables que aún no existan en el entorno.
     cargar_env_usuario();
-    despachar(std::env::args().skip(1).collect())
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    aplicar_max_steps(&args);
+    despachar(args)
+}
+
+/// [25-12-2026] `--max-steps N` fija un techo explícito de pasos del turno
+/// (sin flag, `TurnoConfig.max_turns` queda `None`). Se pasa al runtime por
+/// `GLORY_MAX_STEPS` para no tocar los literales de `OpcionesRun` en sesiones.
+fn aplicar_max_steps(args: &[String]) {
+    let mut valor = None;
+    for (i, arg) in args.iter().enumerate() {
+        if arg == "--max-steps" {
+            valor = args.get(i + 1).and_then(|v| v.parse::<usize>().ok());
+            break;
+        }
+        if let Some(v) = arg.strip_prefix("--max-steps=") {
+            valor = v.parse::<usize>().ok();
+            break;
+        }
+    }
+    if let Some(n) = valor.filter(|n| *n > 0) {
+        std::env::set_var("GLORY_MAX_STEPS", n.to_string());
+    }
 }
 
 /// [079A-1 F2] Construye `OpcionesRun` del brazo `run` (extraído de
@@ -202,9 +224,9 @@ fn imprimir_ayuda() {
     );
     println!();
     println!(
-        "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--razonamiento/--gancho-pre-compact/--notificar/--json)"
+        "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--razonamiento/--max-steps/--gancho-pre-compact/--notificar/--json)"
     );
-    println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --razonamiento low|medium|high; --gancho-pre-compact para hook; --notificar para toast de Windows");
+    println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --razonamiento low|medium|high; --max-steps N; --gancho-pre-compact para hook; --notificar para toast de Windows");
     println!("  daemon    servicio de fondo por NDJSON (consumidor-daemon.mjs)");
     println!("  web       servidor HTTP local (--puerto/--dir-ui/--fixture/--secreto-sesion)");
     println!("  schedule  tareas programadas: <list|create|remove|logs|run>");

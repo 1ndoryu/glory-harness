@@ -45,7 +45,9 @@ pub struct TurnoConfig {
     pub prompt_sistema: String,
     pub incluir_memoria: bool,
     pub incluir_skills: bool,
-    pub max_turns: usize,
+    /// Tope de pasos del turno. `None` = sin límite artificial (uso normal);
+    /// `Some(n)` = techo explícito (`--max-steps` o consumidor desatendido).
+    pub max_turns: Option<usize>,
     pub timeout_tool: Duration,
     pub contexto: ContextoConfig,
     /// Modo de operación (sección 9.2): predeterminado | meta | autonomo.
@@ -87,9 +89,9 @@ impl Default for TurnoConfig {
             prompt_sistema: String::new(),
             incluir_memoria: true,
             incluir_skills: true,
-            /* [25-12-2026] 20 pasos: 10 agotaba tareas reales de varios
-             * archivos (dogfooding V25) y el wrap-up quedaba sin respuesta. */
-            max_turns: 20,
+            /* [25-12-2026] Sin tope artificial por defecto: el límite de
+             * 10/20 cortaba tareas reales; el doom-loop guard corta bucles. */
+            max_turns: None,
             timeout_tool: Duration::from_secs(15),
             contexto: ContextoConfig::default(),
             modo: "predeterminado".into(),
@@ -266,7 +268,7 @@ fn sandbox_desde_entorno(workspace: Option<&str>) -> Option<Arc<SandboxArchivos>
 #[cfg(test)]
 mod pruebas {
     #[test]
-    fn max_turns_por_defecto_alcanza_tareas_reales() {
-        assert_eq!(super::TurnoConfig::default().max_turns, 20);
+    fn max_turns_por_defecto_sin_tope() {
+        assert_eq!(super::TurnoConfig::default().max_turns, None);
     }
 }

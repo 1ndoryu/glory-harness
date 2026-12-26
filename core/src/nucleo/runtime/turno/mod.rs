@@ -23,6 +23,7 @@ use crate::context::tokens_de_mensaje;
 
 mod auditoria;
 mod estado;
+mod lote;
 mod permisos;
 
 ///  - `estado`: tipos del turno (`EstadoTurno`, `PasoIteracion`, `PasoTool`,
@@ -112,7 +113,8 @@ impl AgentRuntime {
             )
             .await;
 
-        'turnos: for _turno in 0..self.turno_config.max_turns {
+        let max_turns = self.turno_config.max_turns.unwrap_or(usize::MAX);
+        'turnos: for _turno in 0..max_turns {
             /* [01-09-2026] Fase 4: cancelación real — si el cliente cortó el
              * SSE (receiver dropeado), el sender está cerrado y no se sigue
              * ejecutando tools ni consumiendo tokens. */
@@ -129,7 +131,12 @@ impl AgentRuntime {
                     tx,
                 )
                 .await?;
-            if matches!(paso, PasoIteracion::FinalizarTurno | PasoIteracion::TurnoCortadoPorPregunta) {
+            if matches!(
+                paso,
+                PasoIteracion::FinalizarTurno
+                    | PasoIteracion::TurnoCortadoPorPregunta
+                    | PasoIteracion::DoomLoop
+            ) {
                 break 'turnos;
             }
         }
@@ -305,24 +312,10 @@ impl AgentRuntime {
                 .await;
         }
 
-        /* Ejecutar cada tool propuesta (secuencial, con timeout). */
-        for call in &tool_calls {
-            let paso_tool = self
-                .procesar_una_tool(estado, user_id, turno_id, call, tx)
-                .await?;
-            match paso_tool {
-                PasoTool::Continua => {}
-                /* Cancelación real: si el SSE se cortó a mitad de la ejecución
-                 * de tools, no seguimos con el resto de tool_calls. */
-                PasoTool::CerrarConexion => return Ok(PasoIteracion::ConexionCerrada),
-                /* [Bloque 3, F1] `ask_user` termina el turno: el evento
-                 * `Pregunta` ya se emitió y la respuesta del usuario llega como
-                 * su siguiente mensaje. No se persiste respuesta final (la
-                 * pregunta queda pendiente en el registro). */
-                PasoTool::PreguntaUsuario => return Ok(PasoIteracion::TurnoCortadoPorPregunta),
-            }
-        }
-        Ok(PasoIteracion::ProcesarTools)
+        /* Ejecutar cada tool propuesta (secuencial, con timeout) y aplicar
+         * la guarda de doom-loop en `lote.rs`. */
+        self.procesar_lote_tools(estado, user_id, turno_id, &tool_calls, tx)
+            .await
     }
 
     /// [059A-S3] Compacción del contexto previa a cada llamada del turno.
