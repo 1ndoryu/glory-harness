@@ -1,0 +1,1 @@
+export const Vista = () => <div className="bg-azul text-[10px] ring-[3px]" />;

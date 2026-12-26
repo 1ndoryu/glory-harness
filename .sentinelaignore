@@ -3,3 +3,5 @@
 # - scripts/quality/: gate Sentinel/VarSense retirado el 2026-12-14; el gate es sentinela.
 desktop/ui/
 scripts/quality/
+# [V28/V29] Crate vendorizado de sentinela-core (MIT OR Apache-2.0): fuera del gate.
+vendor/

@@ -1,0 +1,20 @@
+/* El carrier que de verdad aparece en los proyectos: un nombre parecido al de la clase, con la
+   clase como prefijo (`claseVariante`, `claseTamano`) o como sufijo (`CLASE_TEXTO`). */
+.claseVariante {
+  padding: 4px 8px;
+}
+
+/* Una pseudo-clase no es una clase: `:focus-visible` no se escribe en ningún `className`. */
+:focus-visible {
+  outline: 2px solid;
+}
+
+/* Un valor que empieza por punto no es un selector. */
+.titulo {
+  margin: 0.5rem;
+}
+
+/* Tailwind v4 genera el selector de `@utility`: la clase no está escrita aquí. */
+@utility sombra-panel {
+  box-shadow: 0 1px 2px;
+}

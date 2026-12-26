@@ -1,0 +1,16 @@
+:root {
+  --marca: #2f6fed;
+}
+
+/* El proyecto ya tiene tokens: un `font-size` literal es deuda. */
+.titulo {
+  color: #111111;
+  font-size: 14px;
+  border: 1px solid #222222;
+  outline: 2px solid rgb(3 3 3);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  background: linear-gradient(var(--marca), #ffffff);
+  font-family: Arial, sans-serif;
+  border-radius: 8px;
+  fill: #333333;
+}

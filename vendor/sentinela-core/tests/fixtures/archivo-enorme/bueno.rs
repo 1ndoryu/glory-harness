@@ -1,0 +1,21 @@
+// testigo: 20 líneas
+pub const V1: u32 = 1;
+pub const V2: u32 = 2;
+pub const V3: u32 = 3;
+pub const V4: u32 = 4;
+pub const V5: u32 = 5;
+pub const V6: u32 = 6;
+pub const V7: u32 = 7;
+pub const V8: u32 = 8;
+pub const V9: u32 = 9;
+pub const V10: u32 = 10;
+pub const V11: u32 = 11;
+pub const V12: u32 = 12;
+pub const V13: u32 = 13;
+pub const V14: u32 = 14;
+pub const V15: u32 = 15;
+pub const V16: u32 = 16;
+pub const V17: u32 = 17;
+pub const V18: u32 = 18;
+pub const V19: u32 = 19;
+pub const V20: u32 = 20;

@@ -1,0 +1,4 @@
+/* La declaración entera se descarta: el texto sale sin su color. */
+.titulo {
+  color: var(--color-que-nadie-declara);
+}

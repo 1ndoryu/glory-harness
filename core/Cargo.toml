@@ -29,5 +29,5 @@ regex = "1"
 # tag fija la versión legible; Cargo.lock pinnea el sha exacto del commit.
 tgrep-core = { git = "https://github.com/microsoft/tgrep.git", tag = "v1.0.5" }
 # [V28] Guardrail y anti-AI-slop embebible (MIT OR Apache-2.0), opt-in por [sentinela].
-sentinela-core = { path = "../../sentinela/crates/sentinela-core" }
+sentinela-core = { path = "../vendor/sentinela-core" }
 toml = "0.8"

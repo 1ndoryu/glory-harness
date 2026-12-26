@@ -184,10 +184,10 @@ def generar_html():
 
     primera_entrada = [dict(x) for x in jcode["tiempo_primera_entrada_ms"]]
     primera_entrada.insert(0, {"nombre": "glory-harness", "valor": gh["tiempo_primera_entrada_ms"],
-                               "nota": "pendiente de medir en PTY interactivo (V41)"})
+                               "nota": gh.get("tiempo_primera_entrada_nota", "V29 PTY")})
     primer_frame = [dict(x) for x in jcode["tiempo_primer_frame_ms"]]
     primer_frame.insert(0, {"nombre": "glory-harness", "valor": gh["tiempo_primer_frame_ms"],
-                            "nota": "pendiente de medir en PTY interactivo (V41)"})
+                            "nota": gh.get("tiempo_primer_frame_nota", "V29 PTY")})
 
     arranque = [
         {"nombre": "glory-harness", "valor": gh["arranque_cli_ms"], "nota": gh["arranque_nota"]},
@@ -375,7 +375,7 @@ code {{ font-size: 12px; }}
 <footer>
 <p>Fuentes: <a href="https://jcode.sh/#open-source">jcode.sh</a> · <a href="https://jcode.sh/jcode-bench">jcode bench</a> · <a href="https://jcode.sh/benchmarks/data/session-pss-2026-12-21.txt">datos PSS</a> · <a href="https://jcode.sh/benchmarks/data/jcode-bench-curves-2026-07-19.json">curvas jcode-bench</a> · <a href="https://github.com/1jehuang/jcode-bench">jcode-bench</a>.</p>
 <p>Datos propios: <code>scripts/bench/datos/glory_harness.json</code>; referencia jcode: <code>scripts/bench/datos/jcode_referencia.json</code>; curvas: <code>scripts/bench/datos/jcode_curvas.json</code>. Regenerar: <code>python scripts/bench/pagina_bench.py</code>.</p>
-<p>Notas de método: la RAM de glory-harness es RSS de un proceso (no hay daemon compartido: cada sesión es un proceso); jcode mide PSS con daemon. El arranque CLI es <code>--version</code>; time-to-first-input/frame interactivo queda pendiente de medir en PTY. La caché de opencode es <code>cache.read / prompt total</code>; la del harness, <code>tokens_cache / tokens_prompt</code>.</p>
+<p>Notas de método: la RAM headless de glory-harness es PSS adicional por sesión en <code>glory-harness daemon</code> (1→10 sesiones, V29); la interactiva es RSS de un proceso <code>chat --tui</code> en reposo, no PSS comparable con el daemon de jcode. El arranque CLI es <code>--version</code>; en PTY (V29, Linux) glory-harness mide primer byte/frame y eco de primera tecla, mientras jcode publica time-to-first-input/primer frame con otra metodología. La caché de opencode es <code>cache.read / prompt total</code>; la del harness, <code>tokens_cache / tokens_prompt</code>.</p>
 </footer>
 </main>
 </body>

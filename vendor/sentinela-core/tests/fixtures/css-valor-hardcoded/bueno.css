@@ -1,0 +1,29 @@
+:root {
+  --marca: #2f6fed;
+  --tamano-titulo: 14px;
+  --suave: #dddddd;
+  --sombra: 0 1px 2px rgb(0 0 0 / 0.2);
+  --fuente: "Inter", sans-serif;
+  --radio: 8px;
+}
+
+/* Token o palabra clave neutra: nada que reclamar. */
+.titulo {
+  color: var(--marca);
+  font-size: var(--tamano-titulo);
+  background: transparent;
+  border-color: currentColor;
+  margin: 0.5rem;
+  border: 1px solid var(--suave);
+  border-top: 1px solid;
+  outline: none;
+  box-shadow: var(--sombra);
+  font-family: var(--fuente), sans-serif;
+  border-radius: 50%;
+  fill: currentColor;
+}
+
+/* Un valor neutro sin token no es una decisión de diseño. */
+.caja {
+  color: inherit;
+}

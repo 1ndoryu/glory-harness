@@ -1,0 +1,1 @@
+export const Vista = () => <div className="bg-[#050200] text-[#e8e7e3] bg-[color-mix(in_oklch,var(--marca)_5%)] text-[10px]" />;
