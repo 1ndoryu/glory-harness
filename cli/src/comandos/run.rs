@@ -23,6 +23,7 @@ use glory_harness_core::hooks::ComandoGancho;
 use glory_harness_core::llm::{LlavesProveedor, LlmProviderService};
 use glory_harness_core::ports::{AmbitoMemoria, NavegadorPort};
 use glory_harness_core::runtime::{AgentRuntime, PuertosHarness, TurnoConfig};
+use glory_harness_core::sentinela::SentinelaConfig;
 use glory_harness_core::tool::AgentToolRegistry;
 use glory_harness_core::{AgentPersistence, ProgramadorTareas};
 
@@ -311,6 +312,9 @@ fn aplicar_opciones_al_config(config: &mut TurnoConfig, opciones: &OpcionesRun) 
     {
         config.max_turns = Some(n);
     }
+    /* [V28] `--sentinela`/`--sin-sentinela` (por `GLORY_SENTINELA`) pisan el
+     * archivo `glory-harness.toml` para A/B explícito. */
+    config.sentinela.aplicar_override_entorno();
 }
 
 pub fn construir_harness_con_impl(
@@ -425,10 +429,12 @@ pub fn construir_harness_con_impl(
 /// Compartido con `chat` (Fase 5): ambos subcomandos construyen el mismo
 /// runtime con la misma configuración por defecto.
 pub fn turno_config_default(workspace: Option<PathBuf>) -> TurnoConfig {
+    let sentinela = SentinelaConfig::cargar_para_workspace(workspace.as_deref());
     TurnoConfig {
         provider: "commandcode".into(),
         modelo: "poolside/laguna-s-2.1-free".into(),
         workspace: workspace.map(|p| p.to_string_lossy().into_owned()),
+        sentinela,
         ..TurnoConfig::default()
     }
 }

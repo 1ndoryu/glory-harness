@@ -48,6 +48,9 @@ pub struct TurnoConfig {
     /// Tope de pasos del turno. `None` = sin límite artificial (uso normal);
     /// `Some(n)` = techo explícito (`--max-steps` o consumidor desatendido).
     pub max_turns: Option<usize>,
+    /// [V28] Integración opt-in de `sentinela-core` (`[sentinela]`):
+    /// deshabilitada por defecto; el CLI la carga de `glory-harness.toml`.
+    pub sentinela: crate::sentinela::SentinelaConfig,
     pub timeout_tool: Duration,
     pub contexto: ContextoConfig,
     /// Modo de operación (sección 9.2): predeterminado | meta | autonomo.
@@ -92,6 +95,7 @@ impl Default for TurnoConfig {
             /* [25-12-2026] Sin tope artificial por defecto: el límite de
              * 10/20 cortaba tareas reales; el doom-loop guard corta bucles. */
             max_turns: None,
+            sentinela: crate::sentinela::SentinelaConfig::default(),
             timeout_tool: Duration::from_secs(15),
             contexto: ContextoConfig::default(),
             modo: "predeterminado".into(),

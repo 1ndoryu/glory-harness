@@ -49,6 +49,9 @@ impl AgentRuntime {
                         Value::String(s) if !s.contains("(ERROR)") && !s.contains("DENEGADA")
                     )
             });
+            if ok {
+                self.registrar_archivo_tocado(estado, call);
+            }
             let firma = firma_tool(&call.nombre, &call.argumentos);
             let accion = observar_tool(&mut estado.doom_loop, &firma, ok, &guardas);
             if let Some(paso) = aplicar_accion_doom_loop(estado, accion, tx).await {
