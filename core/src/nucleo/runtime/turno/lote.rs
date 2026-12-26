@@ -1,6 +1,7 @@
 //! [25-12-2026] Procesamiento de un lote de `tool_calls` con la guarda de
-//! doom-loop: misma tool+args repetida o fallos consecutivos sin progreso
-//! avisan al modelo y, si persiste, cortan el turno con motivo.
+//! doom-loop: misma tool+args con el mismo resultado repetida avisa al modelo
+//! y, si persiste, corta el turno con motivo. El aviso/corte se resuelve por
+//! turno (`resolver_lote`), no a mitad de un lote paralelo.
 
 use tokio::sync::mpsc::Sender;
 use uuid::Uuid;
@@ -10,7 +11,8 @@ use serde_json::Value;
 use crate::error::Result;
 use crate::evento::AgenteEvento;
 use crate::guardas::{
-    aviso_doom_loop, aviso_doom_loop_corte, firma_tool, observar_tool, AccionDoomLoop,
+    aviso_doom_loop, aviso_doom_loop_corte, firma_tool, observar_tool, resolver_lote,
+    AccionDoomLoop,
 };
 use crate::llm::{AiMessage, AiToolCall};
 
@@ -27,6 +29,7 @@ impl AgentRuntime {
         tx: &Sender<AgenteEvento>,
     ) -> Result<PasoIteracion> {
         let guardas = { *self.guardas.lock().unwrap_or_else(|p| p.into_inner()) };
+        let mut acciones = Vec::with_capacity(tool_calls.len());
         for call in tool_calls {
             let paso_tool = self
                 .procesar_una_tool(estado, user_id, turno_id, call, tx)
@@ -42,24 +45,40 @@ impl AgentRuntime {
                  * pregunta queda pendiente en el registro). */
                 PasoTool::PreguntaUsuario => return Ok(PasoIteracion::TurnoCortadoPorPregunta),
             }
-            let ok = estado.mensajes.last().is_some_and(|m| {
-                m.role == "tool"
-                    && matches!(
-                        &m.content,
-                        Value::String(s) if !s.contains("(ERROR)") && !s.contains("DENEGADA")
-                    )
-            });
+            let (ok, resultado) = resultado_ultima_tool(estado);
             if ok {
                 self.registrar_archivo_tocado(estado, call);
             }
             let firma = firma_tool(&call.nombre, &call.argumentos);
-            let accion = observar_tool(&mut estado.doom_loop, &firma, ok, &guardas);
-            if let Some(paso) = aplicar_accion_doom_loop(estado, accion, tx).await {
-                return Ok(paso);
-            }
+            acciones.push(observar_tool(
+                &mut estado.doom_loop,
+                &firma,
+                &resultado,
+                &guardas,
+            ));
+        }
+        let accion = resolver_lote(&acciones);
+        if let Some(paso) = aplicar_accion_doom_loop(estado, accion, tx).await {
+            return Ok(paso);
         }
         Ok(PasoIteracion::ProcesarTools)
     }
+}
+
+fn resultado_ultima_tool(estado: &EstadoTurno) -> (bool, String) {
+    let Some(m) = estado.mensajes.last() else {
+        return (false, String::new());
+    };
+    let ok = m.role == "tool"
+        && matches!(
+            &m.content,
+            Value::String(s) if !s.contains("(ERROR)") && !s.contains("DENEGADA")
+        );
+    let resultado = match &m.content {
+        Value::String(s) => s.clone(),
+        otro => otro.to_string(),
+    };
+    (ok, resultado)
 }
 
 async fn aplicar_accion_doom_loop(

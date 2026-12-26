@@ -2,14 +2,14 @@
 
 use super::*;
 
-/// [129A-2] Destinos en vivo de un stream: texto (`on_token`, con poder de
-/// cancelación) y pensamiento (`on_razonamiento`) viajan en un solo valor
+/// [129A-2] Destinos en vivo de un stream: texto (`on_token`) y pensamiento
+/// (`on_razonamiento`), ambos con poder de cancelación, viajan en un solo valor
 /// para que las firmas no crezcan con cada callback (clippy
 /// `too_many_arguments`: 7 es el techo). Es `pub` porque viaja en la firma
 /// pública de `enviar_chat_stream` (solo la construye el runtime).
 pub struct SalidasVivo<'a> {
     pub token: &'a mut (dyn FnMut(&str) -> bool + Send),
-    pub razonamiento: &'a mut (dyn FnMut(&str) + Send),
+    pub razonamiento: &'a mut (dyn FnMut(&str) -> bool + Send),
 }
 
 /// Captura el `model` real del SSE (el proveedor puede reportar un modelo
@@ -81,15 +81,15 @@ fn error_lectura_stream(error: impl std::fmt::Display) -> Error {
     }
 }
 
-/// Aplica un `delta` del SSE chat al acumulado: texto (con cancelación),
-/// pensamiento y tool calls. Devuelve `Cancelado` si `on_token` corta.
+/// Aplica un `delta` del SSE chat al acumulado: texto y pensamiento (ambos
+/// con cancelación) y tool calls. Devuelve `Cancelado` si algún callback corta.
 fn aplicar_delta_chat(
     delta: &serde_json::Value,
     contenido: &mut String,
     razonamiento: &mut String,
     tool_calls: &mut Vec<serde_json::Value>,
     on_token: &mut (dyn FnMut(&str) -> bool + Send),
-    on_razonamiento: &mut (dyn FnMut(&str) + Send),
+    on_razonamiento: &mut (dyn FnMut(&str) -> bool + Send),
 ) -> Result<(), Error> {
     if let Some(texto_delta) = delta.get("content").and_then(serde_json::Value::as_str) {
         contenido.push_str(texto_delta);
@@ -110,7 +110,9 @@ fn aplicar_delta_chat(
         /* [129A-2] En vivo para el summary abierto del front; el acumulado
          * completo sigue saliendo en la tupla. */
         razonamiento.push_str(pensado);
-        on_razonamiento(pensado);
+        if !on_razonamiento(pensado) {
+            return Err(Error::Cancelado);
+        }
     }
     if let Some(calls) = delta.get("tool_calls").and_then(serde_json::Value::as_array) {
         for call in calls {
@@ -125,8 +127,8 @@ fn aplicar_delta_chat(
  * (on_token -> false). Devuelve la tupla cruda que ejecutar_request_stream
  * envuelve en AiStreamResult. `respuesta` se consume por valor (bytes_stream).
  * [129A-2] `on_razonamiento` recibe cada `delta.reasoning_content` EN VIVO
- * (sin valor de retorno: el pensamiento no cancela el stream); el acumulado
- * completo sigue volviendo en la tupla para el evento único de cierre. */
+ * (también puede cancelar el stream); el acumulado completo sigue volviendo
+ * en la tupla para el evento único de cierre. */
 pub(crate) async fn hojear_stream(
     respuesta: reqwest::Response,
     salidas: SalidasVivo<'_>,
@@ -292,14 +294,17 @@ fn aplicar_delta_texto(
 fn aplicar_delta_razonamiento(
     evento: &serde_json::Value,
     razonamiento: &mut String,
-    on_razonamiento: &mut (dyn FnMut(&str) + Send),
-) {
+    on_razonamiento: &mut (dyn FnMut(&str) -> bool + Send),
+) -> Result<(), Error> {
     if let Some(pensado) =
         evento.get("delta").and_then(serde_json::Value::as_str)
     {
         razonamiento.push_str(pensado);
-        on_razonamiento(pensado);
+        if !on_razonamiento(pensado) {
+            return Err(Error::Cancelado);
+        }
     }
+    Ok(())
 }
 
 /* [309A-3] Item terminado: solo `function_call` va a tool_calls (extraido
@@ -377,7 +382,7 @@ pub(crate) async fn hojear_responses_stream(
                     &evento,
                     &mut razonamiento,
                     &mut *on_razonamiento,
-                ),
+                )?,
                 "response.output_item.done" => aplicar_item_terminado(&evento, &mut tool_calls),
                 _ => {}
             }
@@ -488,53 +493,5 @@ fn fusionar_tool_call(tool_calls: &mut Vec<serde_json::Value>, call: &serde_json
 }
 
 #[cfg(test)]
-mod pruebas {
-    use super::{tokens_cacheados, BuferSse};
-
-    #[test]
-    fn tokens_cacheados_lee_openai_deepseek_y_responses() {
-        let openai = serde_json::json!({
-            "prompt_tokens": 6041,
-            "prompt_tokens_details": {"cached_tokens": 5888}
-        });
-        assert_eq!(tokens_cacheados(&openai), 5888);
-        let deepseek = serde_json::json!({"prompt_tokens": 100, "prompt_cache_hit_tokens": 64});
-        assert_eq!(tokens_cacheados(&deepseek), 64);
-        let responses = serde_json::json!({
-            "input_tokens": 100,
-            "input_tokens_details": {"cached_tokens": 80}
-        });
-        assert_eq!(tokens_cacheados(&responses), 80);
-        let anthropic = serde_json::json!({"cache_read_input_tokens": 32});
-        assert_eq!(tokens_cacheados(&anthropic), 32);
-    }
-
-    #[test]
-    fn tokens_cacheados_sin_dato_es_cero() {
-        assert_eq!(tokens_cacheados(&serde_json::json!({"prompt_tokens": 10})), 0);
-    }
-
-    /// [20-09-2026] El terminal de Responses llega partido entre chunks: el
-    /// búfer debe reensamblarlo o `usage` se pierde (footer 0/0).
-    #[test]
-    fn bufer_reensambla_evento_partido_entre_chunks() {
-        let mut bufer = BuferSse::nuevo();
-        let mitad = bufer.eventos("data: {\"type\":\"response.comp", false);
-        assert!(mitad.is_empty(), "el fragmento no debe emitir nada");
-        let eventos = bufer.eventos("leted\",\"response\":{\"usage\":{}}}\n", false);
-        assert_eq!(eventos.len(), 1);
-        assert_eq!(
-            eventos[0].get("type").and_then(|v| v.as_str()),
-            Some("response.completed")
-        );
-    }
-
-    /// Con `fin` el resto sin `\n` también se parsea (cierre sin salto).
-    #[test]
-    fn bufer_vacia_resto_al_cerrar() {
-        let mut bufer = BuferSse::nuevo();
-        assert!(bufer.eventos("data: {\"type\":\"x\"}", false).is_empty());
-        let eventos = bufer.eventos("", true);
-        assert_eq!(eventos.len(), 1);
-    }
-}
+#[path = "stream_pruebas.rs"]
+mod pruebas;
