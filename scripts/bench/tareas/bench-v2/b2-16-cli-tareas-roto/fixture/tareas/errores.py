@@ -1,0 +1,2 @@
+class ErrorTarea(ValueError):
+    pass

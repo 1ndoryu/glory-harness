@@ -1,0 +1,2 @@
+class ErrorDescuento(ValueError):
+    pass

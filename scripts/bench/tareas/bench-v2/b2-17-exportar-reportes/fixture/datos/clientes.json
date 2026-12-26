@@ -1,0 +1,5 @@
+{
+  "acme": {"nombre": "Acme", "activo": true},
+  "globex": {"nombre": "Globex", "activo": true},
+  "initech": {"nombre": "Initech", "activo": false}
+}

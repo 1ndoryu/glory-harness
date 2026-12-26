@@ -1,0 +1,2 @@
+class ErrorNotificacion(ValueError):
+    pass

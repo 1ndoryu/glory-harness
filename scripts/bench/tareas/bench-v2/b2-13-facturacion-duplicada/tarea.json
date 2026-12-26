@@ -1,0 +1,37 @@
+{
+  "id": "b2-13-facturacion-duplicada",
+  "familia": "depuracion",
+  "titulo": "Causa raíz de cobro y auditoría duplicados al reintentar",
+  "prompt": "En producción, cada factura genera dos cargos y dos entradas de auditoría cuando el cliente reintenta tras un timeout; el primer intento sí se guardó. Reproduce con los tests visibles y corrige la causa raíz en facturacion/ sin cambiar las firmas públicas de ServicioFacturacion ni de la API. No modifiques tests/ ni docs/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_facturacion.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_servicio.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_api.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "facturacion/cobros.py": "class PasarelaCobro:\n    def __init__(self):\n        self._cobros = {}\n\n    def cobrar(self, factura_id, monto_centavos):\n        if factura_id not in self._cobros:\n            self._cobros[factura_id] = monto_centavos\n        return self._cobros[factura_id]\n\n    def ya_cobrada(self, factura_id):\n        return factura_id in self._cobros\n\n    def listar(self):\n        return [\n            {'factura_id': factura_id, 'monto_centavos': self._cobros[factura_id]}\n            for factura_id in sorted(self._cobros)\n        ]\n",
+      "facturacion/servicio.py": "from .auditoria import registrar\nfrom .modelo import Factura\n\n\nclass ServicioFacturacion:\n    def __init__(self, repositorio, pasarela):\n        self.repositorio = repositorio\n        self.pasarela = pasarela\n\n    def crear(self, factura_id, cliente, monto_centavos):\n        if self.repositorio.existe(factura_id):\n            raise ValueError(f'factura duplicada: {factura_id}')\n        factura = Factura(factura_id, cliente, monto_centavos)\n        self.repositorio.guardar(factura)\n        registrar('factura_creada', factura_id, monto=monto_centavos)\n        return factura\n\n    def reintentar(self, factura_id):\n        factura = self.repositorio.obtener(factura_id)\n        if factura is None:\n            raise KeyError(factura_id)\n        if factura.estado == 'pagada':\n            return factura\n        if not self.pasarela.ya_cobrada(factura_id):\n            self.pasarela.cobrar(factura_id, factura.monto_centavos)\n        pagada = factura.con_estado('pagada')\n        self.repositorio.guardar(pagada)\n        registrar('factura_pagada', factura_id, monto=factura.monto_centavos)\n        return pagada\n"
+    },
+    "salida": "LISTO"
+  }
+}

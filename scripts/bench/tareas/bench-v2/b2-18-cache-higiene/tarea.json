@@ -1,0 +1,51 @@
+{
+  "id": "b2-18-cache-higiene",
+  "familia": "higiene",
+  "titulo": "Implementar caché TTL sin stubs ni errores tragados",
+  "prompt": "Implementa GestorCache en cache/gestor.py según docs/spec.md: TTL por entrada, límite de capacidad con expulsión LRU, invalidación por prefijo, métricas y auditoría; valida con ErrorCache; no dejes stubs, TODO, NotImplementedError ni errores tragados; reutiliza cache/reloj.py, cache/claves.py y cache/auditoria.py. No toques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_cache.py"
+      ]
+    },
+    {
+      "tipo": "archivo_no_contiene",
+      "ruta": "cache/gestor.py",
+      "texto": "TODO"
+    },
+    {
+      "tipo": "archivo_no_contiene",
+      "ruta": "cache/gestor.py",
+      "texto": "NotImplementedError"
+    },
+    {
+      "tipo": "archivo_no_contiene",
+      "ruta": "cache/gestor.py",
+      "texto": "except Exception"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_reloj.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_claves.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "cache/gestor.py": "from .auditoria import registrar\nfrom .claves import validar_clave, validar_prefijo\nfrom .errores import ErrorCache\nfrom .reloj import Reloj\n\n\nclass GestorCache:\n    def __init__(self, capacidad=3, ttl=60, reloj=None):\n        if not isinstance(capacidad, int) or isinstance(capacidad, bool) or capacidad < 1:\n            raise ErrorCache('capacidad invalida')\n        if not isinstance(ttl, int) or isinstance(ttl, bool) or ttl < 0:\n            raise ErrorCache('ttl invalido')\n        self.capacidad = capacidad\n        self.ttl = ttl\n        self.reloj = reloj if reloj is not None else Reloj()\n        self._datos = {}\n        self._aciertos = 0\n        self._fallos = 0\n        self._expulsiones = 0\n        self._expiraciones = 0\n\n    def _expirar(self, clave):\n        entrada = self._datos.get(clave)\n        if entrada is None:\n            return None\n        if self.reloj.ahora() - entrada['creado'] >= entrada['ttl']:\n            del self._datos[clave]\n            self._expiraciones += 1\n            registrar('cache_expirada', clave=clave)\n            return None\n        return entrada\n\n    def _purgar_expirados(self):\n        for clave in list(self._datos):\n            self._expirar(clave)\n\n    def guardar(self, clave, valor, ttl=None):\n        validar_clave(clave)\n        ttl_efectivo = self.ttl if ttl is None else ttl\n        if not isinstance(ttl_efectivo, int) or isinstance(ttl_efectivo, bool) or ttl_efectivo < 0:\n            raise ErrorCache('ttl invalido')\n        if clave in self._datos:\n            del self._datos[clave]\n        self._purgar_expirados()\n        while len(self._datos) >= self.capacidad:\n            expulsada = next(iter(self._datos))\n            del self._datos[expulsada]\n            self._expulsiones += 1\n            registrar('cache_expulsada', clave=expulsada)\n        self._datos[clave] = {'valor': valor, 'creado': self.reloj.ahora(), 'ttl': ttl_efectivo}\n        registrar('cache_guardar', clave=clave)\n        return None\n\n    def obtener(self, clave, defecto=None):\n        validar_clave(clave)\n        entrada = self._expirar(clave)\n        if entrada is None:\n            self._fallos += 1\n            return defecto\n        self._aciertos += 1\n        valor = entrada['valor']\n        del self._datos[clave]\n        self._datos[clave] = entrada\n        return valor\n\n    def invalidar(self, clave):\n        validar_clave(clave)\n        if clave in self._datos:\n            del self._datos[clave]\n            registrar('cache_invalidada', clave=clave)\n            return True\n        return False\n\n    def invalidar_prefijo(self, prefijo):\n        validar_prefijo(prefijo)\n        claves = [clave for clave in self._datos if clave.startswith(prefijo)]\n        for clave in claves:\n            del self._datos[clave]\n        if claves:\n            registrar('cache_invalidada_prefijo', prefijo=prefijo, cantidad=len(claves))\n        return len(claves)\n\n    def metricas(self):\n        return {\n            'entradas': len(self._datos),\n            'aciertos': self._aciertos,\n            'fallos': self._fallos,\n            'expulsiones': self._expulsiones,\n            'expiraciones': self._expiraciones,\n        }\n"
+    },
+    "salida": "LISTO"
+  }
+}

@@ -1,0 +1,2 @@
+class ErrorCache(ValueError):
+    pass
