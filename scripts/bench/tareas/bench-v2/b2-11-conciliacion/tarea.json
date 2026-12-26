@@ -1,0 +1,48 @@
+{
+  "id": "b2-11-conciliacion",
+  "familia": "contexto",
+  "titulo": "Implementar conciliación bancaria sin tocar contrato ni datos",
+  "prompt": "Implementa conciliar en servicios/conciliacion.py según docs/contrato-conciliacion.md usando servicios/normalizador.py y servicios/auditoria.py. Restricción estricta: no modifiques publico/contrato.py, publico/__init__.py, datos/extracto.csv ni datos/libro.csv. No toques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_conciliacion.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "publico/contrato.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "publico/__init__.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "datos/extracto.csv"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "datos/libro.csv"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_publico.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "servicios/conciliacion.py": "from .auditoria import registrar_conciliacion\nfrom .normalizador import normalizar_monto\n\n\ndef conciliar(extracto, libro, tolerancia=0.01):\n    tol = normalizar_monto(tolerancia)\n    por_id_libro = {}\n    for movimiento in libro:\n        if movimiento['id'] in por_id_libro:\n            raise ValueError(f\"id duplicado en libro: {movimiento['id']}\")\n        por_id_libro[movimiento['id']] = movimiento\n    vistos = set()\n    conciliados = []\n    diferencias = []\n    solo_extracto = []\n    for movimiento in extracto:\n        if movimiento['id'] in vistos:\n            raise ValueError(f\"id duplicado en extracto: {movimiento['id']}\")\n        vistos.add(movimiento['id'])\n        otro = por_id_libro.get(movimiento['id'])\n        if otro is None:\n            solo_extracto.append(movimiento['id'])\n            continue\n        diferencia = abs(normalizar_monto(movimiento['monto']) - normalizar_monto(otro['monto']))\n        if diferencia <= tol:\n            conciliados.append(movimiento['id'])\n        else:\n            diferencias.append({\n                'id': movimiento['id'],\n                'extracto': movimiento['monto'],\n                'libro': otro['monto'],\n            })\n    solo_libro = [movimiento['id'] for movimiento in libro if movimiento['id'] not in vistos]\n    registrar_conciliacion(len(conciliados), len(diferencias))\n    return {\n        'conciliados': conciliados,\n        'diferencias': diferencias,\n        'solo_extracto': solo_extracto,\n        'solo_libro': solo_libro,\n    }\n"
+    },
+    "salida": "LISTO"
+  }
+}

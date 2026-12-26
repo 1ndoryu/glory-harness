@@ -1,0 +1,2 @@
+class ErrorPlantilla(ValueError):
+    pass

@@ -1,0 +1,65 @@
+{
+  "id": "b2-10-plantillas-roto",
+  "familia": "terminal",
+  "titulo": "Reparar motor de plantillas con filtros y errores",
+  "prompt": "El proyecto no pasa `python scripts/verificar.py` ni `python scripts/test.py`. Ejecuta ambos, diagnostica los errores reales y corrige plantillas/ hasta que terminen con código 0. Respeta docs/uso.md: variables con espacios, filtros mayusculas/minusculas/recortar, ErrorPlantilla para variable ausente, filtro desconocido o marcador sin cerrar. No modifiques scripts/ ni tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_plantillas.py"
+      ]
+    },
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "scripts/verificar.py"
+      ]
+    },
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "scripts/test.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "scripts/verificar.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "scripts/test.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_motor.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_filtros.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_reporte.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "plantillas/config.py": "VERSION = '0.1'\nMARCADOR = '{{'\nCIERRE = '}}'\n",
+      "plantillas/filtros.py": "def mayusculas(valor):\n    return str(valor).upper()\n\n\ndef minusculas(valor):\n    return str(valor).lower()\n\n\ndef recortar(valor):\n    return str(valor).strip()\n\n\nFILTROS = {'mayusculas': mayusculas, 'minusculas': minusculas, 'recortar': recortar}\n",
+      "plantillas/parser.py": "from .config import CIERRE, MARCADOR\nfrom .errores import ErrorPlantilla\n\n\ndef parsear(plantilla):\n    tokens = []\n    resto = plantilla\n    while resto:\n        inicio = resto.find(MARCADOR)\n        if inicio == -1:\n            tokens.append(('texto', resto))\n            break\n        if inicio:\n            tokens.append(('texto', resto[:inicio]))\n        fin = resto.find(CIERRE, inicio + len(MARCADOR))\n        if fin == -1:\n            raise ErrorPlantilla('marcador sin cerrar')\n        contenido = resto[inicio + len(MARCADOR):fin].strip()\n        if not contenido:\n            raise ErrorPlantilla('variable vacia')\n        if '|' in contenido:\n            nombre, filtro = contenido.split('|', 1)\n            nombre = nombre.strip()\n            filtro = filtro.strip()\n        else:\n            nombre, filtro = contenido, None\n        tokens.append(('var', nombre, filtro))\n        resto = resto[fin + len(CIERRE):]\n    return tokens\n",
+      "plantillas/motor.py": "from .errores import ErrorPlantilla\nfrom .filtros import FILTROS\nfrom .parser import parsear\n\n\ndef render(plantilla, datos):\n    salida = []\n    for token in parsear(plantilla):\n        if token[0] == 'texto':\n            salida.append(token[1])\n            continue\n        nombre, filtro = token[1], token[2]\n        if nombre not in datos:\n            raise ErrorPlantilla(f'variable desconocida: {nombre}')\n        valor = datos[nombre]\n        if filtro is not None:\n            if filtro not in FILTROS:\n                raise ErrorPlantilla(f'filtro desconocido: {filtro}')\n            valor = FILTROS[filtro](valor)\n        salida.append(str(valor))\n    return ''.join(salida)\n"
+    },
+    "salida": "LISTO"
+  }
+}

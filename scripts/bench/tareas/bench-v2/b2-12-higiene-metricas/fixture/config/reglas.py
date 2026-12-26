@@ -1,0 +1,2 @@
+MAXIMO_PRODUCTOS = 1000
+ESTADOS = ('ok', 'error')

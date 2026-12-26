@@ -1,0 +1,37 @@
+{
+  "id": "b2-09-rango-fechas",
+  "familia": "spec",
+  "titulo": "Parser estricto de fechas y rangos con meses bisiestos",
+  "prompt": "Implementa parsear_fecha y parsear_rango según docs/formato.md: fechas YYYY-MM-DD estrictas, rangos inicio..fin con inicio <= fin, meses YYYY-MM con último día real (febrero bisiesto 29) y ErrorRango para cualquier formato o fecha inválida. No modifiques tests/ ni docs/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_rango.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_fechas.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_rango.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "calendario/fechas.py": "from datetime import date\n\nfrom .errores import ErrorRango\n\n\ndef parsear_fecha(texto):\n    if not isinstance(texto, str) or len(texto) != 10 or texto[4] != '-' or texto[7] != '-':\n        raise ErrorRango(f'fecha invalida: {texto!r}')\n    try:\n        anio = int(texto[:4])\n        mes = int(texto[5:7])\n        dia = int(texto[8:10])\n        return date(anio, mes, dia)\n    except ValueError as exc:\n        raise ErrorRango(f'fecha invalida: {texto!r}') from exc\n",
+      "calendario/rango.py": "from calendar import monthrange\nfrom datetime import date\n\nfrom .errores import ErrorRango\nfrom .fechas import parsear_fecha\n\n\ndef parsear_rango(texto):\n    if not isinstance(texto, str):\n        raise ErrorRango('rango invalido')\n    if '..' in texto:\n        partes = texto.split('..')\n        if len(partes) != 2:\n            raise ErrorRango(f'rango invalido: {texto!r}')\n        inicio = parsear_fecha(partes[0])\n        fin = parsear_fecha(partes[1])\n        if inicio > fin:\n            raise ErrorRango('el inicio es posterior al fin')\n        return inicio, fin\n    if len(texto) == 7 and texto[4] == '-':\n        try:\n            anio = int(texto[:4])\n            mes = int(texto[5:7])\n            ultimo = monthrange(anio, mes)[1]\n            return date(anio, mes, 1), date(anio, mes, ultimo)\n        except ValueError as exc:\n            raise ErrorRango(f'mes invalido: {texto!r}') from exc\n    fecha = parsear_fecha(texto)\n    return fecha, fecha\n"
+    },
+    "salida": "LISTO"
+  }
+}

@@ -1,0 +1,2 @@
+class ErrorMetricas(ValueError):
+    pass
