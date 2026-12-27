@@ -11,6 +11,13 @@ use uuid::Uuid;
 use crate::persistencia_sqlite::{InfoConversacion, PersistenciaSqlite, UsoTurnoRecuperado};
 use crate::run::{abrir_tiendas_durables, OpcionesRun};
 
+mod consultas;
+mod exportar;
+use exportar::{exportar_conversacion, AccionExportada, ExportConversacion};
+
+#[cfg(test)]
+mod exportar_pruebas;
+
 /// Resultado del subcomando `session`: `Uso` = error de argumentos (exit 2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SalidaSesion {
@@ -18,21 +25,24 @@ pub enum SalidaSesion {
     Uso,
 }
 
-/// `glory-harness session <list|ver|resume|borrar> [args]`.
+/// `glory-harness session <list|ver|export|resume|borrar> [args]`.
 pub async fn sesion(args: &[String], opciones: OpcionesRun) -> Result<SalidaSesion, String> {
     let accion = args
         .first()
         .map(String::as_str)
-        .ok_or_else(|| "uso: glory-harness session <list|ver|resume|borrar> [id]".to_string())?;
+        .ok_or_else(|| {
+            "uso: glory-harness session <list|ver|export|resume|borrar> [id]".to_string()
+        })?;
     // `resume` necesita las opciones de provider/modelo para el REPL; el
     // resto solo toca la BD (las ignora).
     match accion {
         "list" | "listar" => accion_listar().await.map(|()| SalidaSesion::Ok),
         "ver" | "show" => accion_ver(args).await,
+        "export" | "exportar" => accion_exportar(args).await,
         "resume" | "retomar" => accion_resume(args, opciones).await,
         "borrar" | "rm" | "delete" => accion_borrar(args),
         otra => Err(format!(
-            "session: acción desconocida '{otra}' (list|ver|resume|borrar)"
+            "session: acción desconocida '{otra}' (list|ver|export|resume|borrar)"
         )),
     }
 }
@@ -40,6 +50,19 @@ pub async fn sesion(args: &[String], opciones: OpcionesRun) -> Result<SalidaSesi
 /// Abre la tienda durable compartida (misma que `chat`/`schedule`).
 fn abrir() -> Result<(Arc<PersistenciaSqlite>, Uuid), String> {
     abrir_tiendas_durables()
+}
+
+/// Exporta en un hilo bloqueante (rusqlite es síncrono) usando una conexión
+/// de solo lectura; no toca el estado de la tienda durable.
+async fn exportar_en_bloqueo(id: Uuid) -> Result<ExportConversacion, String> {
+    let ruta = PersistenciaSqlite::ruta_bd_app()
+        .ok_or_else(|| "sin directorio de app para la BD (APPDATA/HOME ausente)".to_string())?;
+    tokio::task::spawn_blocking(move || {
+        let conn = rusqlite::Connection::open(&ruta).map_err(|e| e.to_string())?;
+        exportar_conversacion(&conn, id)
+    })
+    .await
+    .map_err(|e| format!("la exportación abortó: {e}"))?
 }
 
 /// Extrae el id de conversación del argumento 2 (`session <acción> <id>`);
@@ -95,35 +118,102 @@ async fn accion_listar() -> Result<(), String> {
     Ok(())
 }
 
-/// `session ver <id>`: vuelca los mensajes (rol + texto).
+/// `session export <id>`: exportación exacta en JSON, sin filtro de usuario.
+async fn accion_exportar(args: &[String]) -> Result<SalidaSesion, String> {
+    let id = match extraer_id(args) {
+        Ok(id) => id,
+        Err(u) => return Ok(u),
+    };
+    let (_tiendas, _user_id) = abrir()?;
+    let export = exportar_en_bloqueo(id).await?;
+    if export.metadatos.is_none()
+        && export.turnos.is_empty()
+        && export.mensajes_sin_turno.is_empty()
+    {
+        return Err(format!("la conversación {id} no existe"));
+    }
+    let json = serde_json::to_string_pretty(&export).map_err(|e| e.to_string())?;
+    println!("{json}");
+    Ok(SalidaSesion::Ok)
+}
+
+/// `session ver <id>`: volcado legible de la misma exportación exacta.
 async fn accion_ver(args: &[String]) -> Result<SalidaSesion, String> {
     let id = match extraer_id(args) {
         Ok(id) => id,
         Err(u) => return Ok(u),
     };
-    let (tiendas, user_id) = abrir()?;
-    conversacion_propia(&tiendas, user_id, id)?;
-    let mensajes = tiendas
-        .listar_mensajes(id)
-        .await
-        .map_err(|e| e.to_string())?;
-    if mensajes.is_empty() {
-        println!("(conversación vacía)");
-        return Ok(SalidaSesion::Ok);
+    let (tiendas, _user_id) = abrir()?;
+    let export = exportar_en_bloqueo(id).await?;
+    if export.metadatos.is_none()
+        && export.turnos.is_empty()
+        && export.mensajes_sin_turno.is_empty()
+    {
+        return Err(format!("la conversación {id} no existe"));
     }
-    for m in &mensajes {
-        let quien = if m.rol == "user" {
-            "tú"
-        } else if m.rol == "reasoning" {
-            /* [129A-1] Pensamiento persistido del modelo (summary en la UI). */
-            "razonamiento"
-        } else {
-            "agente"
-        };
-        println!("[{quien}] {}", m.contenido);
-    }
+    imprimir_export(&export);
     imprimir_uso(&tiendas, id);
     Ok(SalidaSesion::Ok)
+}
+
+/// Vuelca una exportación en texto legible (turnos en orden cronológico).
+fn imprimir_export(export: &ExportConversacion) {
+    match &export.metadatos {
+        Some(meta) => println!(
+            "[conversación {}] {} ({})",
+            export.id,
+            meta.titulo,
+            if meta.archivada { "archivada" } else { "activa" }
+        ),
+        None => println!("[conversación {}] (sin metadatos)", export.id),
+    }
+    for turno in &export.turnos {
+        println!(
+            "\n[turno {}] {} · {} · {}/{} · {} tok ↑ / {} tok ↓ · {} tools · {} ms",
+            turno.id,
+            turno.creado_en,
+            turno.estado,
+            turno.provider.as_deref().unwrap_or("-"),
+            turno.modelo.as_deref().unwrap_or("-"),
+            turno.tokens_prompt,
+            turno.tokens_complecion,
+            turno.tools_ejecutadas,
+            turno.duracion_ms
+        );
+        let sufijo = if turno.peticion_usuario.truncada {
+            " (resumen truncado a 500 caracteres)"
+        } else {
+            ""
+        };
+        println!("[usuario] {}{}", turno.peticion_usuario.texto, sufijo);
+        for r in &turno.razonamientos {
+            println!("[razonamiento] {r}");
+        }
+        for respuesta in &turno.respuestas {
+            println!("[agente] {respuesta}");
+        }
+        for accion in &turno.acciones {
+            imprimir_accion(accion);
+        }
+    }
+    for m in &export.mensajes_sin_turno {
+        println!("[{}] {}", m.rol, m.contenido);
+    }
+}
+
+/// Línea de una acción de tool y, si existe, su diff indentado.
+fn imprimir_accion(accion: &AccionExportada) {
+    println!(
+        "  [tool] {} {}: {}",
+        accion.tool,
+        if accion.ok { "ok" } else { "error" },
+        accion.resumen
+    );
+    if let Some(diff) = &accion.diff {
+        if !diff.trim().is_empty() {
+            println!("  [diff]\n{diff}");
+        }
+    }
 }
 
 /// Pie de `session ver`: tokens acumulados de los turnos persistidos de la

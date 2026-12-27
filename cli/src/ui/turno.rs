@@ -59,6 +59,19 @@ pub async fn procesar_turno(
     texto: String,
     mut on_evento: impl FnMut(AgenteEvento),
 ) -> Result<TurnoResultado, String> {
+    // Persiste la petición completa del usuario antes del turno (el resumen
+    // del turno solo guarda 500 caracteres). Si el historial ya termina con
+    // el mismo mensaje de usuario (reenvío tras aprobación), no duplica.
+    let ya_persistido = historial
+        .last()
+        .is_some_and(|m| m.role == "user" && m.content.as_str() == Some(texto.as_str()));
+    if !ya_persistido {
+        runtime
+            .persistir_mensaje_usuario(conversacion_id, &texto)
+            .await
+            .map_err(|e| format!("no se pudo persistir el mensaje del usuario: {e}"))?;
+    }
+
     let turno_id = Uuid::new_v4();
     let (tx, mut rx) = tokio::sync::mpsc::channel::<AgenteEvento>(64);
     let handle = tokio::spawn({

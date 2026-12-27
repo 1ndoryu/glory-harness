@@ -329,7 +329,5 @@ impl UiEstado {
     }
 }
 
-/// Convierte un índice de caracteres de `s` a su índice de bytes.
-
 #[cfg(test)]
 mod pruebas;

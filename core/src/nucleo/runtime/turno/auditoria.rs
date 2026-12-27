@@ -61,6 +61,31 @@ impl AgentRuntime {
             .await
     }
 
+    /// Persiste la petición completa del usuario al inicio del turno. El
+    /// `turnos.resumen` solo guarda 500 caracteres; para exportar la
+    /// conversación exacta hace falta el texto íntegro en `mensajes`.
+    /// Los llamadores que ya persisten el mensaje de usuario (servicio web)
+    /// no deben llamar a este método para no duplicarlo.
+    pub async fn persistir_mensaje_usuario(
+        &self,
+        conversacion_id: Uuid,
+        contenido: &str,
+    ) -> Result<()> {
+        if conversacion_id == Uuid::nil() {
+            return Ok(());
+        }
+        self.puertos
+            .persistencia
+            .guardar_mensaje(&MensajePersistido {
+                id: Uuid::new_v4(),
+                conversacion_id,
+                rol: "user".into(),
+                contenido: contenido.to_string(),
+                creado_en: chrono::Utc::now(),
+            })
+            .await
+    }
+
     /// [059A-S3] Persiste la respuesta del asistente y toca `actualizado_en` de
     /// la conversación (solo si hubo texto y la conversación es real; las
     /// tareas programadas pasan `conversacion_id = nil`).
@@ -125,7 +150,10 @@ impl AgentRuntime {
         turno_id: Uuid,
         tx: &Sender<AgenteEvento>,
     ) {
-        let compactaciones = self.contexto.lock().await.compactaciones();
+        let compactaciones = {
+            let contexto = self.contexto.lock().await;
+            contexto.compactaciones()
+        };
         let motivo = motivo_cierre(
             estado.respuesta_final.is_some(),
             estado.respuesta_final.is_none() && !tx.is_closed(),
