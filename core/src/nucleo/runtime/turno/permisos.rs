@@ -132,6 +132,8 @@ impl AgentRuntime {
         primera_vez: bool,
         vetada_por_hook: bool,
     ) -> (Vec<AgenteEvento>, String, String) {
+        let por_politica = vetada_por_hook
+            || (self.registry.tiene_efecto(&call.nombre) && self.modo_efectivo() == "meta");
         match verdicto {
             VerdictoPermiso::Preguntar => {
                 /* [318A-16 F2] Canal explícito: cada `ask` registra una
@@ -149,18 +151,7 @@ impl AgentRuntime {
                         clasificacion.clone(),
                     ));
                 (
-                    vec![
-                        AgenteEvento::PeticionAprobacion {
-                            id,
-                            tool: call.nombre.clone(),
-                            argumentos: call.argumentos.clone(),
-                            clasificacion,
-                        },
-                        AgenteEvento::RequiereAprobacion {
-                            tool: call.nombre.clone(),
-                            argumentos: call.argumentos.clone(),
-                        },
-                    ],
+                    eventos_pregunta(id, call, clasificacion),
                     format!(
                         "[{} REQUIERE APROBACIÓN DEL USUARIO] La acción no se ejecutó; explica al usuario qué se hará y pide confirmación.",
                         call.nombre
@@ -180,34 +171,14 @@ impl AgentRuntime {
                 /* deny: silencioso de schema (arriba) + fail-closed si aun así
                  * se propone (override cambiado a mitad de turno, modo meta,
                  * hook que vetó la petición, etc.). Motivo para la UI. */
-                let motivo = if vetada_por_hook || (self.registry.tiene_efecto(&call.nombre)
-                    && self.modo_efectivo() == "meta")
-                {
-                    "denegada_por_politica".to_string()
-                } else {
-                    "denegada_por_usuario".to_string()
-                };
-                let eventos = if verdicto == VerdictoPermiso::Denegar {
-                    vec![AgenteEvento::PermisoDenegado {
-                        tool: call.nombre.clone(),
-                        motivo: motivo.clone(),
-                    }]
-                } else {
-                    vec![]
-                };
-                let mensaje = if primera_vez {
-                    format!(
-                        "[{} DENEGADA ({})] El usuario no autorizó esta acción; NO la reintentes. Continúa con otras herramientas o explica el plan alternativo.",
-                        call.nombre, motivo
-                    )
-                } else {
-                    format!(
-                        "[{} DENEGADA ({}) — repetida] Ya se te indicó que esta tool está denegada; NO la vuelvas a proponer en este turno.",
-                        call.nombre, motivo
-                    )
-                };
+                let motivo =
+                    ["denegada_por_usuario", "denegada_por_politica"][usize::from(por_politica)]
+                        .to_string();
+                let eventos = eventos_denegacion(verdicto, call, &motivo);
+                let mensaje = mensaje_denegacion(call, &motivo, primera_vez);
                 (eventos, mensaje, "permiso_denegado".to_string())
             }
+            // sentinela-ok(panico-en-produccion-rs): solo se llama con veredictos no-Ejecutar; el brazo existe por exhaustividad del enum.
             VerdictoPermiso::Ejecutar => unreachable!("filtrado arriba"),
         }
     }
@@ -285,28 +256,11 @@ impl AgentRuntime {
                 Ok(crate::aprobacion::RespuestaAprobacion::Rechazar) => Some(false),
                 /* Emisor perdido (la petición fue supersedida por otra del
                  * mismo turno antes de responder): degradar al clásico. */
-                Err(_) => {
-                    /* [129A-6] Solo se alcanza con el flag activo: la tarjeta
-                     * quedará huérfana y la respuesta llegará tarde; que haga
-                     * ruido en vez de cerrar en silencio. */
-                    eprintln!(
-                        "[glory] espera de aprobación degradada para {}: petición supersedida, el turno sigue en clásico",
-                        call.nombre
-                    );
-                    None
-                }
+                Err(_) => aviso_espera_degradada(call, "petición supersedida"),
             },
             /* SSE cerrado (ventana cerrada o turno cancelado sin abort):
              * terminar con mensaje de espera en vez de colgar. */
-            _ = tx.closed() => {
-                /* [129A-6] Idem: con el flag activo esto significa que el
-                 * front dejó de escuchar a mitad de la espera. */
-                eprintln!(
-                    "[glory] espera de aprobación degradada para {}: canal de eventos cerrado, el turno sigue en clásico",
-                    call.nombre
-                );
-                None
-            }
+            _ = tx.closed() => aviso_espera_degradada(call, "canal de eventos cerrado"),
         }
     }
 
@@ -339,6 +293,7 @@ impl AgentRuntime {
                 argumentos: call.argumentos.clone(),
             }]),
             tool_call_id: None,
+            reasoning_content: estado.razonamiento_actual.clone(),
         });
     }
 
@@ -471,6 +426,7 @@ impl AgentRuntime {
                 argumentos: call.argumentos.clone(),
             }]),
             tool_call_id: None,
+            reasoning_content: estado.razonamiento_actual.clone(),
         });
         estado.mensajes.push(AiMessage {
             role: "tool".into(),
@@ -481,7 +437,74 @@ impl AgentRuntime {
             )),
             tool_calls: None,
             tool_call_id: Some(call.id.clone()),
+            reasoning_content: None,
         });
         Ok(PasoTool::Continua)
     }
+}
+
+/// Eventos de un veredicto de denegación: solo `Denegar` emite el aviso a la
+/// UI; `RepetidoDenegado` ya lo emitió antes. Extraído para bajar anidación.
+fn eventos_denegacion(
+    verdicto: VerdictoPermiso,
+    call: &AiToolCall,
+    motivo: &str,
+) -> Vec<AgenteEvento> {
+    if verdicto == VerdictoPermiso::Denegar {
+        vec![AgenteEvento::PermisoDenegado {
+            tool: call.nombre.clone(),
+            motivo: motivo.to_string(),
+        }]
+    } else {
+        vec![]
+    }
+}
+
+/// Eventos de una petición de aprobación: canal explícito con id y el aviso
+/// clásico `RequiereAprobacion` por compatibilidad. Extraído para bajar
+/// anidación en `eventos_y_mensaje_para_veredicto`.
+fn eventos_pregunta(
+    id: String,
+    call: &AiToolCall,
+    clasificacion: String,
+) -> Vec<AgenteEvento> {
+    vec![
+        AgenteEvento::PeticionAprobacion {
+            id,
+            tool: call.nombre.clone(),
+            argumentos: call.argumentos.clone(),
+            clasificacion,
+        },
+        AgenteEvento::RequiereAprobacion {
+            tool: call.nombre.clone(),
+            argumentos: call.argumentos.clone(),
+        },
+    ]
+}
+
+/// Mensaje que ve el modelo tras una denegación; distingue la primera vez de
+/// una repetición para no insistir. Extraído para bajar anidación.
+fn mensaje_denegacion(call: &AiToolCall, motivo: &str, primera_vez: bool) -> String {
+    if primera_vez {
+        format!(
+            "[{} DENEGADA ({})] El usuario no autorizó esta acción; NO la reintentes. Continúa con otras herramientas o explica el plan alternativo.",
+            call.nombre, motivo
+        )
+    } else {
+        format!(
+            "[{} DENEGADA ({}) — repetida] Ya se te indicó que esta tool está denegada; NO la vuelvas a proponer en este turno.",
+            call.nombre, motivo
+        )
+    }
+}
+
+/// Aviso de espera degradada al clásico (petición supersedida o SSE cerrado):
+/// deja rastro en stderr y devuelve `None` para que el turno siga. Extraído
+/// para que las ramas del `select!` no aniden.
+fn aviso_espera_degradada(call: &AiToolCall, motivo: &str) -> Option<bool> {
+    eprintln!(
+        "[glory] espera de aprobación degradada para {}: {motivo}, el turno sigue en clásico",
+        call.nombre
+    );
+    None
 }

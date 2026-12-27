@@ -206,6 +206,12 @@ pub struct AiMessage {
     pub tool_calls: Option<Vec<AiToolCall>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
+    /// [26-12-2026] Pensamiento del modelo que produjo este mensaje assistant
+    /// (`reasoning_content`). DeepSeek en modo thinking exige devolverlo en el
+    /// historial cuando el assistant trae `tool_calls`; sin él responde 400
+    /// "The `reasoning_content` in the thinking mode must be passed back".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_content: Option<String>,
 }
 
 impl AiMessage {
@@ -216,6 +222,7 @@ impl AiMessage {
             content: serde_json::Value::String(contenido.into()),
             tool_calls: None,
             tool_call_id: None,
+            reasoning_content: None,
         }
     }
 }

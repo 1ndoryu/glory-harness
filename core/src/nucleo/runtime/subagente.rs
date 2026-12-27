@@ -20,6 +20,12 @@ use crate::subagente::{
 };
 
 use super::{decidir_permiso, wrap_up_instruccion, AgentRuntime, LlamadaLlm, VerdictoPermiso};
+#[path = "subagente_helpers.rs"]
+mod subagente_helpers;
+use subagente_helpers::{
+    aviso_comando_excede_perfil, denegar_call_hijo, empujar_tool_call,
+    mensaje_sin_espera_hijo, rechazar_y_responder,
+};
 
 impl AgentRuntime {
     /// [318A-15 F4] Intercepta la tool `task` (paridad opencode/claurst):
@@ -288,7 +294,7 @@ impl AgentRuntime {
         };
         /* [129A-2] El hijo no streamea a la UI del padre: sin vivo. */
         let mut sin_razonamiento_vivo = |_: &str| {};
-        let (llamadas, _, _) = self
+        let (llamadas, razonamiento, _) = self
             .llm_llamada(LlamadaLlm {
                 mensajes,
                 schemas,
@@ -307,7 +313,7 @@ impl AgentRuntime {
         }
         for call in llamadas {
             if let Some(aviso) = aviso_comando_excede_perfil(perfil, &call) {
-                empujar_tool_call(mensajes, &call);
+                empujar_tool_call(mensajes, &call, &razonamiento);
                 let mut tool_msg = AiMessage::texto("tool", aviso);
                 tool_msg.tool_call_id = Some(call.id.clone());
                 mensajes.push(tool_msg);
@@ -322,7 +328,7 @@ impl AgentRuntime {
             let mensaje_tool = self
                 .mensaje_verdicto_subagente(user_id, turno_id, &call, verdicto, denegadas_hijo, tx)
                 .await?;
-            empujar_tool_call(mensajes, &call);
+            empujar_tool_call(mensajes, &call, &razonamiento);
             let mut tool_msg = AiMessage::texto("tool", mensaje_tool);
             tool_msg.tool_call_id = Some(call.id.clone());
             mensajes.push(tool_msg);
@@ -421,20 +427,7 @@ impl AgentRuntime {
                 | Ok(crate::aprobacion::RespuestaAprobacion::Siempre) => Ok(Some(
                     self.ejecutar_call_hijo(user_id, turno_id, call, tx).await?,
                 )),
-                Ok(crate::aprobacion::RespuestaAprobacion::Rechazar) => {
-                    denegadas_hijo.insert(call.nombre.clone());
-                    let _ = tx
-                        .send(AgenteEvento::PermisoDenegado {
-                            tool: call.nombre.clone(),
-                            motivo: "denegada_por_usuario".into(),
-                        })
-                        .await;
-                    self.telemetria().registrar_denegacion();
-                    Ok(Some(format!(
-                        "[{} DENEGADA] NO la reintentes; cambia de plan.",
-                        call.nombre
-                    )))
-                }
+                Ok(crate::aprobacion::RespuestaAprobacion::Rechazar) => rechazar_y_responder(self, call, denegadas_hijo, tx).await,
                 Err(_) => Ok(None),
             },
             _ = tx.closed() => Ok(None),
@@ -459,43 +452,19 @@ impl AgentRuntime {
                 self.ejecutar_call_hijo(user_id, turno_id, call, tx)
                     .await?
             }
-            VerdictoPermiso::Preguntar => {
-                if let Some(mensaje) = self
-                    .resolver_pregunta_hijo_en_espera(user_id, turno_id, call, denegadas_hijo, tx)
-                    .await?
-                {
-                    mensaje
-                } else {
-                    let _ = tx
-                        .send(AgenteEvento::RequiereAprobacion {
-                            tool: call.nombre.clone(),
-                            argumentos: call.argumentos.clone(),
-                        })
-                        .await;
-                    denegadas_hijo.insert(call.nombre.clone());
-                    format!(
-                        "[{} REQUIERE APROBACIÓN DEL USUARIO] No se ejecutó; pide confirmación y espera.",
-                        call.nombre
-                    )
-                }
-            }
+            VerdictoPermiso::Preguntar => match self
+                .resolver_pregunta_hijo_en_espera(user_id, turno_id, call, denegadas_hijo, tx)
+                .await?
+            {
+                Some(mensaje) => mensaje,
+                None => mensaje_sin_espera_hijo(call, denegadas_hijo, tx).await,
+            },
             VerdictoPermiso::RepetidoPregunta => format!(
                 "[{} REQUIERE APROBACIÓN DEL USUARIO (repetido)] Sigue pendiente: no insistas.",
                 call.nombre
             ),
             VerdictoPermiso::Denegar => {
-                denegadas_hijo.insert(call.nombre.clone());
-                let _ = tx
-                    .send(AgenteEvento::PermisoDenegado {
-                        tool: call.nombre.clone(),
-                        motivo: "denegada_por_usuario".into(),
-                    })
-                    .await;
-                self.telemetria().registrar_denegacion();
-                format!(
-                    "[{} DENEGADA] NO la reintentes; cambia de plan.",
-                    call.nombre
-                )
+                denegar_call_hijo(self, call, denegadas_hijo, tx).await
             }
             VerdictoPermiso::RepetidoDenegado => format!(
                 "[{} DENEGADA — repetida] Ya se te indicó; no la vuelvas a proponer.",
@@ -534,46 +503,4 @@ impl AgentRuntime {
             .await?;
         Ok(parcial)
     }
-}
-
-/// [059A-S3] Si el comando supera el riesgo máximo del perfil (F3: p. ej.
-/// `explorar` = solo Seguro), devuelve el aviso que el hijo debe ver; en caso
-/// contrario `None`. El tope del perfil manda sobre cualquier regla F1.
-fn aviso_comando_excede_perfil(perfil: &PerfilSubagente, call: &AiToolCall) -> Option<String> {
-    if call.nombre != "comando" {
-        return None;
-    }
-    let maximo = perfil.comandos_max_riesgo?;
-    let nivel = crate::bash_clasificar::clasificar_comando(
-        call.argumentos
-            .get("comando")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or(""),
-    );
-    if nivel > maximo {
-        Some(format!(
-            "[comando DENEGADA por perfil] riesgo {} supera el máximo del perfil '{}' ({}); NO la reintentes con ese comando.",
-            nivel.clave(),
-            perfil.id,
-            maximo.clave()
-        ))
-    } else {
-        None
-    }
-}
-
-/// [059A-S3] Empuja al historial el mensaje `assistant` con la `tool_call`
-/// del hijo (idem al patrón del runtime padre). Extraído para no duplicar
-/// el ensamblado entre las ramas del bucle.
-fn empujar_tool_call(mensajes: &mut Vec<AiMessage>, call: &AiToolCall) {
-    mensajes.push(AiMessage {
-        role: "assistant".into(),
-        content: serde_json::Value::Null,
-        tool_calls: Some(vec![AiToolCall {
-            id: call.id.clone(),
-            nombre: call.nombre.clone(),
-            argumentos: call.argumentos.clone(),
-        }]),
-        tool_call_id: None,
-    });
 }

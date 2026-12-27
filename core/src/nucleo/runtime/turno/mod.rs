@@ -300,6 +300,8 @@ impl AgentRuntime {
             (respuesta.tool_calls, respuesta.razonamiento, respuesta.enviados_vivo);
         /* [129A-1] El pensamiento se persiste como fila `reasoning` (el evento
          * en vivo ya salió por `tx` en `llm_llamada`). */
+        estado.razonamiento_actual =
+            (!razonamiento.trim().is_empty()).then(|| razonamiento.clone());
         estado.guardar_razonamiento(razonamiento);
 
         if tool_calls.is_empty() {

@@ -46,6 +46,10 @@ pub(crate) struct EstadoTurno {
      * repintar el summary al recargar, sin contaminar el historial que viaja
      * al proveedor (se filtra en `historial_desde_persistencia`). */
     pub(crate) razonamientos: Vec<String>,
+    /* [26-12-2026] Pensamiento de la última llamada LLM del turno: se adjunta
+     * a los mensajes assistant con tool_calls para que DeepSeek en modo
+     * thinking reciba `reasoning_content` de vuelta (si no, 400). */
+    pub(crate) razonamiento_actual: Option<String>,
     /* [20-09-2026] Sesión LLM estable del turno (= `conversacion_id`): viaja
      * como `sesion_externa` al transporte. El dialecto Responses de OpenCode
      * Go la exige como header `x-opencode-session` (enrutar + cachear entre
@@ -88,6 +92,7 @@ impl EstadoTurno {
             tools_ejecutadas: 0,
             respuesta_final: None,
             razonamientos: Vec::new(),
+            razonamiento_actual: None,
             sesion_llm,
             doom_loop: DoomLoopEstado::default(),
             archivos_tocados: std::collections::BTreeMap::new(),

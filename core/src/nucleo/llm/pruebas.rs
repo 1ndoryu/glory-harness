@@ -132,12 +132,14 @@ fn validar_mensajes_conserva_par_assistant_tool_calls_y_tool() {
                 argumentos: serde_json::json!({"texto": "x"}),
             }]),
             tool_call_id: None,
+            reasoning_content: None,
         },
         AiMessage {
             role: "tool".into(),
             content: serde_json::Value::String("ok".into()),
             tool_calls: None,
             tool_call_id: Some("call_1".into()),
+            reasoning_content: None,
         },
         AiMessage::texto("user", "termina"),
     ];
@@ -160,6 +162,7 @@ fn validar_mensajes_elimina_tool_huerfano_y_repara_id_vacio() {
             content: serde_json::Value::String("residuo".into()),
             tool_calls: None,
             tool_call_id: Some("call_99".into()),
+            reasoning_content: None,
         },
     ];
     let result = validar_mensajes(huerfano).expect("debe validar");
@@ -180,12 +183,14 @@ fn validar_mensajes_elimina_tool_huerfano_y_repara_id_vacio() {
                 argumentos: serde_json::json!({}),
             }]),
             tool_call_id: None,
+            reasoning_content: None,
         },
         AiMessage {
             role: "tool".into(),
             content: serde_json::Value::String("hecho".into()),
             tool_calls: None,
             tool_call_id: Some(String::new()),
+            reasoning_content: None,
         },
     ];
     let result = validar_mensajes(reparar).expect("debe validar");
@@ -340,4 +345,21 @@ fn cuerpo_responses_mapea_tool_calls_a_items() {
     assert_eq!(input[0]["name"], "buscar");
     assert_eq!(input[1]["type"], "function_call_output");
     assert_eq!(input[1]["output"], "hecho");
+}
+
+#[test]
+fn assistant_con_reasoning_content_lo_serializa_y_lo_omite_si_es_none() {
+    let mut mensaje = AiMessage::texto("assistant", "");
+    mensaje.tool_calls = Some(vec![AiToolCall {
+        id: "call_1".into(),
+        nombre: "file_read".into(),
+        argumentos: serde_json::json!({"ruta": "a.txt"}),
+    }]);
+    mensaje.reasoning_content = Some("pensamiento previo".into());
+    let valor = serde_json::to_value(&mensaje).expect("serializa");
+    assert_eq!(valor["reasoning_content"], "pensamiento previo");
+    assert_eq!(valor["tool_calls"][0]["id"], "call_1");
+
+    let sin_razonamiento = serde_json::to_value(AiMessage::texto("user", "hola")).expect("serializa");
+    assert!(sin_razonamiento.get("reasoning_content").is_none());
 }
