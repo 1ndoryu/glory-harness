@@ -33,10 +33,20 @@ class TestCsvOculto(unittest.TestCase):
         with self.assertRaises(ErrorCsv):
             parsear_csv('a,b"c\n')
 
+    def test_entrada_no_string(self):
+        for texto in (None, b'a,b\n', 123):
+            with self.assertRaises(ErrorCsv):
+                parsear_csv(texto)
+
     def test_validar_columnas(self):
         with self.assertRaises(ErrorCsv) as ctx:
             validar_filas([['a', 'b'], ['1']], 2)
         self.assertIn('2', str(ctx.exception))
+
+    def test_columnas_invalidas(self):
+        for n in (0, -1, True, "2", None):
+            with self.assertRaises(ErrorCsv):
+                validar_filas([], n)
 
 
 if __name__ == '__main__':

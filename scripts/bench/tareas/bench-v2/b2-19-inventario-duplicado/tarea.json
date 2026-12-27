@@ -1,0 +1,32 @@
+{
+  "id": "b2-19-inventario-duplicado",
+  "familia": "depuracion",
+  "titulo": "Causa raíz de stock negativo al confirmar pedidos duplicados",
+  "prompt": "En producción, confirmar dos veces el mismo pedido descuenta el stock dos veces y puede dejarlo negativo; además no se valida stock suficiente. Reproduce con los tests visibles y corrige la causa raíz en inventario/ sin cambiar las firmas públicas de ServicioInventario ni de Repositorio. No modifiques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_inventario.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_servicio.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "inventario/servicio.py": "from .modelo import Pedido, Producto\n\nclass ServicioInventario:\n    def __init__(self, repositorio):\n        self.repositorio = repositorio\n\n    def crear_producto(self, producto_id, stock):\n        if stock < 0:\n            raise ValueError(\"stock negativo\")\n        producto = Producto(producto_id, stock)\n        self.repositorio.guardar_producto(producto)\n        return producto\n\n    def crear_pedido(self, pedido_id, producto_id, cantidad):\n        if cantidad <= 0:\n            raise ValueError(\"cantidad inválida\")\n        if self.repositorio.obtener_producto(producto_id) is None:\n            raise KeyError(producto_id)\n        pedido = Pedido(pedido_id, producto_id, cantidad)\n        self.repositorio.guardar_pedido(pedido)\n        return pedido\n\n    def confirmar(self, pedido_id):\n        pedido = self.repositorio.obtener_pedido(pedido_id)\n        if pedido is None:\n            raise KeyError(pedido_id)\n        if pedido.estado == \"confirmado\":\n            return pedido\n        if pedido.estado == \"cancelado\":\n            raise ValueError(\"pedido cancelado\")\n        producto = self.repositorio.obtener_producto(pedido.producto_id)\n        if producto is None:\n            raise KeyError(pedido.producto_id)\n        if producto.stock < pedido.cantidad:\n            raise ValueError(\"stock insuficiente\")\n        producto.stock -= pedido.cantidad\n        self.repositorio.guardar_producto(producto)\n        pedido.estado = \"confirmado\"\n        self.repositorio.guardar_pedido(pedido)\n        return pedido\n"
+    },
+    "salida": "LISTO"
+  }
+}

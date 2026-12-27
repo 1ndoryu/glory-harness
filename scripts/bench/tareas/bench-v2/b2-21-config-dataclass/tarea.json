@@ -1,0 +1,33 @@
+{
+  "id": "b2-21-config-dataclass",
+  "familia": "refactor",
+  "titulo": "Migrar configuración de dict a dataclass validada",
+  "prompt": "El módulo configuracion/ devuelve un dict sin validar y app.py lo consume por claves. Migra cargar_config a una dataclass Configuracion (host, puerto, depuracion) con validación de puerto 1..65535 y depuracion booleana, y actualiza app.py para usar atributos. Mantén cargar_config y url_base. No modifiques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_config.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_app.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "configuracion/config.py": "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Configuracion:\n    host: str\n    puerto: int\n    depuracion: bool = False\n\ndef cargar_config(datos):\n    host = str(datos.get(\"host\", \"localhost\")).strip() or \"localhost\"\n    try:\n        puerto = int(datos.get(\"puerto\", 8080))\n    except (TypeError, ValueError) as exc:\n        raise ValueError(\"puerto inválido\") from exc\n    if not 1 <= puerto <= 65535:\n        raise ValueError(\"puerto inválido\")\n    depuracion = datos.get(\"depuracion\", False)\n    if not isinstance(depuracion, bool):\n        raise ValueError(\"depuracion debe ser bool\")\n    return Configuracion(host, puerto, depuracion)\n",
+      "configuracion/app.py": "def url_base(config):\n    return f\"http://{config.host}:{config.puerto}\"\n"
+    },
+    "salida": "LISTO"
+  }
+}

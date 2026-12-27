@@ -2,7 +2,7 @@
   "id": "b2-14-migrar-mensajes",
   "familia": "refactor",
   "titulo": "Migrar notificaciones de tuplas a Mensaje validado",
-  "prompt": "Migra notificaciones/ del envío por tuplas (canal, destinatario, asunto, cuerpo) al modelo Mensaje definido en docs/contrato.md: Mensaje(canal, destinatario, asunto, cuerpo) valida canal permitido (email, sms, push), destinatario, asunto y cuerpo no vacíos; ServicioNotificaciones.enviar(mensaje) acepta Mensaje y rechaza tuplas/dicts con ErrorNotificacion; api.enviar y cli.main deben usar la nueva firma. Actualiza los tests visibles que haga falta.",
+  "prompt": "Migra notificaciones/ del envío por tuplas (canal, destinatario, asunto, cuerpo) al modelo Mensaje definido en docs/contrato.md: Mensaje(canal, destinatario, asunto, cuerpo) es un dataclass inmutable (frozen) que valida canal permitido (email, sms, push), destinatario, asunto y cuerpo no vacíos y de tipo string; ServicioNotificaciones.enviar(mensaje) acepta Mensaje y rechaza tuplas/dicts con ErrorNotificacion; api.enviar y cli.main deben usar la nueva firma. Actualiza los tests visibles que haga falta.",
   "evaluar": [
     {
       "tipo": "comando",

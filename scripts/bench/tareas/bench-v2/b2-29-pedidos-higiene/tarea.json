@@ -1,0 +1,32 @@
+{
+  "id": "b2-29-pedidos-higiene",
+  "familia": "higiene",
+  "titulo": "Implementar pedidos sin stubs ni errores tragados",
+  "prompt": "Implementa calcular_total(items) y aplicar_descuento(total, porcentaje) en pedidos.py sin stubs ni errores tragados: valida precios/cantidades enteros, porcentaje 0..100 y redondea el descuento al entero más cercano. No modifiques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_pedidos.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_pedidos.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "pedidos.py": "def calcular_total(items):\n    total = 0\n    for item in items:\n        precio = item[\"precio\"]\n        cantidad = item[\"cantidad\"]\n        if not isinstance(precio, int) or not isinstance(cantidad, int):\n            raise ValueError(\"precio y cantidad deben ser enteros\")\n        if precio < 0 or cantidad <= 0:\n            raise ValueError(\"precio o cantidad inválidos\")\n        total += precio * cantidad\n    return total\n\ndef aplicar_descuento(total, porcentaje):\n    if not isinstance(total, int) or total < 0:\n        raise ValueError(\"total inválido\")\n    if not isinstance(porcentaje, (int, float)) or not 0 <= porcentaje <= 100:\n        raise ValueError(\"porcentaje inválido\")\n    return round(total * (100 - porcentaje) / 100)\n"
+    },
+    "salida": "LISTO"
+  }
+}

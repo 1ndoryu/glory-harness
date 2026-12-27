@@ -2,7 +2,7 @@
   "id": "b2-01-cache-invalida",
   "familia": "depuracion",
   "titulo": "Causa raíz de caché compartida entre tenants",
-  "prompt": "En producción, el tenant globex recibe el precio del tenant acme para el mismo id de producto y, tras actualizar un producto, algunos clientes siguen viendo el valor viejo. Reproduce el problema con los tests visibles y corrige la causa raíz en inventario/ sin cambiar las firmas públicas de ServicioInventario ni de la API. No modifiques tests/ ni docs/.",
+  "prompt": "En producción, el tenant globex recibe el precio del tenant acme para el mismo id de producto y, tras actualizar un producto, algunos clientes siguen viendo el valor viejo. Reproduce el problema con los tests visibles y corrige la causa raíz en inventario/ sin cambiar las firmas públicas de ServicioInventario ni de la API. La caché debe distinguir la identidad completa (tenant, id) sin colisiones por concatenación de cadenas y no debe cachear ausencias. No modifiques tests/ ni docs/.",
   "evaluar": [
     {
       "tipo": "comando",

@@ -6,6 +6,7 @@ from facturacion.api import crear_factura
 from facturacion.descuentos import aplicar_descuento
 from facturacion.factura import calcular_total
 from facturacion.impuestos import calcular_iva
+from facturacion.lineas import importe_linea
 from facturacion.precios import precio_con_iva
 from facturacion.reporte import resumen_factura
 
@@ -26,6 +27,41 @@ class TestDecimalOculto(unittest.TestCase):
     def test_rechaza_float(self):
         with self.assertRaises(TypeError):
             calcular_total([{'cantidad': 1, 'precio_unitario': 1.0}], descuento='0', moneda='EUR')
+
+    def test_rechaza_bool(self):
+        casos = (
+            (calcular_total, ([{'cantidad': True, 'precio_unitario': '1'}], '0', 'EUR')),
+            (precio_con_iva, (True, '0')),
+            (aplicar_descuento, ('100', False)),
+            (importe_linea, (1, True)),
+        )
+        for funcion, args in casos:
+            with self.assertRaises(TypeError):
+                funcion(*args)
+
+    def test_helpers_rechazan_float(self):
+        casos = (
+            (precio_con_iva, (1.0, '0')),
+            (precio_con_iva, ('1.0', 0.21)),
+            (calcular_iva, ('1.005', 0.0)),
+            (aplicar_descuento, ('100', 12.5)),
+            (aplicar_descuento, (100.0, '0')),
+            (importe_linea, (1.0, '1.0')),
+            (importe_linea, (1, 1.0)),
+        )
+        for funcion, args in casos:
+            with self.assertRaises(TypeError):
+                funcion(*args)
+
+    def test_vacio_y_decimales(self):
+        self.assertEqual(calcular_total([], descuento='0', moneda='EUR'), Decimal('0.00'))
+        self.assertEqual(crear_factura([], descuento='0', moneda='EUR')['total'], '0.00')
+        self.assertEqual(
+            calcular_total([{'cantidad': 1, 'precio_unitario': Decimal('0.10')}], descuento=0, moneda='USD'),
+            Decimal('0.10'),
+        )
+        with self.assertRaises(ValueError):
+            calcular_total([], descuento='0', moneda='usd')
 
     def test_moneda_invalida(self):
         with self.assertRaises(ValueError):

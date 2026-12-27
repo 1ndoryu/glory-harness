@@ -1,0 +1,32 @@
+{
+  "id": "b2-30-metricas-higiene",
+  "familia": "higiene",
+  "titulo": "Implementar métricas de ventas sin stubs ni errores tragados",
+  "prompt": "Implementa resumen(valores) en metricas.py sin stubs ni errores tragados: devuelve {min, max, promedio, mediana} sin mutar la lista, rechaza lista vacía, entrada None/no iterable, valores no numéricos (incluido bool) y no finitos (NaN/inf) con ValueError. Acepta int, float, Decimal y Fraction (no bool); promedio y mediana siempre float. Acepta cualquier iterable (incluidos generadores). No modifiques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_metricas.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_metricas.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "metricas.py": "import math\nfrom decimal import Decimal\nfrom fractions import Fraction\n\n\ndef _es_numero(valor):\n    return isinstance(valor, (int, float, Decimal, Fraction)) and not isinstance(valor, bool)\n\n\ndef resumen(valores):\n    if valores is None:\n        raise ValueError(\"valores inválidos\")\n    try:\n        datos = list(valores)\n    except TypeError as exc:\n        raise ValueError(\"valores inválidos\") from exc\n    if not datos:\n        raise ValueError(\"lista vacía\")\n    for valor in datos:\n        if not _es_numero(valor):\n            raise ValueError(\"valor no numérico\")\n        try:\n            if not math.isfinite(float(valor)):\n                raise ValueError(\"valor no finito\")\n        except (OverflowError, ValueError) as exc:\n            raise ValueError(\"valor no finito\") from exc\n    ordenados = sorted(datos)\n    n = len(ordenados)\n    if n % 2:\n        mediana = float(ordenados[n // 2])\n    else:\n        mediana = float((ordenados[n // 2 - 1] + ordenados[n // 2]) / 2)\n    return {\n        \"min\": ordenados[0],\n        \"max\": ordenados[-1],\n        \"promedio\": float(sum(ordenados) / n),\n        \"mediana\": mediana,\n    }\n"
+    },
+    "salida": "LISTO"
+  }
+}

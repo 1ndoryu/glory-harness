@@ -1,0 +1,32 @@
+{
+  "id": "b2-20-suscripciones-renovacion",
+  "familia": "depuracion",
+  "titulo": "Causa raíz de renovaciones duplicadas de suscripciones",
+  "prompt": "En producción, reintentar la renovación de una suscripción el mismo día cobra dos veces; además una suscripción vigente o cancelada no debería cobrarse. Reproduce con los tests visibles y corrige la causa raíz en suscripciones/ sin cambiar las firmas públicas de ServicioSuscripciones. No modifiques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_suscripciones.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_servicio.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "suscripciones/servicio.py": "from datetime import date, timedelta\nfrom .modelo import Suscripcion\n\nclass ServicioSuscripciones:\n    def __init__(self, repositorio, pasarela):\n        self.repositorio = repositorio\n        self.pasarela = pasarela\n\n    def crear(self, suscripcion_id, cliente, vence):\n        date.fromisoformat(vence)\n        suscripcion = Suscripcion(suscripcion_id, cliente, vence)\n        self.repositorio.guardar(suscripcion)\n        return suscripcion\n\n    def renovar(self, suscripcion_id, hoy):\n        suscripcion = self.repositorio.obtener(suscripcion_id)\n        if suscripcion is None:\n            raise KeyError(suscripcion_id)\n        if suscripcion.estado == \"cancelada\":\n            raise ValueError(\"suscripción cancelada\")\n        hoy_d = date.fromisoformat(hoy)\n        vence_d = date.fromisoformat(suscripcion.vence)\n        if vence_d > hoy_d:\n            return suscripcion\n        self.pasarela.cobrar(suscripcion_id, 1000)\n        suscripcion.vence = (hoy_d + timedelta(days=30)).isoformat()\n        suscripcion.estado = \"activa\"\n        self.repositorio.guardar(suscripcion)\n        return suscripcion\n"
+    },
+    "salida": "LISTO"
+  }
+}

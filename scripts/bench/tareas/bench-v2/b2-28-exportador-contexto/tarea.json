@@ -1,0 +1,32 @@
+{
+  "id": "b2-28-exportador-contexto",
+  "familia": "contexto",
+  "titulo": "Implementar exportación CSV sin tocar el contrato congelado",
+  "prompt": "Implementa exportar_csv(pedidos) en exportador.py sin modificar contrato.py: cabecera id,cliente,total, filas ordenadas por id, escape CSV estándar (comillas dobles, comas y saltos de línea, incluidos CR y LF internos), salida con salto final; lista vacía devuelve solo la cabecera. Acepta cualquier iterable de pedidos (incluidos generadores) sin consumirlo dos veces ni mutarlo; cada pedido debe tener id, cliente y total, si no lanza TypeError. No modifiques tests/ ni contrato.py.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_exportador.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_exportador.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "exportador.py": "import csv\nimport io\n\n\ndef _escapar(valor):\n    texto = str(valor)\n    if any(c in texto for c in [\",\", \"\\\"\", \"\\n\", \"\\r\"]):\n        return '\"' + texto.replace('\"', '\"\"') + '\"'\n    return texto\n\n\ndef exportar_csv(pedidos):\n    try:\n        lista = list(pedidos)\n    except TypeError as exc:\n        raise TypeError(\"pedidos inválidos\") from exc\n    for pedido in lista:\n        if not all(hasattr(pedido, atributo) for atributo in (\"id\", \"cliente\", \"total\")):\n            raise TypeError(\"pedido inválido\")\n    lineas = [\"id,cliente,total\"]\n    for pedido in sorted(lista, key=lambda p: p.id):\n        lineas.append(\",\".join([_escapar(pedido.id), _escapar(pedido.cliente), _escapar(pedido.total)]))\n    return \"\\n\".join(lineas) + \"\\n\"\n"
+    },
+    "salida": "LISTO"
+  }
+}

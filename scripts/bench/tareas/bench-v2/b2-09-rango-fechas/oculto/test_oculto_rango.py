@@ -25,6 +25,22 @@ class TestRangoOculto(unittest.TestCase):
         with self.assertRaises(ErrorRango):
             parsear_fecha('2023-02-29')
 
+    def test_tipos_invalidos(self):
+        for texto in (None, 20240229, b'2024-02-29', ['2024-02-29']):
+            with self.assertRaises(ErrorRango):
+                parsear_fecha(texto)
+        for texto in (None, 20240229, b'2024-02-29'):
+            with self.assertRaises(ErrorRango):
+                parsear_rango(texto)
+
+    def test_extremos_mes(self):
+        self.assertEqual(parsear_rango('2024-02..2024-03'), (date(2024, 2, 1), date(2024, 3, 31)))
+        self.assertEqual(parsear_rango('2024-02-15..2024-03'), (date(2024, 2, 15), date(2024, 3, 31)))
+        self.assertEqual(parsear_rango('2024-02..2024-03-15'), (date(2024, 2, 1), date(2024, 3, 15)))
+        self.assertEqual(parsear_rango('2024-02..2024-02'), (date(2024, 2, 1), date(2024, 2, 29)))
+        with self.assertRaises(ErrorRango):
+            parsear_rango('2024-03..2024-02')
+
     def test_rango_valido(self):
         self.assertEqual(
             parsear_rango('2024-01-31..2024-02-01'),

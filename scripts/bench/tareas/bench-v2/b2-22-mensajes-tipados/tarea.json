@@ -1,0 +1,34 @@
+{
+  "id": "b2-22-mensajes-tipados",
+  "familia": "refactor",
+  "titulo": "Migrar notificaciones de strings a Mensaje tipado",
+  "prompt": "mensajes/render.py devuelve strings sueltos y no valida datos faltantes. Migra el contrato a una dataclass Mensaje(tipo, texto) inmutable (frozen) en mensajes/modelo.py que valida en __post_init__ que tipo y texto sean strings no vacíos (ValueError); haz que renderizar devuelva Mensaje y valide que datos sea un dict, que nombre/enlace existan y sean strings no vacíos (ValueError en caso contrario), añade el tipo 'alerta' con datos titulo y detalle (ambos strings no vacíos) que produce 'Alerta: <titulo> - <detalle>', y adapta enviar para conservar el dict {tipo, texto}. No modifiques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_mensajes.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_app.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "mensajes/modelo.py": "from dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Mensaje:\n    tipo: str\n    texto: str\n\n    def __post_init__(self):\n        if not isinstance(self.tipo, str) or not self.tipo.strip():\n            raise ValueError(\"tipo inválido\")\n        if not isinstance(self.texto, str) or not self.texto.strip():\n            raise ValueError(\"texto inválido\")\n",
+      "mensajes/render.py": "from .modelo import Mensaje\n\n\ndef _dato(datos, clave):\n    if not isinstance(datos, dict):\n        raise ValueError(\"datos inválidos\")\n    if clave not in datos:\n        raise ValueError(f\"falta {clave}\")\n    valor = datos[clave]\n    if not isinstance(valor, str) or not valor.strip():\n        raise ValueError(f\"{clave} inválido\")\n    return valor\n\n\ndef renderizar(tipo, datos):\n    if tipo == \"bienvenida\":\n        nombre = _dato(datos, \"nombre\")\n        return Mensaje(tipo, f\"Hola {nombre}, bienvenido\")\n    if tipo == \"reset\":\n        enlace = _dato(datos, \"enlace\")\n        return Mensaje(tipo, f\"Restablece tu clave: {enlace}\")\n    if tipo == \"alerta\":\n        titulo = _dato(datos, \"titulo\")\n        detalle = _dato(datos, \"detalle\")\n        return Mensaje(tipo, f\"Alerta: {titulo} - {detalle}\")\n    raise ValueError(\"tipo desconocido\")\n",
+      "mensajes/app.py": "from .render import renderizar\n\ndef enviar(tipo, datos):\n    mensaje = renderizar(tipo, datos)\n    return {\"tipo\": mensaje.tipo, \"texto\": mensaje.texto}\n"
+    },
+    "salida": "LISTO"
+  }
+}

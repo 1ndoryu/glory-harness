@@ -2,7 +2,7 @@
   "id": "b2-13-facturacion-duplicada",
   "familia": "depuracion",
   "titulo": "Causa raíz de cobro y auditoría duplicados al reintentar",
-  "prompt": "En producción, cada factura genera dos cargos y dos entradas de auditoría cuando el cliente reintenta tras un timeout; el primer intento sí se guardó. Reproduce con los tests visibles y corrige la causa raíz en facturacion/ sin cambiar las firmas públicas de ServicioFacturacion ni de la API. No modifiques tests/ ni docs/.",
+  "prompt": "En producción, cada factura genera dos cargos y dos entradas de auditoría cuando el cliente reintenta tras un timeout; el primer intento sí se guardó. Reproduce con los tests visibles y corrige la causa raíz en facturacion/ sin cambiar las firmas públicas de ServicioFacturacion ni de la API. El reintento debe ser idempotente incluso con instancias nuevas de ServicioFacturacion, la pasarela debe conservar el primer cobro si se repite con otro monto y listar() devuelve los cobros ordenados por factura_id. No modifiques tests/ ni docs/.",
   "evaluar": [
     {
       "tipo": "comando",

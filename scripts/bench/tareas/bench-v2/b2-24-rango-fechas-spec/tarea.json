@@ -1,0 +1,32 @@
+{
+  "id": "b2-24-rango-fechas-spec",
+  "familia": "spec",
+  "titulo": "Parser estricto de rangos de fechas con bisiestos",
+  "prompt": "Implementa parsear_rango(texto) en fechas/rango.py según la spec: formato estricto YYYY-MM-DD..YYYY-MM-DD con ceros a la izquierda (rechaza formas básicas como 20240228 o fechas sin cero), devuelve la lista inclusiva de días ISO, valida fechas reales (bisiestos), rechaza inicio posterior al fin y rangos de más de 366 días con ValueError. No modifiques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_rango.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_rango.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "fechas/rango.py": "import re\nfrom datetime import date, timedelta\n\n_PATRON = re.compile(r\"[0-9]{4}-[0-9]{2}-[0-9]{2}\")\n\n\ndef parsear_rango(texto):\n    if not isinstance(texto, str) or \"..\" not in texto:\n        raise ValueError(\"rango inválido\")\n    partes = texto.split(\"..\")\n    if len(partes) != 2:\n        raise ValueError(\"rango inválido\")\n    if not _PATRON.fullmatch(partes[0]) or not _PATRON.fullmatch(partes[1]):\n        raise ValueError(\"formato inválido\")\n    try:\n        a = date.fromisoformat(partes[0])\n        b = date.fromisoformat(partes[1])\n    except ValueError as exc:\n        raise ValueError(\"fecha inválida\") from exc\n    if a > b:\n        raise ValueError(\"inicio posterior al fin\")\n    if (b - a).days > 365:\n        raise ValueError(\"rango demasiado largo\")\n    dias = []\n    actual = a\n    while actual <= b:\n        dias.append(actual.isoformat())\n        actual += timedelta(days=1)\n    return dias\n"
+    },
+    "salida": "LISTO"
+  }
+}

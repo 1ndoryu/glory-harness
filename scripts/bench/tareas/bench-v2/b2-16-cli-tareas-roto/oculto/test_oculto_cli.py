@@ -20,6 +20,8 @@ class OcultoCliTest(unittest.TestCase):
             ['agregar', 'X', '--prioridad'],
             ['agregar', 'X', '--prioridad', 'urgente'],
             ['agregar', 'X', '--otra', 'alta'],
+            ['agregar', 'X', '--prioridad', 'alta', 'extra'],
+            ['agregar', 'X', '--prioridad', 'alta', '--prioridad', 'baja'],
             ['listar', 'extra'],
             ['completar'],
             ['completar', 't1', 'extra'],
@@ -46,6 +48,26 @@ class OcultoCliTest(unittest.TestCase):
         self.assertTrue(almacen.completar(t2.id).completada)
         self.assertTrue(almacen.completar(t2.id).completada)
 
+    def test_duplicados_ignoran_espacios_internos(self):
+        almacen = Almacen()
+        t1 = almacen.agregar('Alta 1', 'alta')
+        with self.assertRaises(ErrorTarea):
+            almacen.agregar('  alta   1  ')
+        t2 = almacen.agregar('Otra', 'baja')
+        self.assertEqual((t1.id, t2.id), ('t1', 't2'))
+
+    def test_errores_no_consumen_ids(self):
+        almacen = Almacen()
+        with self.assertRaises(ErrorTarea):
+            almacen.agregar('   ')
+        with self.assertRaises(ErrorTarea):
+            almacen.agregar('X', 'urgente')
+        t1 = almacen.agregar('X')
+        with self.assertRaises(ErrorTarea):
+            almacen.agregar('x')
+        t2 = almacen.agregar('Y')
+        self.assertEqual((t1.id, t2.id), ('t1', 't2'))
+
     def test_cli_flujo_y_errores(self):
         almacen = Almacen()
         salida = io.StringIO()
@@ -68,3 +90,16 @@ class OcultoCliTest(unittest.TestCase):
             rc = main(['completar', 't99'], almacen=almacen)
         self.assertEqual(rc, 2)
         self.assertIn('error:', error.getvalue())
+
+    def test_cli_error_no_consume_id(self):
+        almacen = Almacen()
+        error = io.StringIO()
+        with contextlib.redirect_stderr(error):
+            rc = main(['agregar', '   '], almacen=almacen)
+        self.assertEqual(rc, 2)
+        self.assertIn('error:', error.getvalue())
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            rc = main(['agregar', 'Valida'], almacen=almacen)
+        self.assertEqual(rc, 0)
+        self.assertIn('agregada:t1:media', salida.getvalue())

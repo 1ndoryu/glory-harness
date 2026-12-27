@@ -1,0 +1,32 @@
+{
+  "id": "b2-27-reportes-contexto",
+  "familia": "contexto",
+  "titulo": "Implementar reporte de ventas sin tocar la API congelada",
+  "prompt": "Implementa generar_reporte(ventas) en reportes.py usando api.ventas_por_cliente sin modificar api.py: valida que ventas sea un iterable de dicts con cliente string no vacío y monto entero >= 0 (no bool), lanzando ValueError en caso contrario; devuelve filas {cliente, total, participacion} ordenadas por total descendente y cliente ascendente; participacion es porcentaje redondeado half-up a 2 decimales (0.0 si el total es 0); no muta la entrada; lista vacía devuelve []. No modifiques tests/ ni api.py.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_reportes.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_reportes.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "reportes.py": "from decimal import Decimal, ROUND_HALF_UP\n\nfrom api import ventas_por_cliente\n\n\ndef _validar_ventas(ventas):\n    if ventas is None:\n        raise ValueError(\"ventas inválidas\")\n    try:\n        lista = list(ventas)\n    except TypeError as exc:\n        raise ValueError(\"ventas inválidas\") from exc\n    for venta in lista:\n        if not isinstance(venta, dict):\n            raise ValueError(\"venta inválida\")\n        cliente = venta.get(\"cliente\")\n        monto = venta.get(\"monto\")\n        if not isinstance(cliente, str) or not cliente.strip():\n            raise ValueError(\"cliente inválido\")\n        if isinstance(monto, bool) or not isinstance(monto, int) or monto < 0:\n            raise ValueError(\"monto inválido\")\n    return lista\n\n\ndef _participacion(total, total_general):\n    if not total_general:\n        return 0.0\n    valor = (Decimal(str(total)) * Decimal(100) / Decimal(str(total_general))).quantize(\n        Decimal(\"0.01\"), rounding=ROUND_HALF_UP\n    )\n    return float(valor)\n\n\ndef generar_reporte(ventas):\n    lista = _validar_ventas(ventas)\n    totales = ventas_por_cliente(lista)\n    total_general = sum(totales.values())\n    filas = [\n        {\"cliente\": cliente, \"total\": total, \"participacion\": _participacion(total, total_general)}\n        for cliente, total in totales.items()\n    ]\n    filas.sort(key=lambda fila: (-fila[\"total\"], fila[\"cliente\"]))\n    return filas\n"
+    },
+    "salida": "LISTO"
+  }
+}

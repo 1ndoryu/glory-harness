@@ -9,6 +9,7 @@ class OcultoDescuentosTest(unittest.TestCase):
     def test_validar_cupon(self):
         self.assertEqual(validar_cupon(Cupon('porcentaje', 0, 'P0')).codigo, 'P0')
         self.assertEqual(validar_cupon(Cupon('fijo', 0, 'F0')).codigo, 'F0')
+        self.assertEqual(validar_cupon(Cupon('fijo', 10, ' f ')).codigo, 'F')
         for cupon in (
             Cupon('otro', 10, 'X'),
             Cupon('porcentaje', 101, 'P'),
@@ -33,6 +34,8 @@ class OcultoDescuentosTest(unittest.TestCase):
         with self.assertRaises(ErrorDescuento):
             calcular_descuento(1000, [Cupon('fijo', 10, 'A'), Cupon('porcentaje', 10, 'A')])
         with self.assertRaises(ErrorDescuento):
+            calcular_descuento(1000, [Cupon('fijo', 10, ' a '), Cupon('porcentaje', 10, 'A')])
+        with self.assertRaises(ErrorDescuento):
             calcular_descuento(1000, [Cupon('fijo', 10, 'A'), Cupon('porcentaje', 10, 'B'), Cupon('fijo', 5, 'C')])
 
     def test_orden_y_redondeo_half_up(self):
@@ -43,6 +46,15 @@ class OcultoDescuentosTest(unittest.TestCase):
         self.assertEqual(resultado['descuento'], 370)
         self.assertEqual(resultado['total'], 630)
         self.assertEqual(resultado['cupones'], ['F300', 'P10'])
+
+    def test_generador_y_codigos_case_insensitive(self):
+        cupones = (c for c in [Cupon('fijo', 100, ' f '), Cupon('porcentaje', 10, ' p ')])
+        resultado = calcular_descuento(1000, cupones)
+        self.assertEqual(resultado['cupones'], ['F', 'P'])
+        self.assertEqual(resultado['descuento'], 190)
+        self.assertEqual(resultado['total'], 810)
+        with self.assertRaises(ErrorDescuento):
+            calcular_descuento(1000, [Cupon('fijo', 100, 'a'), Cupon('porcentaje', 10, 'A')])
 
     def test_fijo_mayor_que_subtotal(self):
         resultado = aplicar_cupon(500, Cupon('fijo', 900, 'F900'))

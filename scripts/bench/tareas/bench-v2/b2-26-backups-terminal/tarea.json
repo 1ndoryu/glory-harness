@@ -1,0 +1,33 @@
+{
+  "id": "b2-26-backups-terminal",
+  "familia": "terminal",
+  "titulo": "Reparar CLI de backups y orden de listado",
+  "prompt": "La CLI de backups en backups/ no ordena los archivos, copia archivos ocultos y no maneja origen inexistente. Corrige servicio.py y cli.py según la spec: crear_backup ignora nombres que empiezan por punto y subdirectorios, devuelve la lista ordenada; listar_backups devuelve nombres de archivos ordenados (ignora ocultos y subdirectorios); main devuelve 1 si el origen no existe y 2 con argumentos inválidos. No modifiques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_backups.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_cli.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "backups/servicio.py": "import os\nimport shutil\n\ndef crear_backup(origen, destino):\n    if not os.path.isdir(origen):\n        raise FileNotFoundError(origen)\n    os.makedirs(destino, exist_ok=True)\n    copiados = []\n    for nombre in sorted(os.listdir(origen)):\n        if nombre.startswith(\".\"):\n            continue\n        ruta = os.path.join(origen, nombre)\n        if os.path.isfile(ruta):\n            shutil.copy2(ruta, os.path.join(destino, nombre))\n            copiados.append(nombre)\n    return copiados\n\ndef listar_backups(destino):\n    if not os.path.isdir(destino):\n        return []\n    return sorted(\n        n for n in os.listdir(destino)\n        if not n.startswith(\".\") and os.path.isfile(os.path.join(destino, n))\n    )\n",
+      "backups/cli.py": "from .servicio import crear_backup, listar_backups\n\ndef main(argv):\n    if not argv:\n        return 2\n    if argv[0] == \"crear\" and len(argv) == 3:\n        try:\n            creados = crear_backup(argv[1], argv[2])\n        except FileNotFoundError:\n            return 1\n        print(\"creados:\" + \",\".join(creados))\n        return 0\n    if argv[0] == \"listar\" and len(argv) == 2:\n        for nombre in listar_backups(argv[1]):\n            print(nombre)\n        return 0\n    return 2\n"
+    },
+    "salida": "LISTO"
+  }
+}

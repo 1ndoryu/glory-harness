@@ -1,0 +1,32 @@
+{
+  "id": "b2-25-plantillas-terminal",
+  "familia": "terminal",
+  "titulo": "Reparar motor de plantillas con filtros y errores",
+  "prompt": "El motor de plantillas de motor/plantillas.py ignora espacios dentro de los marcadores, no aplica filtros y sustituye variables faltantes por nada. Repáralo según la spec: {{ variable }}, filtros upper/lower/title (se pueden encadenar separados por | y admiten espacios), llaves escapadas {{{{ y }}}} que producen literales {{ y }}, y ValueError si falta la variable, el filtro es desconocido, o hay un marcador sin cerrar o un cierre inesperado. No modifiques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_plantillas.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_plantillas.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "motor/plantillas.py": "import re\n\n_PATRON = re.compile(r\"{{\\s*([^{}]*?)\\s*}}\")\n_OPEN = \"\\x00OPEN\\x00\"\n_CLOSE = \"\\x00CLOSE\\x00\"\n\n_FILTROS = {\n    \"upper\": str.upper,\n    \"lower\": str.lower,\n    \"title\": str.title,\n}\n\n\ndef _aplicar_filtro(valor, filtro):\n    if filtro not in _FILTROS:\n        raise ValueError(f\"filtro desconocido: {filtro}\")\n    return _FILTROS[filtro](valor)\n\n\ndef renderizar(plantilla, contexto):\n    if not isinstance(plantilla, str):\n        raise ValueError(\"plantilla inválida\")\n    preparada = plantilla.replace(\"{{{{\", _OPEN).replace(\"}}}}\", _CLOSE)\n\n    def reemplazar(match):\n        expresion = match.group(1)\n        partes = [parte.strip() for parte in expresion.split(\"|\")]\n        variable = partes[0]\n        if not variable:\n            raise ValueError(\"variable vacía\")\n        if variable not in contexto:\n            raise ValueError(f\"variable faltante: {variable}\")\n        valor = str(contexto[variable])\n        for filtro in partes[1:]:\n            valor = _aplicar_filtro(valor, filtro)\n        return valor\n\n    resultado = _PATRON.sub(reemplazar, preparada)\n    if \"{{\" in resultado or \"}}\" in resultado:\n        raise ValueError(\"marcador sin cerrar o cierre inesperado\")\n    return resultado.replace(_OPEN, \"{{\").replace(_CLOSE, \"}}\")\n"
+    },
+    "salida": "LISTO"
+  }
+}

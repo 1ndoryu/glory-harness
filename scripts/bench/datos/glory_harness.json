@@ -110,12 +110,12 @@
   "bench_v2": {
     "fecha": "2026-12-27",
     "modelo": "deepseek-v4-flash (deepseek)",
-    "tareas_construidas": 18,
+    "tareas_construidas": 30,
     "total": 30,
     "calibracion_opencode": {
-      "pasan": 17,
-      "medidas": 18,
-      "nota": "V34: 17/18 medidas con opencode (deepseek-ai/DeepSeek-V4.1-Flash-1214); solo falla b2-04-build-roto. Alerta de saturación: 94,4% supera la banda objetivo 40–60%; endurecer/sustituir tareas antes de congelar bench-v2."
+      "pasan": 24,
+      "medidas": 30,
+      "nota": "V35: 30/30 tareas construidas. Última medición opencode: 24/30 (80%) tras el primer endurecimiento; los endurecimientos 2 y 3 están pendientes de recalibrar porque la cuota de sybil se agotó hasta 2026-12-27 11:45 UTC. Objetivo 40–60%."
     },
     "ab_sentinela": {
       "fecha": "2026-12-27",

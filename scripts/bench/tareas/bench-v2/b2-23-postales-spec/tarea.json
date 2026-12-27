@@ -1,0 +1,32 @@
+{
+  "id": "b2-23-postales-spec",
+  "familia": "spec",
+  "titulo": "Validador estricto de códigos postales",
+  "prompt": "Implementa validar_codigo(codigo) en postales/validador.py según la spec: acepta un string, recorta espacios exteriores, exige exactamente 5 dígitos ASCII (no vale fullwidth ni otros alfabetos) y que los dos primeros formen una provincia entre 01 y 52; devuelve el código limpio y lanza ValueError si no cumple. No modifiques tests/.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_postales.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_validador.py"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "postales/validador.py": "def validar_codigo(codigo):\n    if not isinstance(codigo, str):\n        raise ValueError(\"código inválido\")\n    limpio = codigo.strip()\n    if len(limpio) != 5 or not limpio.isascii() or not limpio.isdigit():\n        raise ValueError(\"código inválido\")\n    provincia = int(limpio[:2])\n    if not 1 <= provincia <= 52:\n        raise ValueError(\"provincia inválida\")\n    return limpio\n"
+    },
+    "salida": "LISTO"
+  }
+}
