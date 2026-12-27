@@ -180,6 +180,8 @@ class JcodeBench(unittest.TestCase):
         self.assertIn("spec.md", p)
         self.assertIn("submission/solve.c", p)
         self.assertIn("DEBES editar", p)
+        self.assertIn("file_read", p)
+        self.assertIn("file_write", p)
         self.assertIn("./grade", p)
 
     def test_tareas_en_repo_detecta_grade(self):

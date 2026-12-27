@@ -61,17 +61,18 @@ def preparar_workspace(repo, tarea, destino):
 def prompt_jcode(tarea):
     return (
         f"Estás resolviendo la tarea `{tarea}` de jcode-bench.\n"
-        "Lee `spec.md` en este workspace y optimiza `submission/solve.c` para minimizar\n"
-        "el coste de instrucciones manteniendo verde el gate exhaustivo de corrección.\n"
-        "DEBES editar `submission/solve.c` (o añadir archivos bajo `submission/`) y ejecutar\n"
-        "`./grade` después de cada edición. No te detengas solo tras leer o analizar: una\n"
-        "entrega que no cambia `submission/solve.c` puntúa 0.\n"
-        "Ejecuta `./grade` para verificar y medir; itera mientras ayude. Si una optimización\n"
-        "no mejora la puntuación, revírtela y prueba otra. Busca una puntuación positiva y\n"
-        "sigue iterando hasta que `./grade` la reporte o hayas probado al menos tres\n"
-        "optimizaciones distintas.\n"
-        "Edita solo archivos bajo `submission/`. Cuando termines, ejecuta `./grade` una\n"
-        "última vez y responde con la puntuación final.\n"
+        "Empieza llamando a la tool `file_read` con `ruta: \"spec.md\"` para leer la especificación.\n"
+        "Luego lee `submission/solve.c` con `file_read`.\n"
+        "Optimiza `submission/solve.c` para minimizar el coste de instrucciones manteniendo verde\n"
+        "el gate exhaustivo de corrección.\n"
+        "DEBES editar `submission/solve.c` (o añadir archivos bajo `submission/`) usando `file_write`\n"
+        "o `file_patch`, y ejecutar `./grade` con la tool `comando` después de cada edición. No te\n"
+        "detengas solo tras leer o analizar: una entrega que no cambia `submission/solve.c` puntúa 0.\n"
+        "Ejecuta `./grade` para verificar y medir; itera mientras ayude. Si una optimización no\n"
+        "mejora la puntuación, revírtela y prueba otra. Busca una puntuación positiva y sigue\n"
+        "iterando hasta que `./grade` la reporte o hayas probado al menos tres optimizaciones distintas.\n"
+        "Edita solo archivos bajo `submission/`. Cuando termines, ejecuta `./grade` una última vez\n"
+        "y responde con la puntuación final.\n"
     )
 
 
