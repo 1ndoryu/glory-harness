@@ -176,6 +176,7 @@ def ejecutar_agente(args, ws, prompt):
         "ok": bool(dato.get("ok", r.returncode == 0)),
         "error": "" if r.returncode == 0 else (r.stderr or "").strip()[-300:],
         "uso": uso,
+        "texto": dato.get("texto") or "",
         "tiempo_s": dt,
     }
 
@@ -198,6 +199,7 @@ def correr_tarea(args, tarea, repo):
             "id": tarea,
             "ok": bool(agente.get("ok") and grade.get("ok")),
             "error": agente.get("error") or grade.get("error") or "",
+            "respuesta": (agente.get("texto") or "").strip()[:600],
             "score_final": resumen["final"],
             "score_peak": resumen["peak"],
             "grades": resumen["grades"],
