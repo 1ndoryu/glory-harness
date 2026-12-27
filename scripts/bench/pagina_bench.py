@@ -258,6 +258,7 @@ def generar_html():
         f'<p class="pending-line">glory-harness: <strong>no implementado</strong> (feature gap).</p>'
     ).replace(",", " ")
 
+    bv2 = gh.get("bench_v2")
     resumen = "".join([
         chip("win", "Prompt 172 vs 194 tok"),
         chip("loss", "Tools 5 014 vs 4 486 tok"),
@@ -266,9 +267,38 @@ def generar_html():
         chip("win", "Arranque 4 vs 11 ms"),
         chip("loss", "bench-v1 9/10 vs opencode 10/10"),
         chip("loss", "Caché 75.8% vs opencode 82.4%"),
+        chip("pending", f"bench-v2 {bv2['tareas_construidas']}/{bv2['total']} tareas" if bv2 else "bench-v2 pendiente"),
+        chip("win", f"A/B sentinela ON {bv2['ab_sentinela']['on']['pasan']}/{bv2['ab_sentinela']['tareas']} vs OFF {bv2['ab_sentinela']['off']['pasan']}/{bv2['ab_sentinela']['tareas']}" if bv2 else "A/B sentinela pendiente"),
         chip("pending", "Optimización jcode-bench: pendiente V41"),
         chip("pending", "Confianza / hill-climbability: gap"),
     ])
+
+    bench_v2_html = ""
+    if bv2:
+        ab = bv2["ab_sentinela"]
+        off, on = ab["off"], ab["on"]
+        bench_v2_html = (
+            '<h2 style="font-size:18px;margin:28px 0 12px">Bench propio · bench-v2</h2>'
+            f'<p class="sub">Modelo común: {esc(bv2["modelo"])}; {bv2["tareas_construidas"]}/{bv2["total"]} tareas construidas; {esc(bv2["fecha"])}. '
+            f'Calibración opencode: {bv2["calibracion_opencode"]["pasan"]}/{bv2["calibracion_opencode"]["medidas"]} medidas.</p>'
+            '<div class="grid2">'
+            + tarjeta("Tareas construidas", "bench-v2 · 30 tareas", barras([
+                {"nombre": "glory-harness", "valor": bv2["tareas_construidas"], "nota": bv2["calibracion_opencode"]["nota"]},
+            ], unidad="/30", max_val=30, decimales=0, ordenar=False))
+            + tarjeta("A/B sentinela · tareas resueltas", f'{ab["tareas"]} tareas · 1 repetición · {ab["modelo"]}', barras([
+                {"nombre": "sentinela OFF", "valor": off["pasan"], "nota": ab["nota"]},
+                {"nombre": "sentinela ON", "valor": on["pasan"], "nota": ab["nota"]},
+            ], unidad=f'/{ab["tareas"]}', max_val=ab["tareas"], decimales=0, ordenar=False))
+            + tarjeta("A/B sentinela · tokens de prompt", "prompt total (incluye caché)", barras([
+                {"nombre": "sentinela OFF", "valor": off["tokens_prompt"]},
+                {"nombre": "sentinela ON", "valor": on["tokens_prompt"]},
+            ], decimales=0, ordenar=False))
+            + tarjeta("A/B sentinela · llamadas", "total", barras([
+                {"nombre": "sentinela OFF", "valor": off["llamadas"]},
+                {"nombre": "sentinela ON", "valor": on["llamadas"]},
+            ], decimales=0, ordenar=False))
+            + "</div>"
+        )
 
     html_doc = f"""<!doctype html>
 <html lang="es">
@@ -365,6 +395,8 @@ code {{ font-size: 12px; }}
 <h2 style="font-size:18px;margin:28px 0 12px">Bench propio · bench-v1</h2>
 <p class="sub">Modelo común: {esc(bv["modelo"])}; 10 tareas; {esc(bv["fecha"])}. glory-harness: {h["pasan"]}/{h["total"]} ({esc(h["nota"])}).</p>
 {bench_barras}
+
+{bench_v2_html}
 
 <h2 style="font-size:18px;margin:28px 0 12px">Confianza y hill-climbability (jcode)</h2>
 <div class="grid">

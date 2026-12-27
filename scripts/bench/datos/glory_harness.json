@@ -106,5 +106,46 @@
     "metodo": "mock local, 3 repeticiones, Linux colab-1, release",
     "tiempo_ms": 7,
     "rss_kb": 14464
+  },
+  "bench_v2": {
+    "fecha": "2026-12-27",
+    "modelo": "deepseek-v4-flash (deepseek)",
+    "tareas_construidas": 18,
+    "total": 30,
+    "calibracion_opencode": {
+      "pasan": 8,
+      "medidas": 18,
+      "nota": "V33: 8/18 medidas con opencode (deepseek-ai/DeepSeek-V4.1-Flash-1214), todas PASA 1/1; faltan 12 tareas por construir y calibrar hasta ~15/30."
+    },
+    "ab_sentinela": {
+      "fecha": "2026-12-27",
+      "modelo": "deepseek-v4-flash (deepseek)",
+      "tareas": 6,
+      "nota": "A/B a 1 repetición sobre b2-13..b2-18 (una tarea por familia), mismo modelo y razonamiento medium; sentinela opt-in ON vs OFF.",
+      "off": {
+        "pasan": 3,
+        "total": 6,
+        "pass@1": 0.5,
+        "tokens_prompt": 1848977,
+        "tokens_complecion": 34374,
+        "tokens_cache": 1145088,
+        "cache_ratio": 0.6193,
+        "llamadas": 229,
+        "tools": 270,
+        "tiempo_s": 294.78
+      },
+      "on": {
+        "pasan": 5,
+        "total": 6,
+        "pass@1": 0.8333,
+        "tokens_prompt": 1197546,
+        "tokens_complecion": 32622,
+        "tokens_cache": 686080,
+        "cache_ratio": 0.5729,
+        "llamadas": 139,
+        "tools": 184,
+        "tiempo_s": 206.57
+      }
+    }
   }
 }
