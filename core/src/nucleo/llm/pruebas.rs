@@ -293,7 +293,6 @@ fn cuerpo_responses_sin_temperature_con_summary_auto() {
     ];
     let opciones = AiChatOptions {
         temperature: 0.2,
-        max_tokens: 512,
         reasoning_effort: Some("medium".into()),
         sesion_externa: None,
     };
@@ -303,7 +302,7 @@ fn cuerpo_responses_sin_temperature_con_summary_auto() {
     assert!(body.get("messages").is_none(), "sin messages");
     assert_eq!(body["reasoning"]["effort"], "medium");
     assert_eq!(body["reasoning"]["summary"], "auto");
-    assert_eq!(body["max_output_tokens"], 512);
+    assert!(body.get("max_output_tokens").is_none(), "sin max_output_tokens");
     assert_eq!(body["stream"], true);
     let input = body["input"].as_array().expect("input es array");
     assert_eq!(input.len(), 2);
@@ -327,7 +326,6 @@ fn cuerpo_responses_mapea_tool_calls_a_items() {
     resultado.tool_call_id = Some("call_1".into());
     let opciones = AiChatOptions {
         temperature: 0.2,
-        max_tokens: 512,
         reasoning_effort: None,
         sesion_externa: None,
     };
@@ -365,7 +363,7 @@ fn assistant_con_reasoning_content_lo_serializa_y_lo_omite_si_es_none() {
 }
 
 #[test]
-fn cuerpo_stream_solo_manda_reasoning_content_a_deepseek() {
+fn cuerpo_stream_manda_reasoning_content_a_deepseek_y_opencode_go() {
     use crate::llm::red::construir_cuerpo_stream;
     let mut mensaje = AiMessage::texto("assistant", "");
     mensaje.tool_calls = Some(vec![AiToolCall {
@@ -376,12 +374,58 @@ fn cuerpo_stream_solo_manda_reasoning_content_a_deepseek() {
     mensaje.reasoning_content = Some("pensamiento".into());
     let opciones = AiChatOptions {
         temperature: 0.2,
-        max_tokens: 512,
         reasoning_effort: None,
         sesion_externa: None,
     };
     let deepseek = construir_cuerpo_stream("deepseek", "deepseek-v4-flash", &[mensaje.clone()], &opciones, &[]);
     assert_eq!(deepseek["messages"][0]["reasoning_content"], "pensamiento");
+    let opencode = construir_cuerpo_stream("opencode-go", "hy4-flash", &[mensaje.clone()], &opciones, &[]);
+    assert_eq!(opencode["messages"][0]["reasoning_content"], "pensamiento");
     let groq = construir_cuerpo_stream("groq", "openai/gpt-oss-20b", &[mensaje], &opciones, &[]);
     assert!(groq["messages"][0].get("reasoning_content").is_none());
+    assert!(deepseek.get("max_tokens").is_none(), "sin max_tokens");
+    assert!(opencode.get("max_tokens").is_none(), "sin max_tokens");
+    assert!(groq.get("max_completion_tokens").is_none(), "sin max_completion_tokens");
+}
+
+#[test]
+fn cuerpo_stream_opencode_go_manda_none_tal_cual() {
+    use crate::llm::red::construir_cuerpo_stream;
+    let opciones = AiChatOptions {
+        temperature: 0.2,
+        reasoning_effort: Some("none".into()),
+        sesion_externa: None,
+    };
+    let body = construir_cuerpo_stream(
+        "opencode-go",
+        "hy4-flash",
+        &[AiMessage::texto("user", "hola")],
+        &opciones,
+        &[],
+    );
+    assert_eq!(body["reasoning_effort"], "none");
+}
+
+#[test]
+fn validar_mensajes_no_recorta_system_ni_user_con_historial_largo() {
+    let mut mensajes = vec![
+        AiMessage::texto("system", "sistema"),
+        AiMessage::texto("user", "haz algo"),
+    ];
+    for i in 0..20 {
+        let mut assistant = AiMessage::texto("assistant", "");
+        assistant.tool_calls = Some(vec![AiToolCall {
+            id: format!("call_{i}"),
+            nombre: "file_read".into(),
+            argumentos: serde_json::json!({}),
+        }]);
+        mensajes.push(assistant);
+        let mut tool = AiMessage::texto("tool", "ok");
+        tool.tool_call_id = Some(format!("call_{i}"));
+        mensajes.push(tool);
+    }
+    let result = validar_mensajes(mensajes).expect("debe validar");
+    assert_eq!(result.first().map(|m| m.role.as_str()), Some("system"));
+    assert_eq!(result.get(1).map(|m| m.role.as_str()), Some("user"));
+    assert_eq!(result.len(), 42);
 }

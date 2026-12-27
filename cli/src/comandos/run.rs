@@ -291,7 +291,7 @@ fn aplicar_opciones_al_config(config: &mut TurnoConfig, opciones: &OpcionesRun) 
      * (fail-closed: un typo no rompe el arranque; el proveedor usa su
      * default). `None` no se toca: el default de `TurnoConfig` es `None`. */
     if let Some(razonamiento) = opciones.razonamiento.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
-        if matches!(razonamiento, "low" | "medium" | "high") {
+        if matches!(razonamiento, "none" | "low" | "medium" | "high") {
             config.nivel_razonamiento = Some(razonamiento.to_string());
         }
     }

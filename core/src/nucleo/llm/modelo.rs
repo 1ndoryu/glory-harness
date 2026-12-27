@@ -278,7 +278,6 @@ pub struct AiStreamResult {
 #[derive(Debug, Clone)]
 pub struct AiChatOptions {
     pub temperature: f32,
-    pub max_tokens: u32,
     /// [318A-10 02-09-2026] Nivel de razonamiento del modelo (contrato OpenAI
     /// `reasoning_effort`): `low` | `medium` | `high`. `None` = no se envía
     /// (el proveedor usa su default). Lo decide el usuario en el panel del
@@ -386,13 +385,10 @@ fn reparar_id_tool(mensaje: &mut AiMessage, id_previo: &Option<String>) -> bool 
 pub(crate) fn validar_mensajes(mensajes: Vec<AiMessage>) -> Result<Vec<AiMessage>, Error> {
     let validos: Vec<AiMessage> = mensajes
         .into_iter()
-        .rev()
-        .take(25)
-        /* [27-08-2026] El rev().take(25) anterior dejaba el historial EN ORDEN
-         * INVERSO: el último mensaje enviado al proveedor era el más antiguo
-         * (system), y groq rechazaba con "last message role must be
-         * 'user'". Se vuelve a invertir para restaurar el orden cronológico. */
-        .rev()
+        /* [27-12-2026] Sin tope de 25 mensajes: el agente lo supera en
+         * seguida y el recorte tiraba system/user, dejando el historial
+         * empezando por assistant/tool y el proveedor respondia 400.
+         * El gestor de contexto ya compacta por presupuesto de tokens. */
         .filter(|mensaje| {
             /* [29-08-2026] El agente usa role `tool` (resultado de tool con
              * tool_call_id); sin él el modelo no ve el resultado y repite la

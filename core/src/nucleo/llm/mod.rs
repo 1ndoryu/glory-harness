@@ -297,11 +297,6 @@ impl LlmProviderService {
                 modelo,
                 AiChatOptions {
                     temperature: 0.1,
-                    /* [26-08-2026] 180 era el contrato PHP, pero los modelos
-                     * actuales (gpt-oss, qwen) razonan antes de
-                     * responder: con presupuesto corto se cortan en thinking y
-                     * devuelven content vacío o JSON truncado. 512 deja margen. */
-                    max_tokens: 512,
                     reasoning_effort: None,
                     /* [20-09-2026] Estimación puntual: sin sesión estable (el
                      * transporte genera un UUID por llamada). */

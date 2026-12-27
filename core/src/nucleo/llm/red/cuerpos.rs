@@ -10,7 +10,11 @@ use super::super::*;
 /// proveedor que lo exige en modo thinking; groq lo rechaza con 400
 /// ("property 'reasoning_content' is unsupported") cuando el fallback entra.
 fn mensajes_para_proveedor(proveedor: &str, mensajes: &[AiMessage]) -> Vec<AiMessage> {
-    if proveedor == "deepseek" {
+    /* [27-12-2026] `opencode-go` declara `compatibility.reasoning_field:
+     * reasoning_content` (p. ej. `hy4-flash`): igual que DeepSeek, el
+     * assistant con tool_calls debe devolver su pensamiento. Groq y el
+     * resto lo rechazan con 400, así que solo se conserva en estos dos. */
+    if proveedor == "deepseek" || proveedor == "opencode-go" {
         return mensajes.to_vec();
     }
     mensajes
@@ -24,9 +28,8 @@ fn mensajes_para_proveedor(proveedor: &str, mensajes: &[AiMessage]) -> Vec<AiMes
 }
 
 /// [059A-S3] Cuerpo JSON de una petición de streaming (modelo, mensajes,
-/// tools, max_tokens por proveedor y reasoning_effort solo donde el proveedor
-/// lo acepta). Movimiento fiel del cuerpo que antes vivía en
-/// `ejecutar_request_stream`.
+/// tools y reasoning_effort solo donde el proveedor lo acepta). Movimiento
+/// fiel del cuerpo que antes vivía en `ejecutar_request_stream`.
 pub(crate) fn construir_cuerpo_stream(
     proveedor: &str,
     modelo: &str,
@@ -44,11 +47,6 @@ pub(crate) fn construir_cuerpo_stream(
     if !tools.is_empty() {
         body["tools"] = serde_json::Value::Array(tools.to_vec());
     }
-    if proveedor == "groq" {
-        body["max_completion_tokens"] = serde_json::json!(opciones.max_tokens);
-    } else {
-        body["max_tokens"] = serde_json::json!(opciones.max_tokens);
-    }
     /* [318A-10 02-09-2026] Mismo criterio que ejecutar_request: solo se
      * envía `reasoning_effort` a proveedores que lo aceptan.
      * [20-09-2026] Incluye `opencode-go` (acepta effort minimal/low/medium/
@@ -59,6 +57,9 @@ pub(crate) fn construir_cuerpo_stream(
             || proveedor == "cerebras"
             || proveedor == "opencode-go"
         {
+            /* [27-12-2026] `opencode-go` valida `reasoning_effort` contra
+             * max|xhigh|high|medium|low|minimal|none; `hy4-flash` acepta
+             * `none` y `high`. Se envia tal cual. */
             body["reasoning_effort"] = serde_json::json!(esfuerzo);
         }
     }
@@ -68,8 +69,8 @@ pub(crate) fn construir_cuerpo_stream(
 /// [20-09-2026] Cuerpo JSON del dialecto Responses API (`/v1/responses` de
 /// OpenCode Go, modelos muse-spark): `input` con items tipados en vez de
 /// `messages`, `reasoning: {effort, summary}` en vez de `reasoning_effort`
-/// suelto, y `max_output_tokens` en vez de `max_tokens`. Sin `temperature`:
-/// los modelos de razonamiento fijan la suya (enviar 0.2 da 400).
+/// suelto. Sin `temperature`: los modelos de razonamiento fijan la suya
+/// (enviar 0.2 da 400).
 /// `stream` lo decide el llamador (streaming del agente vs batch).
 pub(crate) fn construir_cuerpo_responses(
     modelo: &str,
@@ -81,7 +82,6 @@ pub(crate) fn construir_cuerpo_responses(
     let mut body = serde_json::json!({
         "model": modelo,
         "input": mensajes_a_items_responses(mensajes),
-        "max_output_tokens": opciones.max_tokens,
         "stream": stream,
     });
     if !tools.is_empty() {
@@ -227,7 +227,6 @@ pub(super) fn armar_body_request(
     opciones: &AiChatOptions,
     dialecto_responses: bool,
 ) -> serde_json::Value {
-    /* Groq usa max_completion_tokens; el resto max_tokens (paridad PHP). */
     let mut body = if dialecto_responses {
         construir_cuerpo_responses(modelo, mensajes, opciones, &[], false)
     } else {
@@ -237,11 +236,6 @@ pub(super) fn armar_body_request(
             "temperature": opciones.temperature,
         })
     };
-    if proveedor == "groq" {
-        body["max_completion_tokens"] = serde_json::json!(opciones.max_tokens);
-    } else {
-        body["max_tokens"] = serde_json::json!(opciones.max_tokens);
-    }
     /* [318A-10 02-09-2026] Nivel de razonamiento elegido en el panel del
      * agente. Solo se envía si el usuario lo fijó y el proveedor lo acepta
      * (deepseek/groq/cerebras con modelos de razonamiento). No se envía a

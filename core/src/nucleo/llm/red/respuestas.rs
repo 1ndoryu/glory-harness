@@ -48,6 +48,12 @@ pub(super) async fn enviar_solicitud(
             .header("x-opencode-session", sesion_id)
             .header("User-Agent", "glory-harness/1.0");
     }
+    /* [27-12-2026] `opencode-go` con modelos de razonamiento (hy4-flash)
+     * puede tardar >45 s en el primer token; el timeout global de 45 s
+     * cortaba el stream y los reintentos lo repetian. 300 s solo aqui. */
+    if proveedor == "opencode-go" {
+        request = request.timeout(std::time::Duration::from_secs(300));
+    }
     let respuesta = request
         .json(body)
         .send()
@@ -288,6 +294,11 @@ pub(super) async fn post_json(
         request = request
             .header("x-opencode-session", sesion_id)
             .header("User-Agent", "glory-harness/1.0");
+    }
+    /* [27-12-2026] Mismo margen que el stream para modelos lentos de
+     * `opencode-go` (hy4-flash): 300 s en vez del timeout global de 45 s. */
+    if proveedor == "opencode-go" {
+        request = request.timeout(std::time::Duration::from_secs(300));
     }
     let respuesta = request
         .json(body)

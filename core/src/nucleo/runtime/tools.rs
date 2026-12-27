@@ -203,7 +203,6 @@ impl AgentRuntime {
                 &self.turno_config.modelo,
                 AiChatOptions {
                     temperature: self.turno_config.temperatura,
-                    max_tokens: self.turno_config.max_tokens,
                     reasoning_effort: self.turno_config.nivel_razonamiento.clone(),
                     /* [20-09-2026] Sesión estable por conversación para el
                      * dialecto Responses (header `x-opencode-session`); el

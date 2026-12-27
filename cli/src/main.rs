@@ -82,7 +82,7 @@ fn opciones_run(args: &[String]) -> run::OpcionesRun {
         modelo: extraer_opcion(args, &["--modelo", "--model"]),
         dir: extraer_opcion(args, &["--dir", "--cwd", "--workspace"]).map(std::path::PathBuf::from),
         modo: extraer_opcion(args, &["--modo"]),
-        /* [24-12-2026] `--razonamiento low|medium|high` (bench y canario usan
+        /* [24-12-2026] `--razonamiento none|low|medium|high` (bench y canario usan
          * medium); sin flag queda None → default del proveedor. */
         razonamiento: extraer_opcion(args, &["--razonamiento", "--reasoning"]),
         /* [039A-3 P6-backend] El CLI no inyecta ventana: None → default
@@ -244,7 +244,7 @@ fn imprimir_ayuda() {
     println!(
         "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--razonamiento/--max-steps/--sentinela/--sin-sentinela/--gancho-pre-compact/--notificar/--json)"
     );
-    println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --razonamiento low|medium|high; --max-steps N; --sentinela/--sin-sentinela; --gancho-pre-compact para hook; --notificar para toast de Windows");
+    println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --razonamiento none|low|medium|high; --max-steps N; --sentinela/--sin-sentinela; --gancho-pre-compact para hook; --notificar para toast de Windows");
     println!("  daemon    servicio de fondo por NDJSON (consumidor-daemon.mjs)");
     println!("  web       servidor HTTP local (--puerto/--dir-ui/--fixture/--secreto-sesion)");
     println!("  schedule  tareas programadas: <list|create|remove|logs|run>");
