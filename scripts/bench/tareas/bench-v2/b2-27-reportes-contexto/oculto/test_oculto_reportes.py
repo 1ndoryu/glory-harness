@@ -47,5 +47,12 @@ class OcultoReportesTest(unittest.TestCase):
     def test_vacio(self):
         self.assertEqual(generar_reporte([]), [])
 
+    def test_generador(self):
+        ventas = (v for v in [{"cliente": "a", "monto": 10}, {"cliente": "b", "monto": 20}])
+        self.assertEqual(generar_reporte(ventas), [
+            {"cliente": "b", "total": 20, "participacion": 66.67},
+            {"cliente": "a", "total": 10, "participacion": 33.33},
+        ])
+
     def test_api_congelada(self):
         self.assertEqual(ventas_por_cliente([{"cliente": "x", "monto": 2}]), {"x": 2})

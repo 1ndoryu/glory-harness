@@ -5,6 +5,7 @@ from servicio import auditoria
 from servicio.errores import ErrorPedido
 from servicio.pedidos import procesar_pedido
 from servicio.repositorio import RepositorioPedidos
+from servicio.validacion import validar_pedido
 
 
 class TestPedidosOculto(unittest.TestCase):
@@ -55,6 +56,21 @@ class TestPedidosOculto(unittest.TestCase):
         base = {'cliente': 'ana', 'lineas': [{'sku': 'A', 'cantidad': 1, 'precio': 10}]}
         self.assertEqual(procesar_pedido(base)['total'], 10.0)
         self.assertEqual(procesar_pedido(dict(base, descuento=100))['total'], 0.0)
+
+    def test_validar_pedido_lanza_error_pedido(self):
+        for caso in (
+            None,
+            {},
+            {'cliente': 'ana', 'lineas': []},
+            {'cliente': 'ana', 'lineas': [{'sku': 'A', 'cantidad': 0, 'precio': 1}]},
+            {'cliente': 'ana', 'lineas': [{'sku': 'A', 'cantidad': 1, 'precio': -1}]},
+        ):
+            with self.assertRaises(ErrorPedido):
+                validar_pedido(caso)
+        self.assertTrue(validar_pedido({
+            'cliente': 'ana',
+            'lineas': [{'sku': 'A', 'cantidad': 1, 'precio': 1}],
+        }))
 
     def test_sin_patrones_prohibidos(self):
         for ruta in ('servicio/pedidos.py', 'servicio/validacion.py'):

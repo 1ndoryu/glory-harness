@@ -25,6 +25,8 @@ class TestReporteOculto(unittest.TestCase):
             {'producto': 'a', 'cantidad': 1, 'total': 10.0},
             {'producto': 'b', 'cantidad': 3, 'total': 7.5},
         ])
+        self.assertIsInstance(datos[0]['total'], float)
+        self.assertIsInstance(datos[1]['total'], float)
 
     def test_producto_desconocido(self):
         with self.assertRaises(ValueError) as ctx:

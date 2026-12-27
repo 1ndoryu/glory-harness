@@ -277,13 +277,14 @@ def generar_html():
     if bv2:
         ab = bv2["ab_sentinela"]
         off, on = ab["off"], ab["on"]
+        cal = bv2.get("calibracion_opencode_go") or bv2["calibracion_opencode"]
         bench_v2_html = (
             '<h2 style="font-size:18px;margin:28px 0 12px">Bench propio · bench-v2</h2>'
             f'<p class="sub">Modelo común: {esc(bv2["modelo"])}; {bv2["tareas_construidas"]}/{bv2["total"]} tareas construidas; {esc(bv2["fecha"])}. '
-            f'Calibración opencode: {bv2["calibracion_opencode"]["pasan"]}/{bv2["calibracion_opencode"]["medidas"]} medidas.</p>'
+            f'Calibración opencode-go: {cal["pasan"]}/{cal["medidas"]} medidas.</p>'
             '<div class="grid2">'
             + tarjeta("Tareas construidas", "bench-v2 · 30 tareas", barras([
-                {"nombre": "glory-harness", "valor": bv2["tareas_construidas"], "nota": bv2["calibracion_opencode"]["nota"]},
+                {"nombre": "glory-harness", "valor": bv2["tareas_construidas"], "nota": cal["nota"]},
             ], unidad="/30", max_val=30, decimales=0, ordenar=False))
             + tarjeta("A/B sentinela · tareas resueltas", f'{ab["tareas"]} tareas · 1 repetición · {ab["modelo"]}', barras([
                 {"nombre": "sentinela OFF", "valor": off["pasan"], "nota": ab["nota"]},

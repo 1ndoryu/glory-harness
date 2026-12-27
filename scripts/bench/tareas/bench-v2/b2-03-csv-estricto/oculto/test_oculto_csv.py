@@ -18,6 +18,12 @@ class TestCsvOculto(unittest.TestCase):
             [['a', 'linea1\nlinea2', 'c']],
         )
 
+    def test_crlf_dentro_de_comillas_se_conserva(self):
+        self.assertEqual(
+            parsear_csv('a,"linea1\r\nlinea2",c\r\n'),
+            [['a', 'linea1\r\nlinea2', 'c']],
+        )
+
     def test_bom_y_crlf(self):
         self.assertEqual(parsear_csv('\ufeffa,b\r\n1,2\r\n'), [['a', 'b'], ['1', '2']])
 
