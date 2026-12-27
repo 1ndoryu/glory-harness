@@ -1,12 +1,12 @@
 {
   "fecha": "2026-12-26",
   "ram_sesion_adicional_mib": {
-    "headless": 0.03,
+    "headless": 0.02,
     "interactiva": 11.4,
-    "nota": "V41 (2026-12-27, Linux colab-1, release): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 9 431−9 111 KB / 9 ≈ 0.03 MiB; desde 0: 0.29 MiB); interactiva = PSS real de un proceso `chat --tui` en reposo medido en PTY (11.4 MiB, mediana de 5; V38 12.2 MiB). jcode mide PSS de daemon; interactiva no es directamente comparable."
+    "nota": "V42 (2026-12-27, Linux colab-1, release): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 7 939−7 788 KB / 9 ≈ 0.02 MiB; desde 0: 0.13 MiB); interactiva = PSS real de un proceso `chat --tui` en reposo medido en PTY (11.4 MiB, mediana de 5; V38 12.2 MiB). jcode mide PSS de daemon; interactiva no es directamente comparable."
   },
-  "tiempo_primera_entrada_ms": 8,
-  "tiempo_primer_frame_ms": 7.0,
+  "tiempo_primera_entrada_ms": 1.1,
+  "tiempo_primer_frame_ms": 7.4,
   "arranque_cli_ms": 3,
   "arranque_jcode_ms": 9,
   "arranque_nota": "V29: mediana de 3 de `--version` en Linux (colab-1, release); jcode 9 ms en el mismo entorno (publicado 11 ms).",
@@ -19,8 +19,8 @@
   "optimizacion": {
     "json-unescape": 0.2627,
     "float-print": 1.2801,
-    "utf16-transcode": 0.0399,
-    "nota": "V35 (2026-12-27, Colab Linux, opencode-go/hy4-flash, 1 repetición, --razonamiento none): float-print +1.2801 (9 grades, timeout 1800 s), json-unescape +0.2627 (120 grades, timeout 1800 s), utf16-transcode +0.0399 (10 grades, 195,74 s, ok: true)."
+    "utf16-transcode": 0.1291,
+    "nota": "V42 (2026-12-27, Colab Linux, opencode-go/hy4-flash, 1 repetición, --razonamiento none): utf16-transcode +0.1291 (9 grades, 176,95 s, ok: true, 553 401 prompt + 10 701 completion, 527 872 caché 95,4 %, 42 llamadas); float-print +1.2801 (9 grades, timeout 1800 s) y json-unescape +0.2627 (120 grades, timeout 1800 s) de V35."
   },
   "canario_v1": {
     "fecha": "2026-12-26",
@@ -62,8 +62,8 @@
   },
   "confidence_stepping": null,
   "hill_climbable_goals": null,
-  "tiempo_primera_entrada_nota": "V41 PTY (Linux colab-1, release, mediana de 5): primer frame 7.0 ms + eco de primera tecla 1.0 ms ≈ 8.0 ms; jcode publicado 48.7 ms usa time-to-first-input, no directamente comparable.",
-  "tiempo_primer_frame_nota": "V41 PTY (Linux colab-1, release, mediana de 5): primer byte/frame 7.0 ms; jcode medido en el mismo PTY 9.1 ms (publicado 14.0 ms).",
+  "tiempo_primera_entrada_nota": "V42 PTY (Linux colab-1, release, mediana de 5): primer frame 7.4 ms + eco de primera tecla 1.1 ms ≈ 8.5 ms; jcode publicado 48.7 ms usa time-to-first-input, no directamente comparable.",
+  "tiempo_primer_frame_nota": "V42 PTY (Linux colab-1, release, mediana de 5): primer byte/frame 7.4 ms; jcode medido en el mismo PTY 9.1 ms (publicado 14.0 ms).",
   "daemon_v29": {
     "fecha": "2026-12-26",
     "metodo": "PSS/RSS de /proc/<pid> con 0, 1 y 10 sesiones `sesion_abrir` en `glory-harness daemon` (Linux colab-1, release)",
@@ -178,10 +178,45 @@
         "contexto",
         "higiene"
       ],
-      "pasan": 2,
+      "pasan": 3,
       "medidas": 6,
-      "pass_at_1": 0.3333,
-      "nota": "V39: canario-v2 derivado de la calibración V35 con opencode-go/hy4-flash (mismas corridas individuales): pasan b2-13 y b2-18; fallan b2-15, b2-16, b2-17 y b2-21. Una tarea por familia; sin saturar (2/6)."
+      "pass_at_1": 0.5,
+      "tokens_prompt": 816971,
+      "tokens_complecion": 11668,
+      "tokens_cache": 746496,
+      "cache_ratio": 0.9137,
+      "llamadas": 100,
+      "nota": "V42 (binario V41 + sentinela-core V57, opencode-go/hy4-flash, --razonamiento none, sentinela OFF): 3/6; pasan b2-13, b2-15 y b2-18; fallan b2-16, b2-17 y b2-21. V40 había dado 2/6 (b2-15 y b2-18)."
+    },
+    "ab_sentinela_v42": {
+      "fecha": "2026-12-27",
+      "modelo": "hy4-flash (opencode-go)",
+      "tareas": 6,
+      "nota": "A/B a 1 repetición sobre canario-v2 (6 tareas, una por familia), mismo modelo y --razonamiento none; sentinela opt-in ON (GLORY_SENTINELA=1) vs OFF.",
+      "off": {
+        "pasan": 3,
+        "total": 6,
+        "pass@1": 0.5,
+        "tokens_prompt": 816971,
+        "tokens_complecion": 11668,
+        "tokens_cache": 746496,
+        "cache_ratio": 0.9137,
+        "llamadas": 100,
+        "tools": 123,
+        "tiempo_s": 231.9
+      },
+      "on": {
+        "pasan": 2,
+        "total": 6,
+        "pass@1": 0.3333,
+        "tokens_prompt": 1145939,
+        "tokens_complecion": 13612,
+        "tokens_cache": 1064448,
+        "cache_ratio": 0.9289,
+        "llamadas": 134,
+        "tools": 157,
+        "tiempo_s": 327
+      }
     }
   },
   "pty_v38": {
@@ -199,11 +234,31 @@
     "fecha": "2026-12-27",
     "metodo": "PTY 120x40, mediana de 5 en Linux colab-1, release; primer byte/frame, eco de primera tecla `x` y PSS de /proc/<pid>/smaps_rollup; clientes HTTP perezosos (V41)",
     "glory_harness": {
-      "primer_frame_ms": 7.0,
-      "primera_entrada_ms": 1.0,
+      "primer_frame_ms": 7,
+      "primera_entrada_ms": 1,
       "frames_ok": 5,
       "ecos_ok": 5,
       "pss_mib": 11.4
     }
+  },
+  "pty_v42": {
+    "fecha": "2026-12-27",
+    "metodo": "PTY 120x40, mediana de 5 en Linux colab-1, release; primer byte/frame, eco de primera tecla `x` y PSS de /proc/<pid>/smaps_rollup; binario V41 + sentinela-core V57 (V42)",
+    "glory_harness": {
+      "primer_frame_ms": 7.4,
+      "primera_entrada_ms": 1.1,
+      "frames_ok": 5,
+      "ecos_ok": 5,
+      "pss_mib": 11.4
+    }
+  },
+  "daemon_v42": {
+    "fecha": "2026-12-27",
+    "metodo": "PSS/RSS de /proc/<pid> con 0, 1 y 10 sesiones `sesion_abrir` en `glory-harness daemon` (Linux colab-1, release; binario V41 + sentinela-core V57)",
+    "pss_0_kb": 6620,
+    "pss_1_kb": 7788,
+    "pss_10_kb": 7939,
+    "pss_por_sesion_1_10_mib": 0.02,
+    "pss_por_sesion_0_10_mib": 0.13
   }
 }

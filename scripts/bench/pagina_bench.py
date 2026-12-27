@@ -262,17 +262,40 @@ def generar_html():
     resumen = "".join([
         chip("win", "Prompt 172 vs 194 tok"),
         chip("win", "Tools 4 396 vs 4 486 tok"),
-        chip("win", "RAM headless 0.03 vs 0.62 MiB"),
+        chip("win", "RAM headless 0.02 vs 0.62 MiB"),
         chip("loss", "RAM interactiva 11.4 vs 6.95 MiB"),
         chip("win", "Arranque 3 vs 9 ms"),
         chip("loss", "bench-v1 9/10 vs opencode 10/10"),
         chip("loss", "Caché bench-v1 75.8% vs 82.4%"),
-        chip("win", "Caché canario-v2 90.6% (V40)"),
+        chip("win", "Caché canario-v2 91.4% (V42)"),
         chip("win", f"bench-v2 {bv2['tareas_construidas']}/{bv2['total']} tareas" if bv2 else "bench-v2 pendiente"),
         chip("win", f"A/B sentinela ON {bv2['ab_sentinela']['on']['pasan']}/{bv2['ab_sentinela']['tareas']} vs OFF {bv2['ab_sentinela']['off']['pasan']}/{bv2['ab_sentinela']['tareas']}" if bv2 else "A/B sentinela pendiente"),
+        chip("loss", f"A/B sentinela hy4-flash ON {bv2['ab_sentinela_v42']['on']['pasan']}/{bv2['ab_sentinela_v42']['tareas']} vs OFF {bv2['ab_sentinela_v42']['off']['pasan']}/{bv2['ab_sentinela_v42']['tareas']} (V42)") if bv2 and bv2.get("ab_sentinela_v42") else "",
         chip("win", "jcode-bench hy4-flash: 3/3 con score positivo"),
         chip("pending", "Confianza / hill-climbability: gap"),
     ])
+
+    ab_v42_html = ""
+    if bv2 and bv2.get("ab_sentinela_v42"):
+        ab42 = bv2["ab_sentinela_v42"]
+        off42, on42 = ab42["off"], ab42["on"]
+        ab_v42_html = (
+            '<h3 style="font-size:14px;margin:20px 0 8px">A/B sentinela V42 · canario-v2 · hy4-flash</h3>'
+            '<div class="grid2">'
+            + tarjeta("A/B V42 · tareas resueltas", f'{ab42["tareas"]} tareas · 1 repetición · {ab42["modelo"]}', barras([
+                {"nombre": "sentinela OFF", "valor": off42["pasan"], "nota": ab42["nota"]},
+                {"nombre": "sentinela ON", "valor": on42["pasan"], "nota": ab42["nota"]},
+            ], unidad=f'/{ab42["tareas"]}', max_val=ab42["tareas"], decimales=0, ordenar=False))
+            + tarjeta("A/B V42 · tokens de prompt", "prompt total (incluye caché)", barras([
+                {"nombre": "sentinela OFF", "valor": off42["tokens_prompt"]},
+                {"nombre": "sentinela ON", "valor": on42["tokens_prompt"]},
+            ], decimales=0, ordenar=False))
+            + tarjeta("A/B V42 · llamadas", "total", barras([
+                {"nombre": "sentinela OFF", "valor": off42["llamadas"]},
+                {"nombre": "sentinela ON", "valor": on42["llamadas"]},
+            ], decimales=0, ordenar=False))
+            + "</div>"
+        )
 
     bench_v2_html = ""
     if bv2:
@@ -300,6 +323,7 @@ def generar_html():
                 {"nombre": "sentinela ON", "valor": on["llamadas"]},
             ], decimales=0, ordenar=False))
             + "</div>"
+            + ab_v42_html
         )
 
     html_doc = f"""<!doctype html>
@@ -409,7 +433,7 @@ code {{ font-size: 12px; }}
 <footer>
 <p>Fuentes: <a href="https://jcode.sh/#open-source">jcode.sh</a> · <a href="https://jcode.sh/jcode-bench">jcode bench</a> · <a href="https://jcode.sh/benchmarks/data/session-pss-2026-12-21.txt">datos PSS</a> · <a href="https://jcode.sh/benchmarks/data/jcode-bench-curves-2026-07-19.json">curvas jcode-bench</a> · <a href="https://github.com/1jehuang/jcode-bench">jcode-bench</a>.</p>
 <p>Datos propios: <code>scripts/bench/datos/glory_harness.json</code>; referencia jcode: <code>scripts/bench/datos/jcode_referencia.json</code>; curvas: <code>scripts/bench/datos/jcode_curvas.json</code>. Regenerar: <code>python scripts/bench/pagina_bench.py</code>.</p>
-<p>Notas de método: la RAM headless de glory-harness es PSS adicional por sesión en <code>glory-harness daemon</code> (1→10 sesiones, V29); la interactiva es PSS real de un proceso <code>chat --tui</code> en reposo medido en PTY (V41), no directamente comparable con el daemon de jcode. El arranque CLI es <code>--version</code>; en PTY (V41, Linux) glory-harness mide primer byte/frame, eco de primera tecla y PSS, mientras jcode publica time-to-first-input/primer frame con otra metodología. La caché de opencode es <code>cache.read / prompt total</code>; la del harness, <code>tokens_cache / tokens_prompt</code>.</p>
+<p>Notas de método: la RAM headless de glory-harness es PSS adicional por sesión en <code>glory-harness daemon</code> (1→10 sesiones, V42); la interactiva es PSS real de un proceso <code>chat --tui</code> en reposo medido en PTY (V42), no directamente comparable con el daemon de jcode. El arranque CLI es <code>--version</code>; en PTY (V42, Linux) glory-harness mide primer byte/frame, eco de primera tecla y PSS, mientras jcode publica time-to-first-input/primer frame con otra metodología. La caché de opencode es <code>cache.read / prompt total</code>; la del harness, <code>tokens_cache / tokens_prompt</code>.</p>
 </footer>
 </main>
 </body>
