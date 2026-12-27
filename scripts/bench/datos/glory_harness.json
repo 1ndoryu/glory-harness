@@ -17,10 +17,10 @@
   "tool_schema_tools": 20,
   "tool_schema_nota": "JSON de tools de una petición real con AGENTE_MODO=local (20 tools); o200k_base. V23: 4396 tok, por debajo de los 4486 tok / 15 tools de jcode.",
   "optimizacion": {
-    "json-unescape": 0.0,
-    "float-print": 0.0,
-    "utf16-transcode": -0.0029,
-    "nota": "V34 (2026-12-27, Colab Linux, opencode-go/muse-ember-1.1, 1 repetición): las 3 tareas pasan el grade oficial; sin mejora neta (float-print 0.0000, json-unescape 0.0000, utf16-transcode -0.0029)."
+    "json-unescape": 0.2627,
+    "float-print": 1.2801,
+    "utf16-transcode": 0.0399,
+    "nota": "V35 (2026-12-27, Colab Linux, opencode-go/hy4-flash, 1 repetición, --razonamiento none): float-print +1.2801 (9 grades, timeout 1800 s), json-unescape +0.2627 (120 grades, timeout 1800 s), utf16-transcode +0.0399 (10 grades, 195,74 s, ok: true)."
   },
   "canario_v1": {
     "fecha": "2026-12-26",

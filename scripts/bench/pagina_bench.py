@@ -269,7 +269,7 @@ def generar_html():
         chip("loss", "Caché 75.8% vs opencode 82.4%"),
         chip("pending", f"bench-v2 {bv2['tareas_construidas']}/{bv2['total']} tareas" if bv2 else "bench-v2 pendiente"),
         chip("win", f"A/B sentinela ON {bv2['ab_sentinela']['on']['pasan']}/{bv2['ab_sentinela']['tareas']} vs OFF {bv2['ab_sentinela']['off']['pasan']}/{bv2['ab_sentinela']['tareas']}" if bv2 else "A/B sentinela pendiente"),
-        chip("pending", "Optimización jcode-bench: pendiente V41"),
+        chip("win", "jcode-bench hy4-flash: 3/3 con score positivo"),
         chip("pending", "Confianza / hill-climbability: gap"),
     ])
 
