@@ -150,7 +150,7 @@ def seccion_optimizacion(jcode, gh, curvas):
             for i, m in enumerate(t["mejores"][:5])
         )
         pendiente = gh["optimizacion"].get(nombre)
-        estado = "pendiente V41" if pendiente is None else f"+{pendiente:.2f}"
+        estado = "pendiente V41" if pendiente is None else f"{pendiente:+.4f}"
         tarjetas.append(
             f'<section class="card">'
             f'<h3>{esc(nombre)}</h3>'

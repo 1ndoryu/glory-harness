@@ -17,10 +17,10 @@
   "tool_schema_tools": 20,
   "tool_schema_nota": "JSON de tools de una petición real con AGENTE_MODO=local (20 tools); o200k_base. V23: 4396 tok, por debajo de los 4486 tok / 15 tools de jcode.",
   "optimizacion": {
-    "json-unescape": null,
-    "float-print": null,
-    "utf16-transcode": null,
-    "nota": "Adaptador `scripts/bench/jcode_bench.py` listo en V24 (3 tareas, grade oficial, final/peak/grades); corrida real pendiente en V41 en Linux x86-64 con gcc/valgrind."
+    "json-unescape": 0.0,
+    "float-print": 0.0,
+    "utf16-transcode": -0.0029,
+    "nota": "V34 (2026-12-27, Colab Linux, opencode-go/muse-ember-1.1, 1 repetición): las 3 tareas pasan el grade oficial; sin mejora neta (float-print 0.0000, json-unescape 0.0000, utf16-transcode -0.0029)."
   },
   "canario_v1": {
     "fecha": "2026-12-26",
@@ -113,9 +113,9 @@
     "tareas_construidas": 18,
     "total": 30,
     "calibracion_opencode": {
-      "pasan": 8,
+      "pasan": 17,
       "medidas": 18,
-      "nota": "V33: 8/18 medidas con opencode (deepseek-ai/DeepSeek-V4.1-Flash-1214), todas PASA 1/1; faltan 12 tareas por construir y calibrar hasta ~15/30."
+      "nota": "V34: 17/18 medidas con opencode (deepseek-ai/DeepSeek-V4.1-Flash-1214); solo falla b2-04-build-roto. Alerta de saturación: 94,4% supera la banda objetivo 40–60%; endurecer/sustituir tareas antes de congelar bench-v2."
     },
     "ab_sentinela": {
       "fecha": "2026-12-27",
