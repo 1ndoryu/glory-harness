@@ -23,6 +23,7 @@ mod cuerpos;
 mod respuestas;
 
 pub(crate) use cuerpos::construir_cuerpo_responses;
+#[cfg(test)]
 pub(crate) use cuerpos::construir_cuerpo_stream;
 
 /// Datos fijos de un intento de stream (la key varía por intento).
