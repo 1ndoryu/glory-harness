@@ -1,0 +1,5 @@
+# Los lints unwrap_used/expect_used/panic de los crates (incluido el
+# sentinela-core vendorizado) no rompen las suites: en tests están permitidos.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
