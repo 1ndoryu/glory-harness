@@ -64,7 +64,7 @@ fn evaluar_tokens_en(tokens: &[String], politica: &PoliticaGuardia, profundidad:
         if let Some(b) = bloqueo_git_portatil(efectivo) { return Some(b); }
     }
     if politica.bloquear_borrado_raiz {
-        if let Some(b) = bloqueo_rm_peligroso(efectivo) { return Some(b); }
+        if let Some(b) = bloqueo_borrado_peligroso(efectivo) { return Some(b); }
     }
     if politica.bloquear_pipas_shell {
         if let Some(b) = bloqueo_pipa_shell(efectivo) { return Some(b); }
@@ -76,18 +76,22 @@ fn evaluar_tokens_en(tokens: &[String], politica: &PoliticaGuardia, profundidad:
     None
 }
 
-/// Separa un comando de shell respetando comillas simples/dobles y escapes. Los operadores
-/// `|`, `||`, `&&`, `;` quedan como tokens propios para no confundir una tubería con un `||`.
+/// Separa un comando de shell respetando comillas simples/dobles; fuera de comillas, `\` es
+/// separador de rutas de Windows. Los operadores `|`, `||`, `&&`, `;` quedan como tokens propios
+/// para no confundir una tubería con un `||`.
 pub fn dividir_comando(comando: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut actual = String::new();
     let mut comilla: Option<char> = None;
-    let mut escape = false;
     let mut chars = comando.chars().peekable();
     while let Some(c) = chars.next() {
-        if escape { actual.push(c); escape = false; continue; }
-        if c == '\\' && comilla != Some('\'') { escape = true; continue; }
         if let Some(q) = comilla {
+            // Dentro de comillas dobles solo escapan `\"` y `\\`; fuera, `\` es separador de
+            // rutas de Windows y no debe comerse la letra siguiente (`C:\Windows`).
+            if c == '\\' && q == '"' && matches!(chars.peek(), Some('"') | Some('\\')) {
+                if let Some(sig) = chars.next() { actual.push(sig); }
+                continue;
+            }
             if c == q { comilla = None; } else { actual.push(c); }
             continue;
         }
@@ -182,21 +186,28 @@ fn comando_interno(tokens: &[String]) -> Option<String> {
         } else {
             t == "-c" || (t.starts_with('-') && !t.starts_with("--") && t.contains('c'))
         };
-        if es_c { return tokens.get(i + 1).cloned(); }
+        if es_c && i + 1 < tokens.len() { return Some(tokens[i + 1..].join(" ")); }
         i += 1;
     }
     None
 }
 
-/// ¿Algún token es la bandera `-f`/`--force` de un push (sin mirar otras banderas)?
-fn fuerza_push(tokens: &[&String]) -> bool {
-    tokens.iter().any(|t| {
+/// ¿Algún token antes de `--` es una bandera de fuerza (`-f`, `--force`, `--discard-changes`)?
+fn bandera_fuerza(tokens: &[&String]) -> bool {
+    tokens.iter().take_while(|t| t.as_str() != "--").any(|t| {
         let s = t.as_str();
         s == "--force"
-            || s.starts_with("--force-with-lease")
-            || s == "--force-if-includes"
+            || s == "--discard-changes"
             || (s.starts_with('-') && !s.starts_with("--") && s.contains('f'))
     })
+}
+
+/// ¿Algún token es la bandera `-f`/`--force` de un push (sin mirar otras banderas)?
+fn fuerza_push(tokens: &[&String]) -> bool {
+    tokens.iter().take_while(|t| t.as_str() != "--").any(|t| {
+        let s = t.as_str();
+        s.starts_with("--force-with-lease") || s == "--force-if-includes"
+    }) || bandera_fuerza(tokens)
 }
 
 fn subcomando_git(tokens: &[String]) -> Option<(String, Vec<&String>)> {
@@ -234,18 +245,21 @@ pub fn bloqueo_git_portatil(tokens: &[String]) -> Option<BloqueoPortatil> {
             bloqueo("git reset --hard está prohibido", "git reset --soft HEAD~1")
         }
         "clean" => {
-            let hay = args.iter().any(|t| {
+            let fuerza = args.iter().any(|t| {
                 let s = t.as_str();
-                (s.starts_with('-') && !s.starts_with("--") && s.contains('f') && s.contains('d'))
-                    || (s == "-f" && args.iter().any(|o| o.as_str() == "-d"))
+                s == "--force" || (s.starts_with('-') && !s.starts_with("--") && s.contains('f'))
             });
-            hay.then(|| BloqueoPortatil {
-                motivo: "git clean -fd está prohibido".to_owned(),
+            fuerza.then(|| BloqueoPortatil {
+                motivo: "git clean -f/--force está prohibido".to_owned(),
                 sugerencia: "git clean -i".to_owned(),
             })
         }
         "add" if args.iter().any(|t| matches!(t.as_str(), "." | "-A" | "--all" | "-u" | "--update" | "*")) => {
             bloqueo("git add global (. / -A / -u / *) está prohibido", "git add <archivo1> <archivo2>")
+        }
+        "checkout" | "switch" if bandera_fuerza(&args) => {
+            let sugerencia = if sub == "switch" { "git switch <rama>" } else { "git checkout -- <archivo>" };
+            bloqueo("git checkout/switch con force descarta cambios locales", sugerencia)
         }
         "restore" | "checkout" if args.iter().any(|t| t.as_str() == ".") => {
             Some(BloqueoPortatil {
@@ -256,8 +270,8 @@ pub fn bloqueo_git_portatil(tokens: &[String]) -> Option<BloqueoPortatil> {
         "stash" if !args.first().is_some_and(|t| matches!(t.as_str(), "list" | "show")) => {
             bloqueo("git stash está prohibido (no muevas trabajo ajeno)", "git status")
         }
-        "branch" if args.iter().any(|t| t.as_str() == "-D") => {
-            bloqueo("git branch -D borra ramas sin validar merge", "git branch -d <rama>")
+        "branch" if borra_rama_forzada(&args) => {
+            bloqueo("git branch -D/--delete --force borra ramas sin validar merge", "git branch -d <rama>")
         }
         "rebase" if args.iter().any(|t| matches!(t.as_str(), "-i" | "--interactive")) => {
             bloqueo("git rebase interactivo está prohibido para agentes", "git merge --ff-only")
@@ -266,8 +280,24 @@ pub fn bloqueo_git_portatil(tokens: &[String]) -> Option<BloqueoPortatil> {
     }
 }
 
-fn bloqueo_rm_peligroso(tokens: &[String]) -> Option<BloqueoPortatil> {
-    if base(tokens.first()?) != "rm" { return None; }
+fn borra_rama_forzada(args: &[&String]) -> bool {
+    let mut borra = false;
+    let mut fuerza = false;
+    for t in args {
+        let s = t.as_str();
+        if s == "-D" { return true; }
+        if s == "--delete" { borra = true; continue; }
+        if s == "--force" { fuerza = true; continue; }
+        if s.starts_with('-') && !s.starts_with("--") {
+            if s.contains('D') { return true; }
+            if s.contains('d') { borra = true; }
+            if s.contains('f') { fuerza = true; }
+        }
+    }
+    borra && fuerza
+}
+
+fn objetivos_rm(tokens: &[String]) -> (bool, Vec<&str>) {
     let mut recursivo = false;
     let mut objetivos = Vec::new();
     let mut despues_de_guion = false;
@@ -275,24 +305,77 @@ fn bloqueo_rm_peligroso(tokens: &[String]) -> Option<BloqueoPortatil> {
         let s = t.as_str();
         if !despues_de_guion && s == "--" { despues_de_guion = true; continue; }
         if !despues_de_guion && s.starts_with('-') && s != "-" {
-            if s == "--recursive" { recursivo = true; }
-            if !s.starts_with("--") && (s.contains('r') || s.contains('R')) { recursivo = true; }
+            recursivo = recursivo || s == "--recursive"
+                || (!s.starts_with("--") && (s.contains('r') || s.contains('R')));
             continue;
         }
         objetivos.push(s);
     }
+    (recursivo, objetivos)
+}
+
+fn bloqueo_borrado_peligroso(tokens: &[String]) -> Option<BloqueoPortatil> {
+    let primero = base(tokens.first()?);
+    let (recursivo, objetivos) = match primero.as_str() {
+        "rm" => objetivos_rm(tokens),
+        "remove-item" => {
+            let mut recursivo = false;
+            let mut objetivos = Vec::new();
+            for t in tokens.iter().skip(1) {
+                let s = t.as_str();
+                let low = s.to_ascii_lowercase();
+                if matches!(low.as_str(), "-recurse" | "-rec" | "-r") { recursivo = true; continue; }
+                if low.starts_with('-') { continue; }
+                objetivos.push(s);
+            }
+            (recursivo, objetivos)
+        }
+        "rd" | "rmdir" | "del" | "erase" => {
+            let mut recursivo = false;
+            let mut objetivos = Vec::new();
+            for t in tokens.iter().skip(1) {
+                let s = t.as_str();
+                let low = s.to_ascii_lowercase();
+                if low == "/s" { recursivo = true; continue; }
+                if low.starts_with('/') || low.starts_with('-') { continue; }
+                objetivos.push(s);
+            }
+            (recursivo, objetivos)
+        }
+        _ => return None,
+    };
     if !recursivo || !objetivos.iter().any(|o| es_ruta_critica(o)) { return None; }
     Some(BloqueoPortatil {
-        motivo: "rm recursivo sobre ruta crítica está prohibido".to_owned(),
+        motivo: "borrado recursivo sobre ruta crítica está prohibido".to_owned(),
         sugerencia: "borra solo una subcarpeta concreta y revisa la ruta".to_owned(),
     })
 }
 
 fn es_ruta_critica(objetivo: &str) -> bool {
-    let t = objetivo.trim_matches('"').trim_end_matches('/');
+    let t = objetivo.trim_matches('"').trim_matches('\'').trim_end_matches(['/', '\\']);
     if t.is_empty() { return true; }
-    matches!(t, "~" | "$HOME" | "${HOME}" | "." | ".." | "*" | "/*" | "~/*")
-        || matches!(t, "/bin" | "/boot" | "/dev" | "/etc" | "/home" | "/lib" | "/lib64" | "/opt" | "/proc" | "/root" | "/sbin" | "/srv" | "/sys" | "/usr" | "/var")
+    let minus = t.to_ascii_lowercase();
+    if matches!(minus.as_str(), "~" | "$home" | "${home}" | "." | ".." | "*" | "/*" | "~/*"
+        | "%userprofile%" | "$env:userprofile" | "%systemroot%" | "%windir%" | "$env:systemroot" | "$env:windir") {
+        return true;
+    }
+    if matches!(minus.as_str(), "/bin" | "/boot" | "/dev" | "/etc" | "/home" | "/lib" | "/lib64" | "/opt" | "/proc" | "/root" | "/sbin" | "/srv" | "/sys" | "/usr" | "/var") {
+        return true;
+    }
+    let bytes = minus.as_bytes();
+    if bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' { return true; }
+    let norm = minus.replace('\\', "/");
+    if matches!(norm.as_str(), "c:/windows" | "c:/windows/system32" | "c:/windows/syswow64" | "c:/windows/*"
+        | "c:/windows/system32/*" | "c:/users" | "c:/program files" | "c:/program files (x86)"
+        | "c:/programdata" | "c:/system volume information" | "c:/$recycle.bin" | "c:/*") {
+        return true;
+    }
+    if let Some(rest) = norm.strip_prefix("c:/users/") {
+        if !rest.is_empty() && (!rest.contains('/') || (rest.ends_with("/*") && rest.matches('/').count() == 1)) {
+            return true;
+        }
+    }
+    false
 }
 
 fn bloqueo_pipa_shell(tokens: &[String]) -> Option<BloqueoPortatil> {

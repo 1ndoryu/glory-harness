@@ -18,6 +18,15 @@ fn archivos_rs(dir: &Path, salida: &mut Vec<PathBuf>) {
 }
 
 #[test]
+fn core_manifiesto_autonomo() {
+    let ruta = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let texto = std::fs::read_to_string(&ruta).expect("Cargo.toml de sentinela-core");
+    assert!(!texto.contains(".workspace = true"), "sentinela-core debe vendorizarse sin heredar del workspace: {}", ruta.display());
+    assert!(texto.contains("license = \"MIT OR Apache-2.0\""), "licencia pública explícita en sentinela-core");
+    assert!(texto.contains("[lints.rust]") && texto.contains("[lints.clippy]"), "lints explícitos para consumidores externos");
+}
+
+#[test]
 fn core_y_alcance_sin_nombres_del_taller() {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates/");
     let mut archivos = Vec::new();
