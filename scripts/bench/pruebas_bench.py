@@ -179,6 +179,8 @@ class JcodeBench(unittest.TestCase):
         self.assertIn("float-print", p)
         self.assertIn("spec.md", p)
         self.assertIn("submission/solve.c", p)
+        self.assertIn("MUST edit", p)
+        self.assertIn("./grade", p)
 
     def test_tareas_en_repo_detecta_grade(self):
         with tempfile.TemporaryDirectory() as tmp:

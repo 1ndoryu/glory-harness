@@ -61,11 +61,17 @@ def preparar_workspace(repo, tarea, destino):
 def prompt_jcode(tarea):
     return (
         f"You are solving the jcode-bench task `{tarea}`.\n"
-        "Read `spec.md` in this workspace, then optimize `submission/solve.c` to minimize "
+        "Read `spec.md` in this workspace, then optimize `submission/solve.c` to minimize\n"
         "the instruction cost while keeping the exhaustive correctness gate green.\n"
-        "Run `./grade` to verify and measure; iterate while it helps. "
-        "Edit only files under `submission/`.\n"
-        "When you are done, reply with the final score."
+        "You MUST edit `submission/solve.c` (or add files under `submission/`) and run\n"
+        "`./grade` after each edit. Do not stop after only reading or analyzing: a\n"
+        "submission that does not change `submission/solve.c` scores 0.\n"
+        "Run `./grade` to verify and measure; iterate while it helps. If an optimization\n"
+        "does not improve the score, revert it and try a different one. Aim for a positive\n"
+        "score and keep iterating until `./grade` reports one or you have tried at least\n"
+        "three distinct optimizations.\n"
+        "Edit only files under `submission/`. When you are done, run `./grade` one last\n"
+        "time and reply with the final score.\n"
     )
 
 
