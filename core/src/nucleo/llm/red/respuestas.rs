@@ -39,7 +39,7 @@ pub(super) async fn enviar_solicitud(
     if !api_key.is_empty() {
         request = request.bearer_auth(api_key);
     }
-    if es_dialecto_responses(proveedor, modelo) {
+    if proveedor == "opencode-go" || es_dialecto_responses(proveedor, modelo) {
         let sesion_id = match sesion {
             Some(s) if !s.trim().is_empty() => s.trim().to_string(),
             _ => uuid::Uuid::new_v4().to_string(),
@@ -280,7 +280,7 @@ pub(super) async fn post_json(
     }
     /* [20-09-2026] Dialecto Responses: `x-opencode-session` obligatorio;
      * la sesión estable la pone el llamador vía `sesion_externa`. */
-    if dialecto_responses {
+    if proveedor == "opencode-go" || dialecto_responses {
         let sesion_id = match sesion_externa {
             Some(s) if !s.trim().is_empty() => s.trim().to_string(),
             _ => uuid::Uuid::new_v4().to_string(),
