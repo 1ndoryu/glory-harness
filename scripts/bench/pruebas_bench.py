@@ -68,6 +68,40 @@ class InterpretarOpencodeJson(unittest.TestCase):
         self.assertEqual(uso["llamadas"], 1)
 
 
+class InterpretarHarnessJson(unittest.TestCase):
+    def test_lee_texto_tools_y_uso(self):
+        salida = json.dumps({
+            "texto": "listo",
+            "tools": ["file_read", "file_write", "comando"],
+            "ok": True,
+            "uso": {
+                "tokens_prompt": 1200, "tokens_complecion": 30,
+                "tokens_cache": 600, "cache_ratio": 0.5, "llamadas": 4,
+            },
+        })
+        leido = bench_v1.interpretar_harness_json(salida)
+        self.assertEqual(leido["texto"], "listo")
+        self.assertTrue(leido["ok"])
+        self.assertEqual(leido["uso"]["tokens_prompt"], 1200)
+        self.assertEqual(leido["uso"]["tokens_complecion"], 30)
+        self.assertEqual(leido["uso"]["tokens_cache"], 600)
+        self.assertEqual(leido["uso"]["cache_ratio"], 0.5)
+        self.assertEqual(leido["uso"]["llamadas"], 4)
+        self.assertEqual(leido["uso"]["tools"], 3)
+
+    def test_json_invalido_no_rompe(self):
+        leido = bench_v1.interpretar_harness_json("no es json")
+        self.assertEqual(leido["texto"], "no es json")
+        self.assertFalse(leido["ok"])
+        self.assertEqual(leido["uso"], {})
+
+    def test_referencia_opencode_go_usa_el_proveedor_correcto(self):
+        ref = bench_v1.REFERENCIAS["opencode-go"]
+        self.assertEqual(ref["formato"], "harness-json")
+        self.assertIn("opencode-go", ref["programa"])
+        self.assertIn("OPENCODE_GO_API_KEY", ref["entorno"])
+
+
 class RatioCache(unittest.TestCase):
     def test_sin_prompt_es_cero(self):
         self.assertEqual(bench_v1.ratio_cache(50, 0), 0.0)

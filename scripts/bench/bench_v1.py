@@ -73,6 +73,14 @@ REFERENCIAS = {
                     "XDG_CACHE_HOME": "{dir}/.xdg-cache"},
         "nota": "1.19.6 en C:/tmp/oc-latest (OPENCODE_BIN para cambiarlo); usa el proveedor sybil del config versionado",
     },
+    "opencode-go": {
+        "programa": ["{bin}", "run", "--provider", "opencode-go", "--modelo", "{modelo}",
+                     "--dir", "{dir}", "--prompt", "{prompt}", "--json",
+                     "--modo", "autonomo", "--razonamiento", "{razonamiento}"],
+        "formato": "harness-json",
+        "entorno": {"OPENCODE_GO_API_KEY": "{OPENCODE_GO_API_KEY}"},
+        "nota": "usa glory-harness con el proveedor opencode-go (hy4-flash); sin sybil",
+    },
     "jcode": {"bloqueado": "auth-test 401 y run se queda en 'sending request' (V15)"},
 }
 
@@ -270,7 +278,9 @@ def correr_harness(args, tarea, ws):
         entorno["OLDPWD"] = str(ws)
     if ref:
         cmd = [
-            parte.replace("{prompt}", tarea["prompt"]).replace("{dir}", str(ws)).replace("{modelo}", args.modelo)
+            parte.replace("{prompt}", tarea["prompt"]).replace("{dir}", str(ws))
+            .replace("{modelo}", args.modelo).replace("{bin}", args.bin)
+            .replace("{razonamiento}", args.razonamiento or "none")
             for parte in ref["programa"]
         ]
     elif args.comando:
@@ -308,6 +318,9 @@ def correr_harness(args, tarea, ws):
         if ref and ref.get("formato") == "opencode-json":
             leido = interpretar_opencode_json(r.stdout)
             texto, uso = leido["texto"], leido["uso"]
+        elif ref and ref.get("formato") == "harness-json":
+            leido = interpretar_harness_json(r.stdout)
+            texto, uso = leido["texto"], leido["uso"]
         return {"texto": texto, "tools": uso.get("tools", 0), "ok": r.returncode == 0, "uso": uso,
                 "error": ("" if r.returncode == 0 else (r.stderr or "").strip()[-300:])}, dt
     try:
@@ -315,6 +328,29 @@ def correr_harness(args, tarea, ws):
     except ValueError:
         return {"texto": r.stdout.strip(), "tools": [], "ok": r.returncode == 0, "uso": {},
                 "error": (r.stderr or "").strip()[-300:]}, dt
+
+
+def interpretar_harness_json(salida):
+    """Salida de `glory-harness run --json`: texto, tools y uso del turno."""
+    try:
+        datos = json.loads(salida)
+    except ValueError:
+        return {"texto": salida.strip(), "uso": {}, "ok": False}
+    uso = datos.get("uso") or {}
+    tools = datos.get("tools") or []
+    n_tools = len(tools) if isinstance(tools, list) else 0
+    return {
+        "texto": datos.get("texto") or "",
+        "ok": bool(datos.get("ok", False)),
+        "uso": {
+            "tokens_prompt": int(uso.get("tokens_prompt") or 0),
+            "tokens_complecion": int(uso.get("tokens_complecion") or 0),
+            "tokens_cache": int(uso.get("tokens_cache") or 0),
+            "cache_ratio": float(uso.get("cache_ratio") or 0.0),
+            "llamadas": int(uso.get("llamadas") or 0),
+            "tools": n_tools,
+        },
+    }
 
 
 def interpretar_opencode_json(salida):
