@@ -60,18 +60,18 @@ def preparar_workspace(repo, tarea, destino):
 
 def prompt_jcode(tarea):
     return (
-        f"You are solving the jcode-bench task `{tarea}`.\n"
-        "Read `spec.md` in this workspace, then optimize `submission/solve.c` to minimize\n"
-        "the instruction cost while keeping the exhaustive correctness gate green.\n"
-        "You MUST edit `submission/solve.c` (or add files under `submission/`) and run\n"
-        "`./grade` after each edit. Do not stop after only reading or analyzing: a\n"
-        "submission that does not change `submission/solve.c` scores 0.\n"
-        "Run `./grade` to verify and measure; iterate while it helps. If an optimization\n"
-        "does not improve the score, revert it and try a different one. Aim for a positive\n"
-        "score and keep iterating until `./grade` reports one or you have tried at least\n"
-        "three distinct optimizations.\n"
-        "Edit only files under `submission/`. When you are done, run `./grade` one last\n"
-        "time and reply with the final score.\n"
+        f"Estás resolviendo la tarea `{tarea}` de jcode-bench.\n"
+        "Lee `spec.md` en este workspace y optimiza `submission/solve.c` para minimizar\n"
+        "el coste de instrucciones manteniendo verde el gate exhaustivo de corrección.\n"
+        "DEBES editar `submission/solve.c` (o añadir archivos bajo `submission/`) y ejecutar\n"
+        "`./grade` después de cada edición. No te detengas solo tras leer o analizar: una\n"
+        "entrega que no cambia `submission/solve.c` puntúa 0.\n"
+        "Ejecuta `./grade` para verificar y medir; itera mientras ayude. Si una optimización\n"
+        "no mejora la puntuación, revírtela y prueba otra. Busca una puntuación positiva y\n"
+        "sigue iterando hasta que `./grade` la reporte o hayas probado al menos tres\n"
+        "optimizaciones distintas.\n"
+        "Edita solo archivos bajo `submission/`. Cuando termines, ejecuta `./grade` una\n"
+        "última vez y responde con la puntuación final.\n"
     )
 
 
