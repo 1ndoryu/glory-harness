@@ -13,6 +13,7 @@ Uso:
       --modelo hy4-flash --razonamiento medium --tarea b2-01-cache-invalida
   python3 scripts/bench/bench_v2.py --ref opencode --modelo deepseek-ai/DeepSeek-V4.1-Flash-1214
   python3 scripts/bench/bench_v2.py --familia depuracion --n 3 --json salida.json
+  python3 scripts/bench/bench_v2.py --canario --falso
   python3 scripts/bench/bench_v2.py --trayectorias C:/tmp/trayectorias --json salida.json
 
 Checks: los mismos de bench-v1 (comando, salida_contiene, archivo_contiene,
@@ -32,6 +33,16 @@ sys.path.insert(0, str(RAIZ))
 import bench_v1  # noqa: E402
 
 TAREAS = RAIZ / "tareas" / "bench-v2"
+# canario-v2: 6 tareas difíciles, una por familia, sin saturar (2/6 con
+# opencode-go/hy4-flash en la calibración V35: pasan b2-13 y b2-18).
+CANARIO_V2 = [
+    "b2-13-facturacion-duplicada",
+    "b2-21-config-dataclass",
+    "b2-15-cupones-descuento",
+    "b2-16-cli-tareas-roto",
+    "b2-17-exportar-reportes",
+    "b2-18-cache-higiene",
+]
 FAMILIAS = {
     "depuracion": "Depuración y causa raíz multi-archivo",
     "refactor": "Refactor y migración de contratos",
@@ -164,6 +175,8 @@ def main():
     ap.add_argument("--modo", default="autonomo",
                     help="modo del harness (autonomo por defecto, igual que el --auto/-y de las referencias)")
     ap.add_argument("--tarea", default="", help="id o lista separada por comas")
+    ap.add_argument("--canario", action="store_true",
+                    help=f"canario-v2 (6 tareas difíciles): {', '.join(CANARIO_V2)}")
     ap.add_argument("--familia", default="", help=f"familia: {', '.join(FAMILIAS)}")
     grupo = ap.add_mutually_exclusive_group()
     grupo.add_argument("--comando", default="", help="plantilla de una referencia ad hoc con {prompt} y {dir}")
@@ -177,6 +190,10 @@ def main():
     args = ap.parse_args()
     if args.n < 1:
         raise SystemExit("bench-v2: --n debe ser >= 1")
+    if args.canario and args.tarea:
+        raise SystemExit("bench-v2: --canario y --tarea son excluyentes")
+    if args.canario:
+        args.tarea = ",".join(CANARIO_V2)
     tareas = cargar_tareas(args.tarea, args.familia)
     if args.listar:
         for t in tareas:

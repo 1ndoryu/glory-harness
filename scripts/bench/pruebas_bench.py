@@ -172,6 +172,16 @@ class BenchV2(unittest.TestCase):
              'b2-19-inventario-duplicado', 'b2-20-suscripciones-renovacion'],
         )
 
+    def test_canario_v2_una_por_familia_y_falso_pasa(self):
+        self.assertEqual(len(bench_v2.CANARIO_V2), 6)
+        tareas = bench_v2.cargar_tareas(solo=",".join(bench_v2.CANARIO_V2))
+        self.assertEqual({t['id'] for t in tareas}, set(bench_v2.CANARIO_V2))
+        self.assertEqual({t['familia'] for t in tareas}, set(bench_v2.FAMILIAS))
+        args = argparse.Namespace(falso=True, n=1, trayectorias='')
+        for tarea in tareas:
+            fila = bench_v2.correr_tarea(args, tarea)
+            self.assertTrue(fila['paso'], f"{tarea['id']}: {fila['fallos']}")
+
     def test_oculto_no_esta_en_fixture(self):
         for tarea in bench_v2.cargar_tareas():
             self.assertTrue((tarea['_carpeta'] / 'oculto').is_dir())

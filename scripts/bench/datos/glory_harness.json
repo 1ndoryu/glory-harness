@@ -159,6 +159,29 @@
         "tools": 184,
         "tiempo_s": 206.57
       }
+    },
+    "canario_v2": {
+      "fecha": "2026-12-27",
+      "tareas": [
+        "b2-13-facturacion-duplicada",
+        "b2-21-config-dataclass",
+        "b2-15-cupones-descuento",
+        "b2-16-cli-tareas-roto",
+        "b2-17-exportar-reportes",
+        "b2-18-cache-higiene"
+      ],
+      "familias": [
+        "depuracion",
+        "refactor",
+        "spec",
+        "terminal",
+        "contexto",
+        "higiene"
+      ],
+      "pasan": 2,
+      "medidas": 6,
+      "pass_at_1": 0.3333,
+      "nota": "V39: canario-v2 derivado de la calibración V35 con opencode-go/hy4-flash (mismas corridas individuales): pasan b2-13 y b2-18; fallan b2-15, b2-16, b2-17 y b2-21. Una tarea por familia; sin saturar (2/6)."
     }
   },
   "pty_v38": {
