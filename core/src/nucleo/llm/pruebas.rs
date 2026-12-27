@@ -429,3 +429,16 @@ fn validar_mensajes_no_recorta_system_ni_user_con_historial_largo() {
     assert_eq!(result.get(1).map(|m| m.role.as_str()), Some("user"));
     assert_eq!(result.len(), 42);
 }
+
+#[test]
+fn cliente_http_es_lazy_y_compartido_entre_clones() {
+    let servicio = LlmProviderService::new(LlavesProveedor::default());
+    assert!(servicio.client.get().is_none(), "no se construye al crear");
+    let cliente = servicio.cliente();
+    assert!(servicio.client.get().is_some(), "se construye al primer uso");
+    let clon = servicio.clone();
+    assert!(
+        std::ptr::eq(cliente, clon.cliente()),
+        "los clones comparten el cliente perezoso"
+    );
+}

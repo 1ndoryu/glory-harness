@@ -18,20 +18,31 @@ pub struct FetchCli {
     /* [059A-S7] Builder guardado como Result: el build solo falla por backend
      * TLS/proxy mal configurado a nivel máquina, pero al propagarse en el
      * primer uso devuelve un error real al modelo en vez de panickear en
-     * construcción (regla expect-produccion-rs). */
-    cliente: Result<reqwest::Client, String>,
+     * construcción (regla expect-produccion-rs).
+     * [V41] Pereza: el cliente (y su carga TLS) no se construye hasta la
+     * primera descarga; `OnceLock` lo comparte entre clones del `Arc`. */
+    cliente: std::sync::OnceLock<Result<reqwest::Client, String>>,
 }
 
 impl FetchCli {
     #[must_use]
     pub fn nuevo() -> Self {
         Self {
-            cliente: reqwest::Client::builder()
-                .timeout(std::time::Duration::from_millis(TIEMPO_MAX_MS))
-                .user_agent(concat!("glory-harness/", env!("CARGO_PKG_VERSION")))
-                .build()
-                .map_err(|e| format!("no se pudo crear el cliente HTTP: {e}")),
+            cliente: std::sync::OnceLock::new(),
         }
+    }
+
+    fn cliente(&self) -> Result<&reqwest::Client, String> {
+        self.cliente
+            .get_or_init(|| {
+                reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_millis(TIEMPO_MAX_MS))
+                    .user_agent(concat!("glory-harness/", env!("CARGO_PKG_VERSION")))
+                    .build()
+                    .map_err(|e| format!("no se pudo crear el cliente HTTP: {e}"))
+            })
+            .as_ref()
+            .map_err(Clone::clone)
     }
 }
 
@@ -46,8 +57,7 @@ impl WebFetchProvider for FetchCli {
     async fn obtener(&self, url: &str, limite_bytes: usize) -> HarnessResult<ContenidoWeb> {
         use futures_util::StreamExt;
         let cliente = self
-            .cliente
-            .as_ref()
+            .cliente()
             .map_err(|e| HarnessError::Interno(format!("web_fetch {url}: {e}")))?;
         let respuesta = cliente
             .get(url)
@@ -108,6 +118,28 @@ fn buscar_ci(paja: &str, aguja: &str, desde: usize) -> Option<usize> {
     None
 }
 
+/// Quita todas las apariciones de `<bloque ...>...</bloque>` (sin distinguir
+/// mayúsculas) de `texto`; si un bloque no cierra, descarta el resto.
+fn quitar_bloque(texto: &str, bloque: &str) -> String {
+    let mut out = String::with_capacity(texto.len());
+    let mut resto = texto;
+    loop {
+        let Some(ini) = buscar_ci(resto, &format!("<{bloque}"), 0) else {
+            out.push_str(resto);
+            break;
+        };
+        out.push_str(&resto[..ini]);
+        let resto_restante = &resto[ini..];
+        let fin = buscar_ci(resto_restante, &format!("</{bloque}"), 0)
+            .and_then(|f| buscar_ci(&resto_restante[f..], ">", 0).map(|g| f + g + 1));
+        match fin {
+            Some(fin) => resto = &resto_restante[fin..],
+            None => break,
+        }
+    }
+    out
+}
+
 /// Extrae `<title>` y el texto legible de un HTML (sin scripts ni estilos).
 fn extraer_texto(html: &str) -> (Option<String>, String) {
     let titulo = buscar_ci(html, "<title", 0)
@@ -127,30 +159,7 @@ fn extraer_texto(html: &str) -> (Option<String>, String) {
     let mut texto = html[desde..].to_string();
     // Quita comentarios, scripts y estilos (bloques, ci).
     for bloque in ["script", "style", "noscript"] {
-        let mut out = String::with_capacity(texto.len());
-        let mut resto = texto.as_str();
-        loop {
-            let ini = buscar_ci(resto, &format!("<{bloque}"), 0);
-            let Some(ini) = ini else {
-                out.push_str(resto);
-                break;
-            };
-            out.push_str(&resto[..ini]);
-            let resto_restante = &resto[ini..];
-            let fin = buscar_ci(resto_restante, &format!("</{bloque}"), 0)
-                .map(|f| buscar_ci(&resto_restante[f..], ">", 0).map(|g| f + g + 1));
-            match fin {
-                Some(Some(fin)) => {
-                    resto = &resto_restante[fin..];
-                }
-                _ => {
-                    // Bloque sin cierre: descarta el resto.
-                    resto = "";
-                    break;
-                }
-            }
-        }
-        texto = out;
+        texto = quitar_bloque(&texto, bloque);
     }
 
     // Quita etiquetas restantes y colapsa blancos.
@@ -210,5 +219,13 @@ mod tests {
             desescapar("a &amp; b &lt;c&gt; &quot;d&quot;"),
             "a & b <c> \"d\""
         );
+    }
+
+    #[test]
+    fn cliente_http_es_lazy() {
+        let fetch = FetchCli::nuevo();
+        assert!(fetch.cliente.get().is_none(), "no se construye al crear");
+        assert!(fetch.cliente().is_ok(), "se construye al primer uso");
+        assert!(fetch.cliente.get().is_some());
     }
 }

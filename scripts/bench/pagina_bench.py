@@ -261,13 +261,14 @@ def generar_html():
     bv2 = gh.get("bench_v2")
     resumen = "".join([
         chip("win", "Prompt 172 vs 194 tok"),
-        chip("loss", "Tools 5 014 vs 4 486 tok"),
-        chip("loss", "RAM headless 14.2 vs 0.62 MiB"),
-        chip("loss", "RAM interactiva 14.3 vs 6.95 MiB"),
-        chip("win", "Arranque 4 vs 11 ms"),
+        chip("win", "Tools 4 396 vs 4 486 tok"),
+        chip("win", "RAM headless 0.03 vs 0.62 MiB"),
+        chip("loss", "RAM interactiva 11.4 vs 6.95 MiB"),
+        chip("win", "Arranque 3 vs 9 ms"),
         chip("loss", "bench-v1 9/10 vs opencode 10/10"),
-        chip("loss", "Caché 75.8% vs opencode 82.4%"),
-        chip("pending", f"bench-v2 {bv2['tareas_construidas']}/{bv2['total']} tareas" if bv2 else "bench-v2 pendiente"),
+        chip("loss", "Caché bench-v1 75.8% vs 82.4%"),
+        chip("win", "Caché canario-v2 90.6% (V40)"),
+        chip("win", f"bench-v2 {bv2['tareas_construidas']}/{bv2['total']} tareas" if bv2 else "bench-v2 pendiente"),
         chip("win", f"A/B sentinela ON {bv2['ab_sentinela']['on']['pasan']}/{bv2['ab_sentinela']['tareas']} vs OFF {bv2['ab_sentinela']['off']['pasan']}/{bv2['ab_sentinela']['tareas']}" if bv2 else "A/B sentinela pendiente"),
         chip("win", "jcode-bench hy4-flash: 3/3 con score positivo"),
         chip("pending", "Confianza / hill-climbability: gap"),
@@ -408,7 +409,7 @@ code {{ font-size: 12px; }}
 <footer>
 <p>Fuentes: <a href="https://jcode.sh/#open-source">jcode.sh</a> · <a href="https://jcode.sh/jcode-bench">jcode bench</a> · <a href="https://jcode.sh/benchmarks/data/session-pss-2026-12-21.txt">datos PSS</a> · <a href="https://jcode.sh/benchmarks/data/jcode-bench-curves-2026-07-19.json">curvas jcode-bench</a> · <a href="https://github.com/1jehuang/jcode-bench">jcode-bench</a>.</p>
 <p>Datos propios: <code>scripts/bench/datos/glory_harness.json</code>; referencia jcode: <code>scripts/bench/datos/jcode_referencia.json</code>; curvas: <code>scripts/bench/datos/jcode_curvas.json</code>. Regenerar: <code>python scripts/bench/pagina_bench.py</code>.</p>
-<p>Notas de método: la RAM headless de glory-harness es PSS adicional por sesión en <code>glory-harness daemon</code> (1→10 sesiones, V29); la interactiva es PSS real de un proceso <code>chat --tui</code> en reposo medido en PTY (V38), no directamente comparable con el daemon de jcode. El arranque CLI es <code>--version</code>; en PTY (V38, Linux) glory-harness mide primer byte/frame, eco de primera tecla y PSS, mientras jcode publica time-to-first-input/primer frame con otra metodología. La caché de opencode es <code>cache.read / prompt total</code>; la del harness, <code>tokens_cache / tokens_prompt</code>.</p>
+<p>Notas de método: la RAM headless de glory-harness es PSS adicional por sesión en <code>glory-harness daemon</code> (1→10 sesiones, V29); la interactiva es PSS real de un proceso <code>chat --tui</code> en reposo medido en PTY (V41), no directamente comparable con el daemon de jcode. El arranque CLI es <code>--version</code>; en PTY (V41, Linux) glory-harness mide primer byte/frame, eco de primera tecla y PSS, mientras jcode publica time-to-first-input/primer frame con otra metodología. La caché de opencode es <code>cache.read / prompt total</code>; la del harness, <code>tokens_cache / tokens_prompt</code>.</p>
 </footer>
 </main>
 </body>

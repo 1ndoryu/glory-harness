@@ -190,7 +190,7 @@ impl LlmProviderService {
             cuerpos::construir_cuerpo_stream(proveedor, modelo, mensajes, opciones, tools)
         };
         let respuesta = respuestas::enviar_solicitud(
-            &self.client,
+            self.cliente(),
             proveedor,
             modelo,
             api_key,
@@ -347,7 +347,7 @@ impl LlmProviderService {
 
         /* Envío + validación de status en `respuestas::post_json` (309A-3). */
         let datos = respuestas::post_json(
-            &self.client,
+            self.cliente(),
             proveedor,
             &url,
             api_key,

@@ -45,14 +45,15 @@ const CIRCUITO_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(60
  * backoff exponencial; los permanentes (400/401/403/402/404) se descartan al
  * instante porque reintentar no los arregla (auth/billing/schema). */
 
-/// Servicio LLM con las keys del entorno. `Clone` es barato (reqwest::Client
-/// comparte el pool internamente), así que vive directo en el estado del
-/// consumidor. El circuit breaker (fallos consecutivos por proveedor) vive en
-/// un `Mutex` compartido: `Clone` no duplica el estado.
+/// Servicio LLM con las keys del entorno. `Clone` es barato (el cliente
+/// HTTP perezoso vive en un `Arc<OnceLock<_>>` compartido), así que vive
+/// directo en el estado del consumidor. El circuit breaker (fallos
+/// consecutivos por proveedor) vive en un `Mutex` compartido: `Clone` no
+/// duplica el estado.
 #[derive(Debug, Clone)]
 pub struct LlmProviderService {
     llaves: LlavesProveedor,
-    client: reqwest::Client,
+    client: std::sync::Arc<std::sync::OnceLock<reqwest::Client>>,
     circuito:
         std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, CircuitoProveedor>>>,
 }
@@ -71,25 +72,32 @@ struct SolicitudStream<'a> {
 
 impl LlmProviderService {
     pub fn new(llaves: LlavesProveedor) -> Self {
-        /* Timeout de 45s por llamada al proveedor (paridad con wp_remote_post
-         * del PHP); el TimeoutLayer global da el margen de la petición.
-         *
-         * [059A-S7] Excepción justificada de expect-produccion-rs: la firma
-         * `new -> Self` está fijada por consumidores externos (PROYECTO TASKS
-         * handlers/mod.rs llama `LlmProviderService::new` sin Result) y
-         * `Client::builder().build()` solo falla por backend TLS/proxy mal
-         * configurado a nivel máquina — infalible en runtime normal. Si algún
-         * día el builder admite un fallo real, migrar `new` a `-> Result`. */
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(45))
-            .build()
-            // sentinela-ok(panico-en-produccion-rs): Client::builder().build() solo falla por backend TLS/proxy mal configurado a nivel máquina; la firma `new -> Self` está fijada por consumidores externos.
-            .expect("reqwest client builder is infallible");
         Self {
             llaves,
-            client,
+            client: std::sync::Arc::new(std::sync::OnceLock::new()),
             circuito: std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
         }
+    }
+
+    /// [V41] Cliente HTTP perezoso: no se construye (ni carga TLS) hasta la
+    /// primera llamada al proveedor; los clones comparten la misma instancia.
+    fn cliente(&self) -> &reqwest::Client {
+        self.client.get_or_init(|| {
+            /* Timeout de 45s por llamada al proveedor (paridad con wp_remote_post
+             * del PHP); el TimeoutLayer global da el margen de la petición.
+             *
+             * [059A-S7] Excepción justificada de expect-produccion-rs: la firma
+             * `new -> Self` está fijada por consumidores externos (PROYECTO TASKS
+             * handlers/mod.rs llama `LlmProviderService::new` sin Result) y
+             * `Client::builder().build()` solo falla por backend TLS/proxy mal
+             * configurado a nivel máquina — infalible en runtime normal. Si algún
+             * día el builder admite un fallo real, migrar `new` a `-> Result`. */
+            reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(45))
+                .build()
+                // sentinela-ok(panico-en-produccion-rs): Client::builder().build() solo falla por backend TLS/proxy mal configurado a nivel máquina; la firma `new -> Self` está fijada por consumidores externos.
+                .expect("reqwest client builder is infallible")
+        })
     }
 
     /// ¿Está el proveedor en cooldown por fallos consecutivos?
