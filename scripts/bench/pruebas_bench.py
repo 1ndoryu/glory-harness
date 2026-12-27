@@ -8,6 +8,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 # Este Python puede arrancar sin el directorio del script en sys.path.
@@ -179,7 +180,7 @@ class JcodeBench(unittest.TestCase):
         self.assertIn("float-print", p)
         self.assertIn("spec.md", p)
         self.assertIn("submission/solve.c", p)
-        self.assertIn("DEBES editar", p)
+        self.assertIn("Edita `submission/solve.c`", p)
         self.assertIn("file_read", p)
         self.assertIn("file_write", p)
         self.assertIn("./grade", p)
@@ -210,6 +211,26 @@ class JcodeBench(unittest.TestCase):
             r = jcode_bench.ejecutar_grade(ws)
             self.assertTrue(r["ok"])
             self.assertEqual(r["score"], 0.0)
+
+    def test_correr_tarea_cuenta_tools_del_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            (repo / "harness").mkdir(parents=True)
+            (repo / "harness" / "grade.py").write_text("# harness\n")
+            tarea = repo / "tasks" / "float-print"
+            tarea.mkdir(parents=True)
+            (tarea / "grade").write_text(GRADE_FALSO, encoding="utf-8")
+            args = argparse.Namespace(
+                falso=False, timeout=10, grade_timeout=10, comando="", bin="x",
+                provider="p", modelo="m", modo="autonomo", razonamiento="",
+            )
+            with mock.patch.object(jcode_bench, "ejecutar_agente", return_value={
+                "ok": True, "error": "", "uso": {"tokens_prompt": 10, "llamadas": 2},
+                "texto": "hola", "tools": ["file_read", "file_write"], "tiempo_s": 1.0,
+            }):
+                fila = jcode_bench.correr_tarea(args, "float-print", repo)
+            self.assertEqual(fila["tools"], 2)
+            self.assertEqual(fila["llamadas"], 2)
 
     def test_correr_tarea_falso_con_grade_falso(self):
         with tempfile.TemporaryDirectory() as tmp:

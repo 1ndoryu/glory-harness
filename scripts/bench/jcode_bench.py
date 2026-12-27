@@ -60,19 +60,13 @@ def preparar_workspace(repo, tarea, destino):
 
 def prompt_jcode(tarea):
     return (
-        f"Estás resolviendo la tarea `{tarea}` de jcode-bench.\n"
-        "Empieza llamando a la tool `file_read` con `ruta: \"spec.md\"` para leer la especificación.\n"
-        "Luego lee `submission/solve.c` con `file_read`.\n"
-        "Optimiza `submission/solve.c` para minimizar el coste de instrucciones manteniendo verde\n"
-        "el gate exhaustivo de corrección.\n"
-        "DEBES editar `submission/solve.c` (o añadir archivos bajo `submission/`) usando `file_write`\n"
-        "o `file_patch`, y ejecutar `./grade` con la tool `comando` después de cada edición. No te\n"
-        "detengas solo tras leer o analizar: una entrega que no cambia `submission/solve.c` puntúa 0.\n"
-        "Ejecuta `./grade` para verificar y medir; itera mientras ayude. Si una optimización no\n"
-        "mejora la puntuación, revírtela y prueba otra. Busca una puntuación positiva y sigue\n"
-        "iterando hasta que `./grade` la reporte o hayas probado al menos tres optimizaciones distintas.\n"
-        "Edita solo archivos bajo `submission/`. Cuando termines, ejecuta `./grade` una última vez\n"
-        "y responde con la puntuación final.\n"
+        f"Tarea jcode-bench `{tarea}`.\n"
+        "Tu primera acción debe ser llamar a la tool `file_read` con `ruta: \"spec.md\"`. No respondas con texto antes de llamar a la tool.\n"
+        "Luego lee `submission/solve.c` con `file_read` y optimízalo para minimizar el coste de instrucciones manteniendo verde el gate de corrección.\n"
+        "No leas `grade`, `verify/` ni `harness/`: después de leer `spec.md` y `submission/solve.c`, edita `submission/solve.c` de inmediato.\n"
+        "Edita `submission/solve.c` (o añade archivos bajo `submission/`) con `file_write` o `file_patch`, y ejecuta `./grade` con la tool `comando` después de cada edición.\n"
+        "Itera hasta que `./grade` reporte una puntuación positiva o hayas probado al menos tres optimizaciones distintas. Edita solo archivos bajo `submission/`.\n"
+        "Al terminar, ejecuta `./grade` una última vez y responde con la puntuación final.\n"
     )
 
 
@@ -178,6 +172,7 @@ def ejecutar_agente(args, ws, prompt):
         "error": "" if r.returncode == 0 else (r.stderr or "").strip()[-300:],
         "uso": uso,
         "texto": dato.get("texto") or "",
+        "tools": dato.get("tools") or [],
         "tiempo_s": dt,
     }
 
@@ -196,6 +191,8 @@ def correr_tarea(args, tarea, repo):
         if grade.get("score") is not None and resumen["final"] is None:
             resumen = {"final": grade["score"], "peak": grade["score"], "grades": 1}
         uso = agente.get("uso") or {}
+        tools = agente.get("tools") or []
+        n_tools = tools if isinstance(tools, int) else len(tools)
         return {
             "id": tarea,
             "ok": bool(agente.get("ok") and grade.get("ok")),
@@ -210,7 +207,7 @@ def correr_tarea(args, tarea, repo):
             "tokens_cache": int(uso.get("tokens_cache") or 0),
             "cache_ratio": float(uso.get("cache_ratio") or 0.0),
             "llamadas": int(uso.get("llamadas") or 0),
-            "tools": int(uso.get("tools") or 0),
+            "tools": n_tools,
         }
 
 
