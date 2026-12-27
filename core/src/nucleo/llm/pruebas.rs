@@ -363,3 +363,25 @@ fn assistant_con_reasoning_content_lo_serializa_y_lo_omite_si_es_none() {
     let sin_razonamiento = serde_json::to_value(AiMessage::texto("user", "hola")).expect("serializa");
     assert!(sin_razonamiento.get("reasoning_content").is_none());
 }
+
+#[test]
+fn cuerpo_stream_solo_manda_reasoning_content_a_deepseek() {
+    use crate::llm::red::construir_cuerpo_stream;
+    let mut mensaje = AiMessage::texto("assistant", "");
+    mensaje.tool_calls = Some(vec![AiToolCall {
+        id: "call_1".into(),
+        nombre: "file_read".into(),
+        argumentos: serde_json::json!({}),
+    }]);
+    mensaje.reasoning_content = Some("pensamiento".into());
+    let opciones = AiChatOptions {
+        temperature: 0.2,
+        max_tokens: 512,
+        reasoning_effort: None,
+        sesion_externa: None,
+    };
+    let deepseek = construir_cuerpo_stream("deepseek", "deepseek-v4-flash", &[mensaje.clone()], &opciones, &[]);
+    assert_eq!(deepseek["messages"][0]["reasoning_content"], "pensamiento");
+    let groq = construir_cuerpo_stream("groq", "openai/gpt-oss-20b", &[mensaje], &opciones, &[]);
+    assert!(groq["messages"][0].get("reasoning_content").is_none());
+}

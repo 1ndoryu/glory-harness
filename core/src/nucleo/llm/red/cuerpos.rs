@@ -6,17 +6,35 @@
 
 use super::super::*;
 
+/// [26-12-2026] `reasoning_content` solo viaja a DeepSeek: es el único
+/// proveedor que lo exige en modo thinking; groq lo rechaza con 400
+/// ("property 'reasoning_content' is unsupported") cuando el fallback entra.
+fn mensajes_para_proveedor(proveedor: &str, mensajes: &[AiMessage]) -> Vec<AiMessage> {
+    if proveedor == "deepseek" {
+        return mensajes.to_vec();
+    }
+    mensajes
+        .iter()
+        .cloned()
+        .map(|mut mensaje| {
+            mensaje.reasoning_content = None;
+            mensaje
+        })
+        .collect()
+}
+
 /// [059A-S3] Cuerpo JSON de una petición de streaming (modelo, mensajes,
 /// tools, max_tokens por proveedor y reasoning_effort solo donde el proveedor
 /// lo acepta). Movimiento fiel del cuerpo que antes vivía en
 /// `ejecutar_request_stream`.
-pub(super) fn construir_cuerpo_stream(
+pub(crate) fn construir_cuerpo_stream(
     proveedor: &str,
     modelo: &str,
     mensajes: &[AiMessage],
     opciones: &AiChatOptions,
     tools: &[serde_json::Value],
 ) -> serde_json::Value {
+    let mensajes = mensajes_para_proveedor(proveedor, mensajes);
     let mut body = serde_json::json!({
         "model": modelo,
         "messages": mensajes,
@@ -215,7 +233,7 @@ pub(super) fn armar_body_request(
     } else {
         serde_json::json!({
             "model": modelo,
-            "messages": mensajes,
+            "messages": mensajes_para_proveedor(proveedor, mensajes),
             "temperature": opciones.temperature,
         })
     };
