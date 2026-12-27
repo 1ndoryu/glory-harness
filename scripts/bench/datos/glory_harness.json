@@ -128,7 +128,7 @@
       "tokens_cache": 4095488,
       "cache_ratio": 0.9213,
       "llamadas": 553,
-      "nota": "V35: calibración con opencode-go/hy4-flash (--razonamiento none) porque sybil devolvió HTTP 429 free_tier_capacity_new_accounts. 18/30 (60%) tras endurecer b2-05, b2-06 y b2-27; dentro de la banda 40–60%."
+      "nota": "V35: calibración con opencode-go/hy4-flash (--razonamiento none) porque sybil devolvió HTTP 429 free_tier_capacity_new_accounts. 18/30 (60%) tras endurecer b2-05, b2-06 y b2-27; b2-03 y b2-09 pasaron; dentro de la banda 40–60%."
     },
     "ab_sentinela": {
       "fecha": "2026-12-27",

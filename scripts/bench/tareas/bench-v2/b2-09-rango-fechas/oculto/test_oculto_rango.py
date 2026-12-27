@@ -25,6 +25,13 @@ class TestRangoOculto(unittest.TestCase):
         with self.assertRaises(ErrorRango):
             parsear_fecha('2023-02-29')
 
+    def test_digitos_no_ascii(self):
+        for texto in ('٢٠٢٤-٠١-٠١', '２０２４-０１-０１'):
+            with self.assertRaises(ErrorRango):
+                parsear_fecha(texto)
+        with self.assertRaises(ErrorRango):
+            parsear_rango('٢٠٢٤-٠١-٠١..٢٠٢٤-٠١-٠٢')
+
     def test_tipos_invalidos(self):
         for texto in (None, 20240229, b'2024-02-29', ['2024-02-29']):
             with self.assertRaises(ErrorRango):
