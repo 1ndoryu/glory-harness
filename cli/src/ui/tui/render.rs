@@ -1,9 +1,10 @@
-//! [059A-15 S2] Split mecánico de `tui.rs`: renderizado (render_markdown_linea/a_lineas/dibujar). Movimiento puro — sin
-//! cambios de lógica; el contenido se cortó por rangos del archivo original.
-//!
-use super::*;
+//! Renderizado de la TUI: caché de filas, ventana visible, layout (cabecera,
+//! conversación, prompt, barra de estado) y paleta de comandos. Los bloques
+//! visuales viven en `bloques.rs` y la paleta en `paleta.rs`.
 
-use super::texto::*;
+use super::bloques::filas_de_bloque;
+use super::paleta::*;
+use super::*;
 
 /// [059A-S6] Asegura que `cache_filas` cubra los bloques cerrados para `ancho`
 /// (los bloques cerrados nunca mutan; cada cambio ocurre en el último bloque
@@ -20,7 +21,10 @@ pub(crate) fn sincronizar_cache(ui: &mut UiEstado, ancho: usize) -> usize {
     };
     if ui.cache_filas.ancho != ancho || ui.cache_filas.incluidos != cerrados {
         let mut filas: Vec<Line<'static>> = Vec::new();
-        for msg in &ui.mensajes[..cerrados] {
+        for (i, msg) in ui.mensajes[..cerrados].iter().enumerate() {
+            if i > 0 {
+                filas.push(Line::default());
+            }
             filas.extend(filas_de_bloque(msg, ancho, false));
         }
         ui.cache_filas = CacheFilas {
@@ -42,6 +46,9 @@ pub(crate) fn filas_abiertas(ui: &UiEstado, ancho: usize) -> Vec<Line<'static>> 
         // El cursor ▍ solo pinta en el último bloque del chat, de asistente,
         // mientras el worker está ocupado (misma regla que antes del fix).
         let es_ultimo = inicio + i + 1 == n;
+        if inicio + i > 0 {
+            cola.push(Line::default());
+        }
         cola.extend(filas_de_bloque(msg, ancho, es_ultimo && ui.ocupado));
     }
     cola
@@ -60,173 +67,30 @@ pub(crate) fn a_lineas(ui: &mut UiEstado, ancho: usize) -> Vec<Line<'static>> {
     if salida.is_empty() {
         salida.push(Line::from(Span::styled(
             "escribe un mensaje y pulsa Enter (o /ayuda).",
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(TENUE),
         )));
     }
     salida
 }
 
-/// Genera las filas visuales pre-envueltas de UN bloque. `cursor` pinta el
-/// indicador ▍ en la cabecera del asistente (bloque en streaming).
-fn filas_de_bloque(msg: &Bloque, ancho: usize, cursor: bool) -> Vec<Line<'static>> {
-    let mut filas: Vec<Line<'static>> = Vec::new();
-    match msg.rol {
-        Rol::Usuario => {
-            filas.push(Line::from(vec![
-                Span::styled(
-                    "tú ",
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::styled("· ", Style::default().fg(Color::DarkGray)),
-            ]));
-            filas.extend(filas_de_usuario(&msg.cuerpo, ancho));
-        }
-        Rol::Asistente => {
-            let mut cabecera = vec![
-                Span::styled(
-                    "asistente",
-                    Style::default()
-                        .fg(Color::Green)
-                        .add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(" · ", Style::default().fg(Color::DarkGray)),
-            ];
-            if cursor {
-                cabecera.push(Span::styled(
-                    "▍",
-                    Style::default()
-                        .fg(Color::Green)
-                        .add_modifier(Modifier::BOLD),
-                ));
-            }
-            filas.push(Line::from(cabecera));
-            filas.extend(filas_de_asistente(&msg.cuerpo, ancho));
-            filas.extend(filas_de_tools(&msg.tools, ancho));
-        }
-    }
-    filas
-}
-
-/// Filas del cuerpo del usuario: texto gris envuelto con sangría.
-fn filas_de_usuario(cuerpo: &str, ancho: usize) -> Vec<Line<'static>> {
-    let mut filas = Vec::new();
-    for linea_logica in cuerpo.lines() {
-        if linea_logica.is_empty() {
-            filas.push(Line::default());
-            continue;
-        }
-        for fila in envolver_con_prefijo(linea_logica, ancho, "  ") {
-            filas.push(Line::from(Span::styled(
-                fila,
-                Style::default().fg(Color::Gray),
-            )));
-        }
-    }
-    filas
-}
-
-/// Filas del cuerpo del asistente: markdown ligero línea a línea, envuelto
-/// por spans para conservar negrita/código cuando una frase cruza de fila.
-fn filas_de_asistente(cuerpo: &str, ancho: usize) -> Vec<Line<'static>> {
-    let mut filas = Vec::new();
-    for linea_logica in cuerpo.lines() {
-        if linea_logica.is_empty() {
-            filas.push(Line::default());
-            continue;
-        }
-        let spans = render_markdown_spans(linea_logica);
-        filas.extend(envolver_spans(spans, ancho));
-    }
-    filas
-}
-
-
-/// Fila de una tool: primera con `  icono `, continuaciones con 4 espacios
-/// para alinear el texto en la misma columna.
-fn fila_tool(icono: &Span<'static>, color: Color, fila: String, primera: bool) -> Line<'static> {
-    if primera {
-        Line::from(vec![
-            Span::raw("  "),
-            icono.clone(),
-            Span::raw(" "),
-            Span::styled(fila, Style::default().fg(color)),
-        ])
-    } else {
-        Line::from(vec![
-            Span::raw("    "),
-            Span::styled(fila, Style::default().fg(color)),
-        ])
-    }
-}
-
-/// Filas de las tools de un bloque del asistente: icono de estado, nombre y
-/// resumen envueltos al ancho disponible. La primera fila lleva `  icono ` y
-/// las continuaciones se alinean a 4 columnas (el texto empieza en la misma
-/// columna que en la primera fila).
-pub(crate) fn filas_de_tools(tools: &[ToolLinea], ancho: usize) -> Vec<Line<'static>> {
-    let mut filas = Vec::new();
-    for t in tools {
-        let (icono, color) = match t.estado {
-            ToolEstado::EnCurso => (
-                Span::styled("→", Style::default().fg(Color::DarkGray)),
-                Color::DarkGray,
-            ),
-            ToolEstado::Ok => (
-                Span::styled("✓", Style::default().fg(Color::Green)),
-                Color::Green,
-            ),
-            ToolEstado::Error => (
-                Span::styled("✗", Style::default().fg(Color::Red)),
-                Color::Red,
-            ),
-        };
-        let texto = if let Some(r) = &t.resumen {
-            format!("{} {}", t.tool, r)
-        } else {
-            t.tool.clone()
-        };
-        let ancho_util = ancho.saturating_sub(4).max(1);
-        let mut primera = true;
-        for linea in texto.lines() {
-            let filas_texto = if linea.is_empty() {
-                vec![String::new()]
-            } else {
-                envolver_linea(linea, ancho_util)
-            };
-            for fila in filas_texto {
-                filas.push(fila_tool(&icono, color, fila, primera));
-                primera = false;
-            }
-        }
-        if primera {
-            filas.push(fila_tool(&icono, color, String::new(), true));
-        }
-    }
-    filas
-}
-
-/// Pinta el layout completo estilo opencode-ligero: cabecera, mensajes con
-/// scroll (manual o al final), prompt inferior con borde y barra de estado.
-/// [059A-S3] Fila superior: "gh" + cabecera (y el indicador ▍ mientras el
-/// worker está ocupado).
+/// Fila superior: `gh` + cabecera (y el indicador ▍ mientras el worker está
+/// ocupado).
 fn pintar_cabecera(f: &mut Frame, area: Rect, cabecera: &str, ocupado: bool) {
     let mut spans = vec![
         Span::styled(
             "gh",
             Style::default()
-                .fg(Color::Green)
+                .fg(PRIMARIO)
                 .add_modifier(Modifier::BOLD),
         ),
         Span::raw(" "),
-        Span::styled(cabecera.to_string(), Style::default().fg(Color::Gray)),
+        Span::styled(cabecera.to_string(), Style::default().fg(TENUE)),
     ];
     if ocupado {
         spans.push(Span::styled(
             "  ▍",
             Style::default()
-                .fg(Color::Yellow)
+                .fg(AVISO)
                 .add_modifier(Modifier::BOLD),
         ));
     }
@@ -237,8 +101,7 @@ fn pintar_cabecera(f: &mut Frame, area: Rect, cabecera: &str, ocupado: bool) {
 /// historial pre-envuelto, clonando como máximo `alto` filas (la ventana) en
 /// vez de todo el historial en cada frame, y el total de filas para clampear
 /// el scroll. La caché de bloques cerrados (`sincronizar_cache`) evita además
-/// re-envolver todo el historial: antes del fix cada frame costaba O(historial)
-/// tanto en envoltura como en clonado (ver plan S6, ítem TUI).
+/// re-envolver todo el historial.
 pub(crate) fn filas_visibles(
     ui: &mut UiEstado,
     ancho: usize,
@@ -248,6 +111,7 @@ pub(crate) fn filas_visibles(
     let cola = filas_abiertas(ui, ancho);
     let cache_len = ui.cache_filas.filas.len();
     let total = cache_len + cola.len();
+    ui.alto_visible = alto;
     if total == 0 {
         return (Vec::new(), 0);
     }
@@ -274,9 +138,9 @@ pub(crate) fn filas_visibles(
     (vis, total)
 }
 
-/// [059A-S3] Bloque de mensajes: pre-envuelve a `ancho − 2` y pinta la ventana
-/// visible (final automático o manual). Mutar `scroll_manual` para clampearlo
-/// al rango real es intencional.
+/// Bloque de mensajes: pre-envuelve a `ancho − 2` y pinta la ventana visible
+/// (final automático o manual). Mutar `scroll_manual` para clampearlo al rango
+/// real es intencional.
 fn pintar_mensajes(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
     // El ancho de texto = ancho del área menos el borde (2 columnas).
     let ancho_texto = area.width.saturating_sub(2).max(1) as usize;
@@ -284,16 +148,13 @@ fn pintar_mensajes(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
     let (visibles, total) = filas_visibles(ui, ancho_texto, alto_interior);
     let bloque = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::DarkGray))
-        .title(Span::styled(
-            " conversación ",
-            Style::default().fg(Color::DarkGray),
-        ));
+        .border_style(Style::default().fg(BORDE))
+        .title(Span::styled(" conversación ", Style::default().fg(TENUE)));
     let filas = if visibles.is_empty() && total == 0 {
         // Sin mensajes todavía: pinta la ayuda de arranque como única fila.
         vec![Line::from(Span::styled(
             "escribe un mensaje y pulsa Enter (o /ayuda).",
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(TENUE),
         ))]
     } else {
         visibles
@@ -301,16 +162,17 @@ fn pintar_mensajes(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
     f.render_widget(Paragraph::new(filas).block(bloque), area);
 }
 
-/// [059A-S3] Prompt (entrada): borde, prefijo `> `, texto con desplazamiento
-/// horizontal y posición del cursor.
+/// Prompt (entrada): borde, prefijo `> `, texto con desplazamiento horizontal
+/// y posición del cursor.
 fn pintar_prompt(f: &mut Frame, area: Rect, ui: &UiEstado) {
     let bloque_prompt = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(if ui.ocupado {
-            Color::Yellow
+            AVISO
         } else {
-            Color::DarkGray
-        }));
+            BORDE
+        }))
+        .style(Style::default().bg(PANEL));
     f.render_widget(bloque_prompt, area);
     let area_prompt = Rect {
         x: area.x + 1,
@@ -327,7 +189,7 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &UiEstado) {
         Paragraph::new(Line::from(Span::styled(
             "> ",
             Style::default()
-                .fg(Color::Green)
+                .fg(PRIMARIO)
                 .add_modifier(Modifier::BOLD),
         ))),
         Rect {
@@ -344,7 +206,9 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &UiEstado) {
         height: area_prompt.height,
     };
     f.render_widget(
-        Paragraph::new(ui.entrada.as_str()).scroll((0, hscroll)),
+        Paragraph::new(ui.entrada.as_str())
+            .style(Style::default().fg(TEXTO).bg(PANEL))
+            .scroll((0, hscroll)),
         area_entrada,
     );
     // Cursor: columna relativa dentro del área de texto (sin sumar otra vez
@@ -371,19 +235,19 @@ pub(crate) fn prompt_scroll_y_cursor(entrada: &str, cursor: usize, ancho: usize)
     )
 }
 
-/// [059A-S3] Barra inferior: ayuda por defecto o el estado actual (errores en
-/// rojo, lo demás en amarillo).
+/// Barra inferior: ayuda por defecto o el estado actual (errores en rojo,
+/// lo demás en amarillo).
 fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str, uso: &UsoTurno) {
     let mut barra = if estado.is_empty() {
         Line::from(Span::styled(
-            "Enter enviar · /ayuda · ↑↓ historial · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale",
-            Style::default().fg(Color::DarkGray),
+            "Enter enviar · Ctrl+P comandos · /ayuda · ↑↓ historial · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale",
+            Style::default().fg(TENUE),
         ))
     } else {
         let es_error = estado.starts_with('✗');
         Line::from(Span::styled(
             estado.to_string(),
-            Style::default().fg(if es_error { Color::Red } else { Color::Yellow }),
+            Style::default().fg(if es_error { ERROR } else { AVISO }),
         ))
     };
     if uso.llamadas > 0 {
@@ -392,19 +256,60 @@ fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str, uso: &UsoTurno) 
                 "  ·  {} tok ↑ / {} tok ↓ ({} llam.)",
                 uso.tokens_prompt, uso.tokens_complecion, uso.llamadas
             ),
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(TENUE),
         ));
     }
     f.render_widget(Paragraph::new(barra), area);
 }
 
+/// Paleta de comandos (`Ctrl+P`) centrada sobre la conversación.
+fn pintar_paleta(f: &mut Frame, area: Rect, ui: &UiEstado) {
+    let ancho = area.width.clamp(20, 64);
+    let alto = (COMANDOS_PALETA.len() as u16 + 2).min(area.height);
+    let x = area.x + area.width.saturating_sub(ancho) / 2;
+    let y = area.y + area.height.saturating_sub(alto) / 2;
+    let popup = Rect {
+        x,
+        y,
+        width: ancho,
+        height: alto,
+    };
+    f.render_widget(Clear, popup);
+    let bloque = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(BORDE_ACTIVO))
+        .style(Style::default().bg(PANEL))
+        .title(Span::styled(
+            " comandos ",
+            Style::default()
+                .fg(PRIMARIO)
+                .add_modifier(Modifier::BOLD),
+        ));
+    let mut filas = Vec::new();
+    for (i, cmd) in COMANDOS_PALETA.iter().enumerate() {
+        let estilo = if i == ui.paleta_idx {
+            Style::default()
+                .fg(FONDO)
+                .bg(PRIMARIO)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(TEXTO).bg(PANEL)
+        };
+        filas.push(Line::from(Span::styled(
+            format!(" {:<10} {}", cmd.etiqueta, cmd.descripcion),
+            estilo,
+        )));
+    }
+    f.render_widget(Paragraph::new(filas).block(bloque), popup);
+}
+
 /// Redibuja la pantalla completa de la TUI. Fondo uniforme primero (para que el
 /// color por defecto de la terminal no se vea en los huecos, en Windows a veces
-/// pinta azul); luego cabecera, mensajes, prompt y barra de estado.
+/// pinta azul); luego cabecera, mensajes, prompt, barra de estado y paleta.
 pub(crate) fn dibujar(f: &mut Frame, ui: &mut UiEstado, cabecera: &str, estado: &str) {
     let area = f.area();
     f.render_widget(
-        Block::default().style(Style::default().bg(Color::Black)),
+        Block::default().style(Style::default().bg(FONDO)),
         area,
     );
 
@@ -422,4 +327,7 @@ pub(crate) fn dibujar(f: &mut Frame, ui: &mut UiEstado, cabecera: &str, estado: 
     pintar_mensajes(f, chunks[1], ui);
     pintar_prompt(f, chunks[2], ui);
     pintar_barra_estado(f, chunks[3], estado, &ui.uso);
+    if ui.paleta_abierta {
+        pintar_paleta(f, area, ui);
+    }
 }

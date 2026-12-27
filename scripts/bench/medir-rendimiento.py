@@ -295,8 +295,8 @@ def medir_daemon(binario):
 
 
 def medir_pty(binario, etiqueta, args, reps):
-    """Primer frame y eco de primera entrada en un PTY Linux (mediana de reps)."""
-    frames, ecos = [], []
+    """Primer frame, eco de primera entrada y PSS en un PTY Linux (mediana de reps)."""
+    frames, ecos, pss_lista = [], [], []
     for _ in range(reps):
         pid, fd = pty.fork()
         if pid == 0:
@@ -349,6 +349,7 @@ def medir_pty(binario, etiqueta, args, reps):
                     break
         frames.append(primer)
         ecos.append(eco)
+        pss_lista.append(leer_pss(pid))
         try:
             os.kill(pid, 15)
             os.waitpid(pid, 0)
@@ -360,10 +361,12 @@ def medir_pty(binario, etiqueta, args, reps):
             pass
     frames_ok = [x for x in frames if x is not None]
     ecos_ok = [x for x in ecos if x is not None]
+    pss_ok = [x for x in pss_lista if x]
     return {
         "etiqueta": etiqueta,
         "primer_frame_ms": statistics.median(frames_ok) * 1000 if frames_ok else None,
         "primera_entrada_ms": statistics.median(ecos_ok) * 1000 if ecos_ok else None,
+        "pss_kb": statistics.median(pss_ok) if pss_ok else None,
         "reps": reps,
         "frames_ok": len(frames_ok),
         "ecos_ok": len(ecos_ok),
@@ -416,8 +419,9 @@ def main():
         for r in resultados:
             frame = f"{r['primer_frame_ms']:.1f} ms" if r["primer_frame_ms"] is not None else "sin frame"
             eco = f"{r['primera_entrada_ms']:.1f} ms" if r["primera_entrada_ms"] is not None else "sin eco"
+            pss = f", PSS {r['pss_kb'] / 1024:.1f} MiB" if r.get("pss_kb") else ""
             print(
-                f"{r['etiqueta']} PTY: primer frame {frame}, primera entrada {eco} "
+                f"{r['etiqueta']} PTY: primer frame {frame}, primera entrada {eco}{pss} "
                 f"({r['frames_ok']}/{r['reps']} frames, {r['ecos_ok']}/{r['reps']} ecos)"
             )
         return

@@ -1,6 +1,7 @@
 //! [059A-15 S2] Split mecánico de `tui.rs`: helpers de texto puro (byte_index/envolver_*). Movimiento puro — sin
 //! cambios de lógica; el contenido se cortó por rangos del archivo original.
 //!
+use super::paleta::*;
 use super::*;
 
 pub(crate) fn byte_index(s: &str, char_idx: usize) -> usize {
@@ -64,6 +65,7 @@ pub(crate) fn envolver_linea(texto: &str, ancho: usize) -> Vec<String> {
 /// Envuelve un texto con un prefijo en la primera fila y un colgante del mismo
 /// ancho en las siguientes (indentado de párrafo). Útil para el cuerpo del
 /// usuario y las tools.
+#[cfg(test)]
 pub(crate) fn envolver_con_prefijo(texto: &str, ancho: usize, prefijo: &str) -> Vec<String> {
     let ancho_prefijo = UnicodeWidthStr::width(prefijo);
     let ancho_util = ancho.saturating_sub(ancho_prefijo).max(1);
@@ -86,7 +88,7 @@ pub(crate) fn render_markdown_spans(l: &str) -> Vec<Span<'static>> {
     if l.starts_with("```") {
         return vec![Span::styled(
             l.to_string(),
-            Style::default().fg(Color::Cyan),
+            Style::default().fg(INFO),
         )];
     }
 
@@ -118,7 +120,9 @@ fn tramo_negrita<'a>(restante: &'a str, pos: usize, spans: &mut Vec<Span<'static
             let (negrita, resto) = despues.split_at(cierre);
             spans.push(Span::styled(
                 negrita.to_string(),
-                Style::default().add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(PRIMARIO)
+                    .add_modifier(Modifier::BOLD),
             ));
             &resto[2..]
         }
@@ -142,7 +146,7 @@ fn tramo_codigo<'a>(restante: &'a str, pos: usize, spans: &mut Vec<Span<'static>
             let (codigo, resto) = despues.split_at(cierre);
             spans.push(Span::styled(
                 codigo.to_string(),
-                Style::default().fg(Color::Yellow),
+                Style::default().fg(EXITO),
             ));
             &resto[1..]
         }

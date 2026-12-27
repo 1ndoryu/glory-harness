@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::tui::render::a_lineas;
-use crate::tui::render::filas_de_tools;
+use crate::tui::bloques::filas_de_tools;
 use crate::tui::render::filas_visibles;
 use crate::tui::render::prompt_scroll_y_cursor;
 use crate::tui::teclado::manejar_raton;
@@ -174,13 +174,13 @@ use crate::tui::texto::envolver_linea;
         let mut ui = UiEstado::nuevo();
         ui.push_asistente();
         ui.tool_inicio("file_read".into());
-        ui.tool_fin("file_read", true, None);
+        ui.tool_fin("file_read", true, None, None);
         let bloque = ui.mensajes.last().unwrap();
         assert_eq!(bloque.tools.len(), 1);
         assert_eq!(bloque.tools[0].estado, ToolEstado::Ok);
 
         ui.tool_inicio("bash".into());
-        ui.tool_fin("bash", false, Some("exit 1".into()));
+        ui.tool_fin("bash", false, Some("exit 1".into()), None);
         let bloque = ui.mensajes.last().unwrap();
         assert_eq!(bloque.tools.len(), 2);
         assert_eq!(bloque.tools[1].estado, ToolEstado::Error);
@@ -194,7 +194,7 @@ use crate::tui::texto::envolver_linea;
         ui.push_asistente();
         ui.push_token("una **frase** con `código` y tools");
         ui.tool_inicio("file_read".into());
-        ui.tool_fin("file_read", true, None);
+        ui.tool_fin("file_read", true, None, None);
         // Líneas: cabecera usuario + 1 cuerpo; cabecera asistente + cuerpo
         // envuelto + tool. El ancho 80 no corta el texto corto.
         let lineas = a_lineas(&mut ui, 80);
@@ -225,6 +225,7 @@ use crate::tui::texto::envolver_linea;
                 "file_read",
                 true,
                 Some("120 l\u{00ed}neas le\u{00ed}das".into()),
+                None,
             );
         }
         // (1) Total coherente y ventana acotada.
@@ -404,6 +405,7 @@ use crate::tui::texto::envolver_linea;
                 "error muy largo que necesita envolverse en varias filas para probar el ancho"
                     .into(),
             ),
+            None,
         );
         let bloque = ui.mensajes.last().unwrap();
         let filas = filas_de_tools(&bloque.tools, 30);
@@ -429,9 +431,11 @@ use crate::tui::texto::envolver_linea;
         ui.push_asistente();
         ui.push_token("a\n\nb");
         let lineas = a_lineas(&mut ui, 40);
-        assert_eq!(lineas.len(), 8, "vino: {}", lineas.len());
-        assert_eq!(lineas[2].to_string(), "");
-        assert_eq!(lineas[6].to_string(), "");
+        // usuario (cabecera + 3) + separador + asistente (cabecera + 3) = 9.
+        assert_eq!(lineas.len(), 9, "vino: {}", lineas.len());
+        assert_eq!(lineas[2].to_string(), "▌");
+        assert_eq!(lineas[4].to_string(), "");
+        assert_eq!(lineas[7].to_string(), "");
     }
 
     #[test]
@@ -453,7 +457,7 @@ use crate::tui::texto::envolver_linea;
         );
         assert!(texto.contains("negrita"));
         for l in cuerpo {
-            for s in &l.spans {
+            for s in l.spans.iter().skip(1) {
                 if !s.content.trim().is_empty() {
                     assert!(
                         s.style.add_modifier.contains(Modifier::BOLD),
@@ -482,15 +486,174 @@ use crate::tui::texto::envolver_linea;
             "quedaron backticks literales: {texto:?}"
         );
         for l in cuerpo {
-            for s in &l.spans {
+            for s in l.spans.iter().skip(1) {
                 if !s.content.trim().is_empty() {
                     assert_eq!(
                         s.style.fg,
-                        Some(Color::Yellow),
-                        "span sin amarillo: {:?}",
+                        Some(crate::tui::paleta::EXITO),
+                        "span sin verde de código: {:?}",
                         s.content
                     );
                 }
             }
         }
     }
+
+#[test]
+fn diff_se_pinta_con_colores_y_sin_desbordar() {
+    let mut ui = UiEstado::nuevo();
+    ui.push_asistente();
+    ui.tool_inicio("file_patch".into());
+    ui.tool_fin(
+        "file_patch",
+        true,
+        Some("1 archivo".into()),
+        Some("@@ -1 +1 @@\n-viejo\n+nuevo\n contexto".into()),
+    );
+    let bloque = ui.mensajes.last().unwrap();
+    let filas = filas_de_tools(&bloque.tools, 30);
+    let textos: Vec<String> = filas.iter().map(|f| f.to_string()).collect();
+    assert!(textos.iter().any(|t| t.contains("-viejo")), "vino: {textos:?}");
+    assert!(textos.iter().any(|t| t.contains("+nuevo")), "vino: {textos:?}");
+    for f in &filas {
+        let ancho: usize = f
+            .spans
+            .iter()
+            .map(|s| UnicodeWidthStr::width(s.content.as_ref()))
+            .sum();
+        assert!(ancho <= 30, "fila excede ancho {ancho}: {f:?}");
+    }
+    let fila_mas = filas
+        .iter()
+        .find(|f| f.to_string().contains("+nuevo"))
+        .unwrap();
+    assert_eq!(
+        fila_mas.spans.last().unwrap().style.fg,
+        Some(crate::tui::paleta::DIFF_AGREGADO)
+    );
+    let fila_menos = filas
+        .iter()
+        .find(|f| f.to_string().contains("-viejo"))
+        .unwrap();
+    assert_eq!(
+        fila_menos.spans.last().unwrap().style.fg,
+        Some(crate::tui::paleta::DIFF_ELIMINADO)
+    );
+}
+
+#[test]
+fn tool_ok_muestra_resumen() {
+    let mut ui = UiEstado::nuevo();
+    ui.push_asistente();
+    ui.tool_inicio("file_read".into());
+    ui.tool_fin("file_read", true, Some("120 líneas".into()), None);
+    let bloque = ui.mensajes.last().unwrap();
+    let filas = filas_de_tools(&bloque.tools, 40);
+    assert!(filas[0].to_string().contains("file_read 120 líneas"));
+}
+
+#[test]
+fn paleta_abre_navega_y_cierra() {
+    let mut ui = UiEstado::nuevo();
+    assert!(!ui.paleta_abierta);
+    ui.abrir_paleta();
+    assert!(ui.paleta_abierta);
+    assert_eq!(ui.comando_paleta_actual(), Some("/ayuda"));
+    ui.paleta_abajo();
+    assert_eq!(ui.comando_paleta_actual(), Some("/nuevo"));
+    ui.paleta_arriba();
+    assert_eq!(ui.comando_paleta_actual(), Some("/ayuda"));
+    ui.paleta_arriba();
+    assert_eq!(ui.paleta_idx, 0);
+    ui.cerrar_paleta();
+    assert!(!ui.paleta_abierta);
+}
+
+#[test]
+fn atajos_scroll_inicio_y_final() {
+    let mut ui = UiEstado::nuevo();
+    ui.max_scroll = 50;
+    ui.scroll_manual = 20;
+    ui.siguiendo_final = false;
+    ui.scroll_inicio();
+    assert_eq!(ui.scroll_manual, 0);
+    assert!(!ui.siguiendo_final);
+    ui.scroll_final();
+    assert_eq!(ui.scroll_manual, 50);
+    assert!(ui.siguiendo_final);
+}
+
+#[test]
+fn dibujar_paleta_muestra_comandos() {
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut ui = UiEstado::nuevo();
+    ui.abrir_paleta();
+    terminal
+        .draw(|f| crate::tui::render::dibujar(f, &mut ui, "cabecera", ""))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    let pantalla: String = (0u16..24u16)
+        .map(|y| {
+            (0u16..80u16)
+                .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(pantalla.contains("/ayuda"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("/salir"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("comandos"), "pantalla: {pantalla}");
+}
+
+#[test]
+fn bloques_se_separan_con_linea_en_blanco() {
+    let mut ui = UiEstado::nuevo();
+    ui.push_usuario("uno".into());
+    ui.push_asistente();
+    ui.push_token("dos");
+    let lineas = a_lineas(&mut ui, 40);
+    let textos: Vec<String> = lineas.iter().map(|l| l.to_string()).collect();
+    let pos = textos.iter().position(|t| t.is_empty()).expect("sin separador");
+    assert!(pos > 0, "separador al inicio: {textos:?}");
+    assert!(textos[pos + 1].starts_with("asistente"));
+}
+
+#[test]
+fn dibujar_conversacion_muestra_usuario_tool_y_diff() {
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut ui = UiEstado::nuevo();
+    ui.push_usuario("arregla el bug".into());
+    ui.push_asistente();
+    ui.push_token("Listo, parcheé el archivo.");
+    ui.tool_inicio("file_patch".into());
+    ui.tool_fin(
+        "file_patch",
+        true,
+        Some("src/lib.rs".into()),
+        Some("@@ -1 +1 @@\n-viejo\n+nuevo".into()),
+    );
+    terminal
+        .draw(|f| crate::tui::render::dibujar(f, &mut ui, "cabecera", ""))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    let pantalla: String = (0u16..24u16)
+        .map(|y| {
+            (0u16..80u16)
+                .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(pantalla.contains("▌ tú"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("arregla el bug"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("asistente"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("✓ file_patch src/lib.rs"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("-viejo"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("+nuevo"), "pantalla: {pantalla}");
+}

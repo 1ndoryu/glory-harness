@@ -45,7 +45,7 @@ pub(crate) use ratatui::backend::CrosstermBackend;
 pub(crate) use ratatui::layout::{Constraint, Direction, Layout, Rect};
 pub(crate) use ratatui::style::{Color, Modifier, Style};
 pub(crate) use ratatui::text::{Line, Span};
-pub(crate) use ratatui::widgets::{Block, Borders, Paragraph};
+pub(crate) use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 pub(crate) use ratatui::{Frame, Terminal};
 pub(crate) use unicode_width::UnicodeWidthStr;
 pub(crate) use uuid::Uuid;
@@ -56,9 +56,11 @@ pub(crate) use glory_harness_core::runtime::AgentRuntime;
 pub(crate) use crate::run::{construir_harness_durable, OpcionesRun};
 pub(crate) use crate::turno::{historial_desde_persistencia, procesar_turno, UsoTurno};
 
+mod bloques;
 mod bucle;
 mod teclado;
 mod gate;
+mod paleta;
 mod render;
 mod texto;
 pub use bucle::tui;
@@ -85,6 +87,7 @@ struct ToolLinea {
     tool: String,
     estado: ToolEstado,
     resumen: Option<String>,
+    diff: Option<String>,
 }
 
 /// Eventos del worker del turno hacia la UI. Canal sin límite.
@@ -102,6 +105,7 @@ enum EventoTui {
         tool: String,
         ok: bool,
         resumen: Option<String>,
+        diff: Option<String>,
     },
     /// Error del turno o del historial.
     Error(String),
@@ -151,6 +155,12 @@ struct UiEstado {
     /// ventana). Lo usan PgUp/PgDn y la rueda para desplazarse desde el final
     /// sin saltar al inicio.
     max_scroll: u16,
+    /// Alto de la ventana de mensajes en el último render (para PgUp/PgDn y
+    /// media página proporcionales).
+    alto_visible: u16,
+    /// Paleta de comandos (`Ctrl+P`): abierta y elemento seleccionado.
+    paleta_abierta: bool,
+    paleta_idx: usize,
     /// Caché de filas pre-envueltas de los bloques **cerrados** (inmutables).
     /// [059A-S6] `a_lineas` re-envolvía TODO el historial en cada frame (~20
     /// fps): 4,8 ms/frame en release con 1.440 filas y creciendo lineal con la
@@ -186,6 +196,9 @@ impl UiEstado {
             siguiendo_final: true,
             scroll_manual: 0,
             max_scroll: 0,
+            alto_visible: 0,
+            paleta_abierta: false,
+            paleta_idx: 0,
             cache_filas: CacheFilas {
                 ancho: 0,
                 incluidos: 0,
@@ -269,12 +282,14 @@ impl UiEstado {
                 tool,
                 estado: ToolEstado::EnCurso,
                 resumen: None,
+                diff: None,
             });
         }
     }
 
-    /// Cierra la última tool en curso con el mismo nombre (ok/error).
-    fn tool_fin(&mut self, tool: &str, ok: bool, resumen: Option<String>) {
+    /// Cierra la última tool en curso con el mismo nombre (ok/error) y su
+    /// resumen/diff si los trajo el evento.
+    fn tool_fin(&mut self, tool: &str, ok: bool, resumen: Option<String>, diff: Option<String>) {
         let bloque = match self.mensajes.last_mut() {
             Some(b) if b.rol == Rol::Asistente => b,
             _ => return,
@@ -291,12 +306,14 @@ impl UiEstado {
                 ToolEstado::Error
             };
             t.resumen = resumen;
+            t.diff = diff;
         } else if !ok {
             // Error sin ToolStart previo: se muestra igualmente.
             bloque.tools.push(ToolLinea {
                 tool: tool.to_string(),
                 estado: ToolEstado::Error,
                 resumen,
+                diff,
             });
         }
     }
@@ -326,6 +343,47 @@ impl UiEstado {
         } else {
             self.scroll_manual = nuevo;
         }
+    }
+
+    /// `Ctrl+G`: ir al inicio del historial.
+    fn scroll_inicio(&mut self) {
+        self.scroll_manual = 0;
+        self.siguiendo_final = false;
+    }
+
+    /// `Ctrl+Alt+G`: volver al final y seguir el streaming.
+    fn scroll_final(&mut self) {
+        self.scroll_manual = self.max_scroll;
+        self.siguiendo_final = true;
+    }
+
+    /// Abre la paleta de comandos con el primer elemento seleccionado.
+    fn abrir_paleta(&mut self) {
+        self.paleta_abierta = true;
+        self.paleta_idx = 0;
+    }
+
+    /// Cierra la paleta sin ejecutar nada.
+    fn cerrar_paleta(&mut self) {
+        self.paleta_abierta = false;
+    }
+
+    /// Mueve la selección de la paleta una posición hacia arriba.
+    fn paleta_arriba(&mut self) {
+        self.paleta_idx = self.paleta_idx.saturating_sub(1);
+    }
+
+    /// Mueve la selección de la paleta una posición hacia abajo.
+    fn paleta_abajo(&mut self) {
+        let ultimo = paleta::COMANDOS_PALETA.len().saturating_sub(1);
+        self.paleta_idx = (self.paleta_idx + 1).min(ultimo);
+    }
+
+    /// Comando slash seleccionado en la paleta.
+    fn comando_paleta_actual(&self) -> Option<&'static str> {
+        paleta::COMANDOS_PALETA
+            .get(self.paleta_idx)
+            .map(|c| c.comando)
     }
 }
 

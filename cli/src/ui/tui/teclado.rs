@@ -31,6 +31,9 @@ pub(crate) async fn manejar_tecla(
     tx_entrada: &tokio::sync::mpsc::Sender<String>,
     k: crossterm::event::KeyEvent,
 ) -> bool {
+    if ui.paleta_abierta {
+        return manejar_tecla_paleta(ui, tx_entrada, k).await;
+    }
     match k.code {
         KeyCode::Enter => {
             let texto = std::mem::take(&mut ui.entrada);
@@ -45,9 +48,6 @@ pub(crate) async fn manejar_tecla(
         KeyCode::Home => ui.cursor = 0,
         KeyCode::End => ui.cursor = ui.entrada.chars().count(),
         KeyCode::Esc => return false,
-        KeyCode::Char(c) if k.modifiers.contains(KeyModifiers::CONTROL) && c == 'c' => {
-            return false;
-        }
         KeyCode::Up => {
             // Si el historial está vacío, `get` devuelve None y no ocurre
             // nada (el check externo era redundante).
@@ -58,9 +58,65 @@ pub(crate) async fn manejar_tecla(
             }
         }
         KeyCode::Down => historial_abajo(ui, historial, historial_idx),
-        KeyCode::PageUp => ui.scroll_arriba(10),
-        KeyCode::PageDown => ui.scroll_abajo(10),
+        KeyCode::PageUp => ui.scroll_arriba(ui.alto_visible.max(1)),
+        KeyCode::PageDown => ui.scroll_abajo(ui.alto_visible.max(1)),
+        KeyCode::Char(c) if k.modifiers.contains(KeyModifiers::CONTROL) => {
+            return manejar_ctrl(ui, c, k.modifiers.contains(KeyModifiers::ALT));
+        }
         KeyCode::Char(c) => ui.insertar(c),
+        _ => {}
+    }
+    true
+}
+
+/// Atajos con `Ctrl` (y `Ctrl+Alt`): salir, paleta, inicio/final y scroll
+/// fino. Devuelve `false` solo para `Ctrl+C`.
+fn manejar_ctrl(ui: &mut UiEstado, c: char, alt: bool) -> bool {
+    if c == 'c' {
+        return false;
+    }
+    if c == 'p' {
+        ui.abrir_paleta();
+        return true;
+    }
+    if c == 'g' {
+        if alt {
+            ui.scroll_final();
+        } else {
+            ui.scroll_inicio();
+        }
+        return true;
+    }
+    if alt {
+        match c {
+            'u' => ui.scroll_arriba((ui.alto_visible / 2).max(1)),
+            'd' => ui.scroll_abajo((ui.alto_visible / 2).max(1)),
+            'y' => ui.scroll_arriba(1),
+            'e' => ui.scroll_abajo(1),
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Teclas con la paleta de comandos abierta: navegación, ejecución y cierre.
+async fn manejar_tecla_paleta(
+    ui: &mut UiEstado,
+    tx_entrada: &tokio::sync::mpsc::Sender<String>,
+    k: crossterm::event::KeyEvent,
+) -> bool {
+    match k.code {
+        KeyCode::Esc => ui.cerrar_paleta(),
+        KeyCode::Up => ui.paleta_arriba(),
+        KeyCode::Down => ui.paleta_abajo(),
+        KeyCode::Enter => {
+            if let Some(cmd) = ui.comando_paleta_actual() {
+                ui.cerrar_paleta();
+                let _ = tx_entrada.send(cmd.to_string()).await;
+            }
+        }
+        KeyCode::Char('p') if k.modifiers.contains(KeyModifiers::CONTROL) => ui.cerrar_paleta(),
+        KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => return false,
         _ => {}
     }
     true

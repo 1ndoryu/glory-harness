@@ -169,7 +169,7 @@ fn manejar_comando_tui(
         }
         "/ayuda" | "/help" | "/?" => {
             let _ = tx_eventos.send(EventoTui::Estado(
-                "comandos: /salir · /nuevo · /export [archivo] · /ayuda · ↑↓ historial · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale".into(),
+                "comandos: /salir · /nuevo · /export [archivo] · /ayuda · Ctrl+P paleta · ↑↓ historial · PgUp/PgDn, Ctrl+Alt+U/D o rueda scroll · Ctrl+G inicio · Ctrl+Alt+G final · Esc/Ctrl+C sale".into(),
             ));
             ComandoTui::Descartar
         }
@@ -418,11 +418,20 @@ pub(crate) fn relevar_evento(
         }
         AgenteEvento::ToolStart { tool, .. } => EventoTui::ToolInicio { tool: tool.clone() },
         AgenteEvento::ToolResult {
-            tool, ok, resumen, ..
+            tool,
+            ok,
+            resumen,
+            diff,
+            ..
         } => EventoTui::ToolFin {
             tool: tool.clone(),
             ok: *ok,
-            resumen: if *ok { None } else { Some(resumen.clone()) },
+            resumen: if resumen.is_empty() {
+                None
+            } else {
+                Some(resumen.clone())
+            },
+            diff: diff.clone(),
         },
         AgenteEvento::SubagenteInicio {
             perfil,
@@ -475,7 +484,12 @@ fn aplicar_evento_tui(
         }
         EventoTui::Token(t) => ui.push_token(&t),
         EventoTui::ToolInicio { tool } => ui.tool_inicio(tool),
-        EventoTui::ToolFin { tool, ok, resumen } => ui.tool_fin(&tool, ok, resumen),
+        EventoTui::ToolFin {
+            tool,
+            ok,
+            resumen,
+            diff,
+        } => ui.tool_fin(&tool, ok, resumen, diff),
         EventoTui::Error(e) => ui.estado = format!("✗ {e}"),
         EventoTui::Estado(e) => ui.estado = e,
         EventoTui::Uso(prompt, complet) => ui.uso.sumar(prompt, complet),
