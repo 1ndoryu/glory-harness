@@ -83,7 +83,7 @@ impl AgentRuntime {
         let mut estado = EstadoTurno::nuevo(
             self.prompt_sistema(),
             historial,
-            mensaje_usuario.clone(),
+            self.mensaje_usuario_llm(&mensaje_usuario),
             conversacion_id,
         );
         /* [318A-16 F5] Modo plan: propuesta fresca por turno. El turno

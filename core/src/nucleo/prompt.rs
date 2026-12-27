@@ -1,9 +1,12 @@
 //! Maquinaria del prompt por capas del agente (plan 318A-15 F1/F2;
 //! extraida de `runtime` en 059A-21): la base estatica `SYSTEM_PROMPT`, el
 //! desglose de ventana de contexto (`DesgloseContexto`) y el ensamblado
-//! capa a capa con las ranuras protegidas `[REGLAS]`/`[ENTORNO]` (patron
-//! claurst `SYSTEM_PROMPT_DYNAMIC_BOUNDARY`). El runtime re-exporta lo
-//! publico para conservar los paths existentes.
+//! capa a capa con la ranura protegida `[REGLAS]` (patron claurst
+//! `SYSTEM_PROMPT_DYNAMIC_BOUNDARY`). El bloque dinamico `[ENTORNO]`
+//! (fecha/workspace/git/modelo) se ensambla aparte en [`bloque_entorno`] y
+//! viaja al final del mensaje del usuario: asi el prefijo cacheable (system
+//! prompt + tool schemas) queda identico entre sesiones y tareas. El runtime
+//! re-exporta lo publico para conservar los paths existentes.
 
 use serde_json::Value;
 
@@ -13,8 +16,9 @@ use crate::runtime::TurnoConfig;
 
 /// Sistema del agente: prompt estable con directiva anti prompt-injection.
 /// [318A-15 F1] Es la capa ESTÁTICA (identidad + directrices de
-/// comportamiento); el runtime le añade la ranura `[REGLAS]` (consumidor) y el
-/// bloque `[ENTORNO]` (fecha/workspace/git/modelo) en [`ensamblar_prompt_sistema`].
+/// comportamiento); el runtime le añade la ranura `[REGLAS]` (consumidor) en
+/// [`ensamblar_prompt_sistema`]. El bloque `[ENTORNO]` (fecha/workspace/git/
+/// modelo) vive en [`bloque_entorno`] y se anexa al mensaje del usuario.
 const SYSTEM_PROMPT: &str = r#"Eres un asistente personal que gestiona las tareas, hábitos, notas y recordatorios del usuario dentro de su aplicación de productividad.
 
 DIRECTRICES:
@@ -96,18 +100,17 @@ pub const REGLAS_META: &str = "Trabajas bajo una META activa (bloque [META] del 
 - Tú NO pausas la meta: si el mismo bloqueo sigue vigente 3 turnos consecutivos, el backend la pausa y avisa al usuario. Cuando puedas seguir, usa `desbloquear` (cualquier avance del plan también lo levanta).\
 - Este turno es de SOLO LECTURA: no hay tools con efecto disponibles. Si la meta exige modificar algo, explica el cambio propuesto y espera a un turno normal.";
 
-/// [318A-15 F1] Ensambla el system prompt por capas (patrón claurst
-/// `SYSTEM_PROMPT_DYNAMIC_BOUNDARY`: lo estático/cacheable primero, lo
-/// dinámico al final). Orden:
+/// [318A-15 F1] Ensambla el system prompt estable por capas (patrón claurst
+/// `SYSTEM_PROMPT_DYNAMIC_BOUNDARY`: lo estático/cacheable primero). Orden:
 /// 1. Base (identidad + directrices) o el `prompt_sistema` del consumidor.
 /// 2. Líneas estables por conversación (idioma/estilo/permisos/preferencias).
 /// 3. Ranura `[REGLAS]` — SOLO si hay contenido: nunca un encabezado huérfano.
-/// 4. Bloque `[ENTORNO]` dinámico: fecha (inyectada para tests deterministas),
-///    workspace, repo git sí/no + rama, modelo activo (patrón opencode).
 ///
-/// La `fecha` es parámetro para que el E2E sea determinista; en producción
-/// viene de [`fecha_hoy`].
-pub fn ensamblar_prompt_sistema(config: &TurnoConfig, reglas: &str, fecha: &str) -> String {
+/// [V40] El bloque dinámico `[ENTORNO]` ya no vive aquí: se ensambla en
+/// [`bloque_entorno`] y se anexa al mensaje del usuario para que el system
+/// prompt + tool schemas sean idénticos entre sesiones/tareas y el proveedor
+/// pueda cachear el prefijo.
+pub fn ensamblar_prompt_sistema(config: &TurnoConfig, reglas: &str) -> String {
     let mut base = if config.prompt_sistema.trim().is_empty() {
         SYSTEM_PROMPT.to_string()
     } else {
@@ -141,26 +144,43 @@ pub fn ensamblar_prompt_sistema(config: &TurnoConfig, reglas: &str, fecha: &str)
         base.push('\n');
         base.push_str(CIERRE_REGLAS);
     }
-    base.push_str("\n\n");
-    base.push_str(MARCA_ENTORNO);
-    base.push_str(&format!("\nFecha: {fecha}"));
+    base
+}
+
+/// [V40] Bloque `[ENTORNO]` dinámico: fecha (inyectada para tests
+/// deterministas), workspace, repo git sí/no + rama y modelo activo. Se anexa
+/// al mensaje del usuario, no al system prompt, para no romper el prefijo
+/// cacheable entre sesiones/tareas.
+pub fn bloque_entorno(config: &TurnoConfig, fecha: &str) -> String {
+    let mut bloque = String::new();
+    bloque.push_str(MARCA_ENTORNO);
+    bloque.push_str(&format!("\nFecha: {fecha}"));
     match workspace_visible(config) {
         Some(workspace) => {
-            base.push_str(&format!("\nWorkspace: {workspace}"));
+            bloque.push_str(&format!("\nWorkspace: {workspace}"));
             match info_git(&workspace) {
-                Some(rama) => base.push_str(&format!("\nGit: sí — rama {rama}")),
-                None => base.push_str("\nGit: no"),
+                Some(rama) => bloque.push_str(&format!("\nGit: sí — rama {rama}")),
+                None => bloque.push_str("\nGit: no"),
             }
         }
-        None => base.push_str("\nWorkspace: (no disponible)"),
+        None => bloque.push_str("\nWorkspace: (no disponible)"),
     }
-    base.push_str(&format!(
+    bloque.push_str(&format!(
         "\nModelo activo: {} ({})",
         config.modelo, config.provider
     ));
-    base.push('\n');
-    base.push_str(CIERRE_ENTORNO);
-    base
+    bloque.push('\n');
+    bloque.push_str(CIERRE_ENTORNO);
+    bloque
+}
+
+/// [V40] Mensaje de usuario que ve el LLM: el texto original seguido del
+/// bloque `[ENTORNO]` dinámico. El texto original se conserva para hooks,
+/// persistencia y eventos; el entorno se inyecta solo en la petición del
+/// turno.
+#[must_use]
+pub fn mensaje_usuario_con_entorno(mensaje: &str, config: &TurnoConfig, fecha: &str) -> String {
+    format!("{mensaje}\n\n{}", bloque_entorno(config, fecha))
 }
 
 /// Fecha actual en formato ISO (YYYY-MM-DD) para el bloque [ENTORNO] y los
@@ -197,9 +217,10 @@ pub(crate) fn info_git(raiz: &str) -> Option<String> {
     } else if entrada_git.is_file() {
         let contenido = std::fs::read_to_string(&entrada_git).ok()?;
         let gitdir = contenido.strip_prefix("gitdir:")?.trim();
-        // sentinel-disable-next-line path-join-sin-canonicalize — semántica
-        // git deliberada: `gitdir:` puede ser absoluto (worktree fuera de la
-        // raíz) y contenerlo rompería worktrees legítimos. Solo se lee HEAD.
+        // Semántica git deliberada: `gitdir:` puede ser absoluto (worktree
+        // fuera de la raíz) y contenerlo rompería worktrees legítimos. Solo
+        // se lee HEAD.
+        // sentinela-ok(path-join-sin-canonicalize): `gitdir:` puede ser absoluto (worktree fuera de la raíz) y contenerlo rompería worktrees legítimos; solo se lee HEAD.
         std::fs::read_to_string(std::path::Path::new(raiz).join(gitdir).join("HEAD")).ok()
     } else {
         None

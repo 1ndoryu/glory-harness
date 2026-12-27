@@ -10,7 +10,9 @@ use crate::error::Result;
 use crate::evento::AgenteEvento;
 use crate::hooks::{EventoHook, SalidaHook};
 
-use super::{ensamblar_prompt_sistema, fecha_hoy, AgentRuntime};
+use super::{
+    ensamblar_prompt_sistema, fecha_hoy, mensaje_usuario_con_entorno, AgentRuntime,
+};
 
 impl AgentRuntime {
     /// [109A-5 F2] Carga en el registry la lista de ESTA conversación, dejando
@@ -64,7 +66,10 @@ impl AgentRuntime {
         let Some(store) = self.registry.todo() else {
             return;
         };
-        let items = store.lock().await.visibles();
+        let items = {
+            let lista = store.lock().await;
+            lista.visibles()
+        };
         if solo_si_hay && items.is_empty() {
             return;
         }
@@ -146,9 +151,11 @@ impl AgentRuntime {
         self.registry.ids()
     }
 
-    /// [318A-15 F1/F2] Ensambla el system prompt de capas para el turno actual
-    /// (base estática → ranura [REGLAS] con las reglas del consumidor → bloque
-    /// [ENTORNO] con la fecha real).
+    /// [318A-15 F1/F2] Ensambla el system prompt estable de capas para el turno
+    /// actual (base estática → ranura [REGLAS] con las reglas del consumidor).
+    /// [V40] El bloque dinámico `[ENTORNO]` ya no vive aquí: viaja al final del
+    /// mensaje del usuario (`mensaje_usuario_llm`) para mantener idéntico el
+    /// prefijo cacheable (system prompt + tool schemas) entre tareas/sesiones.
     ///
     /// [109A-5 F2] En modo `meta` (turno de persecución) se anexan las reglas de
     /// meta a la ranura del consumidor: la obligación de mantener las tareas
@@ -166,7 +173,14 @@ impl AgentRuntime {
             }
             reglas.push_str(crate::nucleo::prompt::REGLAS_META);
         }
-        ensamblar_prompt_sistema(&self.turno_config, &reglas, &fecha_hoy())
+        ensamblar_prompt_sistema(&self.turno_config, &reglas)
+    }
+
+    /// [V40] Mensaje del usuario que ve el LLM: texto original + bloque
+    /// `[ENTORNO]` dinámico (fecha, workspace, git, modelo). El texto original
+    /// se conserva para hooks, persistencia y eventos.
+    pub(crate) fn mensaje_usuario_llm(&self, mensaje: &str) -> String {
+        mensaje_usuario_con_entorno(mensaje, &self.turno_config, &fecha_hoy())
     }
 
     /// Dispara un hook y devuelve su salida completa para los eventos que
@@ -177,7 +191,10 @@ impl AgentRuntime {
         evento: EventoHook,
         payload: Value,
     ) -> SalidaHook {
-        let hooks = self.hooks.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let hooks = {
+            let guard = self.hooks.lock().unwrap_or_else(|p| p.into_inner());
+            std::sync::Arc::clone(&guard)
+        };
         hooks.disparar_con_salida(evento, payload).await
     }
 

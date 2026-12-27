@@ -31,6 +31,7 @@ use crate::tool::AgentToolRegistry;
 mod subagente;
 mod tools;
 #[cfg(test)] mod pruebas_sentinela;
+#[cfg(test)] mod pruebas_prompt;
 /* [129A-2] `tools.rs` aloja `cierre_wrap_up` (mudado desde `turno/mod.rs` para
  * devolverlo bajo el tope de 500 líneas efectivas): necesita nombrar
  * `turno::EstadoTurno`, así que el módulo pasa a `pub(crate)`. */
@@ -132,16 +133,19 @@ pub struct AgentRuntime {
  * subagente.rs) lo consuman vía `super::*` sin conocer el detalle. */
 pub use crate::politica::permiso::{decidir_permiso, VerdictoPermiso};
 /* [059A-21] La maquinaria del prompt por capas (`SYSTEM_PROMPT`,
- * `DesgloseContexto`, `ensamblar_prompt_sistema`, `fecha_hoy`,
- * `workspace_visible`, `info_git`) vive en `nucleo::prompt` (extraida de
- * aqui en 059A-21). El runtime solo la re-exporta para que los flujos del
- * turno (`super::*`) y los consumidores (`crate::runtime::fecha_hoy` en
- * context.rs, `glory_harness_core::runtime::ensamblar_prompt_sistema` en el
- * cli) sigan resolviendo sin conocer el detalle. */
+ * `DesgloseContexto`, `ensamblar_prompt_sistema`, `bloque_entorno`,
+ * `mensaje_usuario_con_entorno`, `fecha_hoy`, `workspace_visible`,
+ * `info_git`) vive en `nucleo::prompt` (extraida de aqui en 059A-21). El
+ * runtime solo la re-exporta para que los flujos del turno (`super::*`) y los
+ * consumidores (`crate::runtime::fecha_hoy` en context.rs,
+ * `glory_harness_core::runtime::ensamblar_prompt_sistema` en el cli) sigan
+ * resolviendo sin conocer el detalle. */
 pub(crate) use crate::nucleo::prompt::fecha_hoy;
 #[cfg(test)]
 pub(crate) use crate::nucleo::prompt::info_git;
-pub use crate::nucleo::prompt::{ensamblar_prompt_sistema, DesgloseContexto};
+pub use crate::nucleo::prompt::{
+    bloque_entorno, ensamblar_prompt_sistema, mensaje_usuario_con_entorno, DesgloseContexto,
+};
 
 #[cfg(test)]
 mod tests {
@@ -279,126 +283,6 @@ mod tests {
         let desglose = DesgloseContexto::calcular(&[], &[], &config_prueba());
         assert_eq!(desglose.total_entrada, 0);
         assert_eq!(desglose.ocupacion_pct, 0.0);
-    }
-
-    /* [318A-15 F1] Tests del prompt por capas. `ensamblar_prompt_sistema`
-     * recibe la fecha como parámetro para que las aserciones sean
-     * deterministas (el E2E no depende del proveedor ni del reloj). */
-
-    use super::construccion::TurnoConfig;
-    use super::{ensamblar_prompt_sistema, info_git};
-    use crate::context::{CIERRE_ENTORNO, CIERRE_REGLAS, MARCA_ENTORNO, MARCA_REGLAS};
-
-    fn config_con_workspace(workspace: Option<&str>) -> TurnoConfig {
-        TurnoConfig {
-            workspace: workspace.map(str::to_owned),
-            ..TurnoConfig::default()
-        }
-    }
-
-    /// Directorio temporal único por test (bajo el temp del sistema), para
-    /// ejercitar la detección git sin tocar el árbol del proyecto.
-    fn dir_temporal(nombre: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "gh-f1-{}-{}-{nombre}",
-            std::process::id(),
-            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).expect("crear dir temporal");
-        dir
-    }
-
-    #[test]
-    fn prompt_fixture_turno_contiene_fecha_workspace_y_marcadores() {
-        /* Fixture del E2E: un turno que inyecta reglas en la ranura y un
-         * workspace real; el prompt ensamblado debe llevar fecha, workspace,
-         * modelo y AMBOS marcadores, con el bloque de entorno cerrado. */
-        let config = config_con_workspace(Some("C:/workspace/fixture-proyecto"));
-        let reglas = "Regla de prueba: los cambios se describen en español.";
-        let prompt = ensamblar_prompt_sistema(&config, reglas, "2026-09-03");
-
-        assert!(prompt.contains(MARCA_ENTORNO), "marca [ENTORNO] presente");
-        assert!(
-            prompt.contains(CIERRE_ENTORNO),
-            "cierre [/ENTORNO] presente"
-        );
-        assert!(prompt.contains("Fecha: 2026-09-03"), "fecha inyectada");
-        assert!(
-            prompt.contains("Workspace: C:/workspace/fixture-proyecto"),
-            "workspace inyectado"
-        );
-        assert!(
-            prompt.contains(MARCA_REGLAS),
-            "marca [REGLAS] presente con contenido"
-        );
-        assert!(prompt.contains(CIERRE_REGLAS), "cierre [/REGLAS] presente");
-        assert!(prompt.contains(reglas), "contenido de reglas presente");
-        assert!(
-            prompt.contains("Modelo activo"),
-            "modelo activo en el entorno"
-        );
-        assert!(
-            prompt.contains("Git: no"),
-            "sin repo en el fixture → Git: no"
-        );
-    }
-
-    #[test]
-    fn capa_reglas_vacia_no_deja_marcador_huerfano() {
-        let config = config_con_workspace(None);
-        let prompt = ensamblar_prompt_sistema(&config, "   ", "2026-09-03");
-
-        assert!(prompt.contains(MARCA_ENTORNO));
-        assert!(
-            !prompt.contains(MARCA_REGLAS),
-            "sin [REGLAS] huérfano cuando la capa está vacía"
-        );
-        assert!(!prompt.contains(CIERRE_REGLAS));
-        assert!(
-            prompt.contains("Workspace: (no disponible)"),
-            "sin workspace no se inventa una ruta (no cae al cwd del proceso)"
-        );
-    }
-
-    #[test]
-    fn capas_en_orden_estatico_luego_dinamico() {
-        let config = config_con_workspace(Some("C:/workspace/x"));
-        let prompt = ensamblar_prompt_sistema(&config, "una regla", "2026-09-03");
-
-        let base = prompt.find("DIRECTRICES:").expect("capa base presente");
-        let reglas = prompt.find(MARCA_REGLAS).expect("ranura reglas presente");
-        let entorno = prompt.find(MARCA_ENTORNO).expect("entorno presente");
-        let modelo = prompt.find("Modelo activo").expect("modelo presente");
-        assert!(
-            base < reglas && reglas < entorno && entorno < modelo,
-            "orden base → reglas → entorno"
-        );
-    }
-
-    #[test]
-    fn prompt_sistema_del_runtime_lleva_fecha_iso() {
-        /* El camino real del turno usa `fecha_hoy()`; verificamos el formato
-         * sin depender del reloj (determinismo): "Fecha: AAAA-MM-DD". */
-        let config = config_con_workspace(None);
-        let fecha = chrono::Utc::now().format("%Y-%m-%d").to_string();
-        let prompt = ensamblar_prompt_sistema(&config, "", &fecha);
-        assert!(prompt.contains(&format!("Fecha: {fecha}")));
-    }
-
-    #[test]
-    fn info_git_detecta_rama_y_ausencia_de_repo() {
-        let repo = dir_temporal("git-rama");
-        std::fs::create_dir_all(repo.join(".git")).expect("crear .git");
-        std::fs::write(repo.join(".git").join("HEAD"), "ref: refs/heads/main\n")
-            .expect("escribir HEAD");
-        let rama = info_git(repo.to_str().expect("ruta utf8"));
-        assert_eq!(rama.as_deref(), Some("main"));
-        std::fs::remove_dir_all(&repo).ok();
-
-        let sin_repo = dir_temporal("sin-repo");
-        let rama = info_git(sin_repo.to_str().expect("ruta utf8"));
-        assert_eq!(rama, None);
-        std::fs::remove_dir_all(&sin_repo).ok();
     }
 
     /* [109A-4 F4] `/meta <texto>`: UN turno solo-lectura. El modo forzado vive

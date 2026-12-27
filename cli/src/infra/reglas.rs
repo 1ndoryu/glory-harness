@@ -136,8 +136,7 @@ mod tests {
         let (base, workspace) = arbol_temporal(Some("Regla 1: no borres archivos ajenos."), None);
         let reglas = buscar_reglas(&workspace, Some(&base)).unwrap();
         let config = crate::run::turno_config_default(Some(workspace.clone()));
-        let prompt =
-            glory_harness_core::runtime::ensamblar_prompt_sistema(&config, &reglas, "2026-09-03");
+        let prompt = glory_harness_core::runtime::ensamblar_prompt_sistema(&config, &reglas);
         fs::remove_dir_all(&base).unwrap();
 
         assert!(prompt.contains("[REGLAS]"), "marcador apertura presente");
@@ -154,8 +153,13 @@ mod tests {
             "el contenido vive entre los marcadores"
         );
         assert!(
-            prompt.find("[ENTORNO]").unwrap() > cierre,
-            "[ENTORNO] va después de la ranura [REGLAS]"
+            !prompt.contains("[ENTORNO]"),
+            "el system prompt queda estable sin [ENTORNO] dinámico"
+        );
+        let entorno = glory_harness_core::runtime::bloque_entorno(&config, "2026-09-03");
+        assert!(
+            entorno.contains("[ENTORNO]"),
+            "el entorno dinámico viaja aparte, en el mensaje del usuario"
         );
     }
 }

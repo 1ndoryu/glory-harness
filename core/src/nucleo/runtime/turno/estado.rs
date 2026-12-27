@@ -66,6 +66,8 @@ pub(crate) struct EstadoTurno {
 impl EstadoTurno {
     /// [059A-S3] Ensambla el arranque del turno: system + historial + mensaje
     /// del usuario, y precarga la cola de respuestas previas del asistente.
+    /// [V40] El runtime puede pasar el mensaje del usuario con el bloque
+    /// `[ENTORNO]` anexado; el texto original se conserva para persistencia.
     pub(crate) fn nuevo(
         prompt_sistema: String,
         historial: Vec<AiMessage>,
