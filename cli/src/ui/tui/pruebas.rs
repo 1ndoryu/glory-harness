@@ -1,0 +1,496 @@
+//! Pruebas unitarias de la TUI (entrada, scroll, render y prompt).
+
+use super::*;
+use crate::tui::render::a_lineas;
+use crate::tui::render::filas_de_tools;
+use crate::tui::render::filas_visibles;
+use crate::tui::render::prompt_scroll_y_cursor;
+use crate::tui::teclado::manejar_raton;
+use crate::tui::texto::envolver_con_prefijo;
+use crate::tui::texto::envolver_linea;
+
+
+    #[test]
+    fn entrada_inserta_y_retrocede_con_utf8() {
+        let mut ui = UiEstado::nuevo();
+        for c in "hola".chars() {
+            ui.insertar(c);
+        }
+        assert_eq!(ui.entrada, "hola");
+        assert_eq!(ui.cursor, 4);
+
+        ui.retroceder();
+        assert_eq!(ui.entrada, "hol");
+        assert_eq!(ui.cursor, 3);
+
+        // Retroceder en el inicio no hace nada (ni pánico ni cursor negativo).
+        for _ in 0..10 {
+            ui.retroceder();
+        }
+        assert_eq!(ui.entrada, "");
+        assert_eq!(ui.cursor, 0);
+    }
+
+    #[test]
+    fn entrada_utf8_no_paniquea_con_acentos() {
+        // Bug real 02-09-2026: insertar/retroceder con índices de bytes
+        // paniqueaba con "char boundary" al escribir "café" y editar después.
+        let mut ui = UiEstado::nuevo();
+        for c in "café".chars() {
+            ui.insertar(c);
+        }
+        assert_eq!(ui.entrada, "café");
+        assert_eq!(ui.cursor, 4);
+
+        // Retroceder un acento (é = 2 bytes) no debe paniquear.
+        ui.retroceder();
+        assert_eq!(ui.entrada, "caf");
+        assert_eq!(ui.cursor, 3);
+
+        // Insertar en medio con acentos presentes (la é queda intacta).
+        ui.cursor = 1;
+        ui.insertar('X');
+        assert_eq!(ui.entrada, "cXaf");
+        assert_eq!(ui.cursor, 2);
+    }
+
+    #[test]
+    fn cursor_se_mantiene_dentro_de_la_entrada() {
+        let mut ui = UiEstado::nuevo();
+        ui.insertar('a');
+        ui.insertar('b');
+        assert_eq!(ui.cursor, 2);
+
+        // Left/Right solo se mueven dentro de [0, len]: los extremos se saturan.
+        ui.cursor = ui.cursor.saturating_sub(1);
+        ui.cursor = ui.cursor.saturating_sub(1);
+        ui.cursor = ui.cursor.saturating_sub(1);
+        assert_eq!(ui.cursor, 0);
+        ui.cursor = (ui.cursor + 1).min(ui.entrada.chars().count());
+        ui.cursor = (ui.cursor + 1).min(ui.entrada.chars().count());
+        assert_eq!(ui.cursor, 2);
+        ui.cursor = (ui.cursor + 1).min(ui.entrada.chars().count());
+        assert_eq!(ui.cursor, 2); // el extremo derecho se satura
+    }
+
+    #[test]
+    fn insertar_en_medio_respeta_el_cursor() {
+        let mut ui = UiEstado::nuevo();
+        for c in "ab".chars() {
+            ui.insertar(c);
+        }
+        ui.cursor = 1; // mover al medio
+        ui.insertar('X');
+        assert_eq!(ui.entrada, "aXb");
+        assert_eq!(ui.cursor, 2);
+    }
+
+    #[test]
+    fn byte_index_maneja_utf8() {
+        let s = "café";
+        // char 3 = 'é' empieza en el byte 3; el final (char 4) es el byte 5.
+        assert_eq!(byte_index(s, 3), 3);
+        assert_eq!(byte_index(s, 4), 5);
+        assert_eq!(byte_index(s, 10), 5); // satura al final sin pánico
+    }
+
+    #[test]
+    fn envolver_linea_respeta_el_ancho() {
+        let filas = envolver_linea("hola mundo ancho", 8);
+        for f in &filas {
+            assert!(
+                UnicodeWidthStr::width(f.as_str()) <= 8,
+                "fila {f:?} excede el ancho 8"
+            );
+        }
+        assert_eq!(filas, vec!["hola", "mundo", "ancho"]);
+    }
+
+    #[test]
+    fn envolver_linea_no_pierde_palabras() {
+        let texto = "uno dos tres cuatro cinco seis siete ocho nueve diez";
+        let filas = envolver_linea(texto, 12);
+        let unido: String = filas.join(" ");
+        // Las palabras se conservan (unir filas con espacio debe reconstruir).
+        assert!(unido.starts_with("uno"), "vino: {unido}");
+        assert!(unido.ends_with("diez"), "vino: {unido}");
+    }
+
+    #[test]
+    fn envolver_linea_parte_palabras_muy_largas() {
+        // Una palabra más ancha que la línea se parte sin desbordar.
+        let palabra = "x".repeat(30);
+        let filas = envolver_linea(&palabra, 10);
+        assert!(filas.len() >= 3);
+        for f in &filas {
+            assert!(UnicodeWidthStr::width(f.as_str()) <= 10);
+        }
+        assert_eq!(filas.concat(), palabra);
+    }
+
+    #[test]
+    fn envolver_con_prefijo_indenta_primera_fila() {
+        let filas = envolver_con_prefijo("hola mundo", 12, "» ");
+        assert!(filas[0].starts_with("» "), "vino: {:?}", filas);
+        // La segunda fila lleva el colgante del mismo ancho que el prefijo.
+        if filas.len() > 1 {
+            assert!(filas[1].starts_with("  "), "vino: {:?}", filas);
+        }
+    }
+
+    #[test]
+    fn bloques_usuario_y_asistente_se_apilan() {
+        let mut ui = UiEstado::nuevo();
+        ui.push_usuario("hola".into());
+        ui.push_asistente();
+        ui.push_token("mundo");
+        assert_eq!(ui.mensajes.len(), 2);
+        assert_eq!(ui.mensajes[0].rol, Rol::Usuario);
+        assert_eq!(ui.mensajes[1].rol, Rol::Asistente);
+        assert_eq!(ui.mensajes[1].cuerpo, "mundo");
+    }
+
+    #[test]
+    fn push_token_acumula_en_el_bloque_actual() {
+        let mut ui = UiEstado::nuevo();
+        ui.push_asistente();
+        ui.push_token("Ho");
+        ui.push_token("la");
+        assert_eq!(ui.mensajes.last().unwrap().cuerpo, "Hola");
+    }
+
+    #[test]
+    fn markdown_negrita_y_codigo() {
+        let linea = Line::from(crate::tui::texto::render_markdown_spans(
+            "Hola **mundo** con `código`",
+        ));
+        let texto = linea.to_string();
+        assert!(texto.contains("mundo"), "esperaba texto, vino: {texto}");
+        assert!(texto.contains("código"));
+    }
+
+    #[test]
+    fn tools_se_marcan_ok_y_error() {
+        let mut ui = UiEstado::nuevo();
+        ui.push_asistente();
+        ui.tool_inicio("file_read".into());
+        ui.tool_fin("file_read", true, None);
+        let bloque = ui.mensajes.last().unwrap();
+        assert_eq!(bloque.tools.len(), 1);
+        assert_eq!(bloque.tools[0].estado, ToolEstado::Ok);
+
+        ui.tool_inicio("bash".into());
+        ui.tool_fin("bash", false, Some("exit 1".into()));
+        let bloque = ui.mensajes.last().unwrap();
+        assert_eq!(bloque.tools.len(), 2);
+        assert_eq!(bloque.tools[1].estado, ToolEstado::Error);
+        assert_eq!(bloque.tools[1].resumen.as_deref(), Some("exit 1"));
+    }
+
+    #[test]
+    fn a_lineas_produce_una_fila_por_entrada_logica() {
+        let mut ui = UiEstado::nuevo();
+        ui.push_usuario("hola".into());
+        ui.push_asistente();
+        ui.push_token("una **frase** con `código` y tools");
+        ui.tool_inicio("file_read".into());
+        ui.tool_fin("file_read", true, None);
+        // Líneas: cabecera usuario + 1 cuerpo; cabecera asistente + cuerpo
+        // envuelto + tool. El ancho 80 no corta el texto corto.
+        let lineas = a_lineas(&mut ui, 80);
+        assert!(lineas.len() >= 4, "vino: {}", lineas.len());
+    }
+
+    /// [059A-S6] Regresión del render acotado: `filas_visibles` (la ruta real
+    /// por frame) debe producir el MISMO contenido que la envoltura completa
+    /// (`a_lineas`), nunca devolver más filas que la ventana, y el prefijo
+    /// cacheado debe permanecer estable mientras el streaming solo crece la
+    /// cola abierta. Benchmark medido (release): 4.151 µs/frame → 60 µs/frame
+    /// en streaming y 22 µs/frame idle con 1.440 filas de historial.
+    #[test]
+    fn render_acotado_equivale_a_envoltura_completa() {
+        let mut ui = UiEstado::nuevo();
+        for i in 0..40 {
+            ui.push_usuario(format!(
+                "mensaje {i}: \u{00bf}qu\u{00e9} tal va la cosa por aqu\u{00ed} con textos que envuelven en varias l\u{00ed}neas visuales? lorem ipsum dolor sit amet consectetur adipiscing elit"
+            ));
+            ui.push_asistente();
+            for t in 0..4 {
+                ui.push_token(&format!(
+                    "p\u{00e1}rrafo {t}: una **frase en negrita** con `c\u{00f3}digo` y texto suficiente para que el envoltorio corte en varias filas porque es bastante largo "
+                ));
+            }
+            ui.tool_inicio("file_read".into());
+            ui.tool_fin(
+                "file_read",
+                true,
+                Some("120 l\u{00ed}neas le\u{00ed}das".into()),
+            );
+        }
+        // (1) Total coherente y ventana acotada.
+        let (v0, total) = filas_visibles(&mut ui, 80, 25);
+        assert_eq!(a_lineas(&mut ui, 80).len(), total, "total divergente");
+        assert!(!v0.is_empty() && v0.len() <= 25, "vino: {}", v0.len());
+        assert!(total > 100, "vino: {}", total);
+        // (2) Streaming: el prefijo (primeras filas) no cambia al crecer la cola.
+        let base = a_lineas(&mut ui, 80);
+        let prefijo = base[..5].to_vec();
+        ui.push_usuario("pregunta nueva para abrir turno y streamear".into());
+        ui.push_asistente();
+        for _ in 0..60 {
+            ui.push_token("m\u{00e1}s tokens de la respuesta gener\u{00e1}ndose poco a poco ");
+            let (v, tot) = filas_visibles(&mut ui, 80, 25);
+            assert!(v.len() <= 25 && tot > 100);
+        }
+        let despues = a_lineas(&mut ui, 80);
+        assert_eq!(
+            &despues[..5],
+            &prefijo[..],
+            "el streaming corrompi\u{00f3} el prefijo cacheado"
+        );
+        // (3) Resize: otro ancho re-envuelve sin romper el invariante.
+        let (_, t60) = filas_visibles(&mut ui, 60, 25);
+        assert_eq!(a_lineas(&mut ui, 60).len(), t60, "resize divergente");
+        // (4) Scroll manual: la ventana cabe en el rango y el total se conserva.
+        ui.siguiendo_final = false;
+        ui.scroll_manual = 1000; // se clampea al máximo real
+        let (v3, t3) = filas_visibles(&mut ui, 60, 25);
+        assert_eq!(a_lineas(&mut ui, 60).len(), t3);
+        assert_eq!(v3.len(), 25, "scroll manual: ventana incompleta");
+    }
+
+    #[test]
+    fn scroll_desde_el_final_no_salta_al_inicio() {
+        let mut ui = UiEstado::nuevo();
+        for i in 0..40 {
+            ui.push_usuario(format!(
+                "mensaje {i} con texto suficiente para ocupar varias filas visuales en la ventana"
+            ));
+            ui.push_asistente();
+            ui.push_token("respuesta del asistente");
+        }
+        let (_, total) = filas_visibles(&mut ui, 40, 10);
+        assert!(total > 100, "vino: {total}");
+        let max_scroll = ui.max_scroll;
+        assert!(max_scroll > 20, "max_scroll={max_scroll}");
+
+        // PgUp desde el final: sube 10 filas, no salta al inicio.
+        ui.scroll_arriba(10);
+        assert!(!ui.siguiendo_final);
+        assert_eq!(ui.scroll_manual, max_scroll - 10);
+        let (vis, _) = filas_visibles(&mut ui, 40, 10);
+        assert_eq!(vis.len(), 10);
+
+        // PgDn vuelve al final.
+        ui.scroll_abajo(10);
+        assert!(ui.siguiendo_final);
+        assert_eq!(ui.scroll_manual, max_scroll);
+
+        // Desde arriba, bajar poco no salta al final.
+        ui.scroll_arriba(max_scroll);
+        assert_eq!(ui.scroll_manual, 0);
+        assert!(!ui.siguiendo_final);
+        ui.scroll_abajo(3);
+        assert!(!ui.siguiendo_final);
+        assert_eq!(ui.scroll_manual, 3);
+    }
+
+    #[test]
+    fn rueda_arriba_sube_y_rueda_abajo_baja() {
+        let mut ui = UiEstado::nuevo();
+        for i in 0..40 {
+            ui.push_usuario(format!("mensaje {i} con texto largo para generar filas"));
+            ui.push_asistente();
+            ui.push_token("respuesta");
+        }
+        let (_, _) = filas_visibles(&mut ui, 40, 10);
+        let max_scroll = ui.max_scroll;
+        assert!(max_scroll > 10);
+        let arriba = crossterm::event::MouseEvent {
+            kind: MouseEventKind::ScrollUp,
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(manejar_raton(&mut ui, arriba));
+        assert!(!ui.siguiendo_final);
+        assert_eq!(ui.scroll_manual, max_scroll - 3);
+        let arriba2 = crossterm::event::MouseEvent {
+            kind: MouseEventKind::ScrollUp,
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(manejar_raton(&mut ui, arriba2));
+        assert_eq!(ui.scroll_manual, max_scroll - 6);
+        let abajo = crossterm::event::MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(manejar_raton(&mut ui, abajo));
+        assert_eq!(ui.scroll_manual, max_scroll - 3);
+        let abajo2 = crossterm::event::MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(manejar_raton(&mut ui, abajo2));
+        assert!(ui.siguiendo_final);
+        assert_eq!(ui.scroll_manual, max_scroll);
+    }
+
+    #[test]
+    fn prompt_cursor_y_hscroll_correctos() {
+        assert_eq!(prompt_scroll_y_cursor("", 0, 10), (0, 0));
+        assert_eq!(prompt_scroll_y_cursor("hola", 4, 10), (0, 4));
+        assert_eq!(prompt_scroll_y_cursor("hola", 2, 10), (0, 2));
+        assert_eq!(prompt_scroll_y_cursor("0123456789", 10, 10), (1, 9));
+        assert_eq!(prompt_scroll_y_cursor("0123456789abcde", 15, 10), (6, 9));
+        assert_eq!(prompt_scroll_y_cursor("0123456789abcde", 5, 10), (0, 5));
+    }
+
+    #[test]
+    fn prompt_pinta_cursor_en_la_columna_del_texto() {
+        use ratatui::backend::TestBackend;
+        use ratatui::Terminal;
+        let backend = TestBackend::new(40, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut ui = UiEstado::nuevo();
+        ui.entrada = "hola".into();
+        ui.cursor = 4;
+        terminal
+            .draw(|f| crate::tui::render::dibujar(f, &mut ui, "cabecera", ""))
+            .unwrap();
+        let pos = terminal.get_cursor_position().unwrap();
+        assert_eq!((pos.x, pos.y), (7, 9), "cursor en posición inesperada");
+        let buf = terminal.backend().buffer();
+        let fila: String = (0u16..40u16)
+            .map(|x| buf.cell((x, 9u16)).map(|c| c.symbol()).unwrap_or(" "))
+            .collect();
+        assert!(fila.contains("> hola"), "fila del prompt: {fila:?}");
+    }
+
+    #[test]
+    fn prompt_largo_mantiene_cursor_visible() {
+        use ratatui::backend::TestBackend;
+        use ratatui::Terminal;
+        let backend = TestBackend::new(20, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut ui = UiEstado::nuevo();
+        ui.entrada = "0123456789abcdefghij".into();
+        ui.cursor = ui.entrada.chars().count();
+        terminal
+            .draw(|f| crate::tui::render::dibujar(f, &mut ui, "cabecera", ""))
+            .unwrap();
+        let pos = terminal.get_cursor_position().unwrap();
+        // Área de texto: 20 - 2 (borde) - 2 ("> ") = 16 columnas; el cursor
+        // debe quedar dentro del borde derecho (x <= 18).
+        assert!(pos.x <= 18, "cursor fuera del área: {}", pos.x);
+        assert!(pos.x >= 3, "cursor antes del texto: {}", pos.x);
+    }
+
+    #[test]
+    fn tools_envuelven_sin_desbordar_y_alinean_continuacion() {
+        let mut ui = UiEstado::nuevo();
+        ui.push_asistente();
+        ui.tool_inicio("bash".into());
+        ui.tool_fin(
+            "bash",
+            false,
+            Some(
+                "error muy largo que necesita envolverse en varias filas para probar el ancho"
+                    .into(),
+            ),
+        );
+        let bloque = ui.mensajes.last().unwrap();
+        let filas = filas_de_tools(&bloque.tools, 30);
+        assert!(filas.len() >= 2, "vino: {}", filas.len());
+        for f in &filas {
+            let ancho: usize = f
+                .spans
+                .iter()
+                .map(|s| UnicodeWidthStr::width(s.content.as_ref()))
+                .sum();
+            assert!(ancho <= 30, "fila excede ancho {ancho}: {f:?}");
+        }
+        let primera = filas[0].to_string();
+        assert!(primera.starts_with("  ✗ "), "vino: {primera:?}");
+        let segunda = filas[1].to_string();
+        assert!(segunda.starts_with("    "), "vino: {segunda:?}");
+    }
+
+    #[test]
+    fn lineas_en_blanco_se_conservan() {
+        let mut ui = UiEstado::nuevo();
+        ui.push_usuario("uno\n\ndos".into());
+        ui.push_asistente();
+        ui.push_token("a\n\nb");
+        let lineas = a_lineas(&mut ui, 40);
+        assert_eq!(lineas.len(), 8, "vino: {}", lineas.len());
+        assert_eq!(lineas[2].to_string(), "");
+        assert_eq!(lineas[6].to_string(), "");
+    }
+
+    #[test]
+    fn markdown_negrita_sobrevive_al_envoltorio() {
+        let mut ui = UiEstado::nuevo();
+        ui.push_asistente();
+        ui.push_token("**una frase en negrita bastante larga para envolver en varias filas**");
+        let lineas = a_lineas(&mut ui, 20);
+        assert!(lineas.len() > 2, "vino: {}", lineas.len());
+        let cuerpo = &lineas[1..];
+        let texto: String = cuerpo
+            .iter()
+            .map(|l| l.to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            !texto.contains("**"),
+            "quedaron marcadores literales: {texto:?}"
+        );
+        assert!(texto.contains("negrita"));
+        for l in cuerpo {
+            for s in &l.spans {
+                if !s.content.trim().is_empty() {
+                    assert!(
+                        s.style.add_modifier.contains(Modifier::BOLD),
+                        "span sin negrita: {:?}",
+                        s.content
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn markdown_codigo_sobrevive_al_envoltorio() {
+        let mut ui = UiEstado::nuevo();
+        ui.push_asistente();
+        ui.push_token("`una expresion de codigo bastante larga para envolver en varias filas`");
+        let lineas = a_lineas(&mut ui, 20);
+        let cuerpo = &lineas[1..];
+        let texto: String = cuerpo
+            .iter()
+            .map(|l| l.to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            !texto.contains('`'),
+            "quedaron backticks literales: {texto:?}"
+        );
+        for l in cuerpo {
+            for s in &l.spans {
+                if !s.content.trim().is_empty() {
+                    assert_eq!(
+                        s.style.fg,
+                        Some(Color::Yellow),
+                        "span sin amarillo: {:?}",
+                        s.content
+                    );
+                }
+            }
+        }
+    }

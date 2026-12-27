@@ -8,18 +8,12 @@ use super::*;
 pub(crate) fn manejar_raton(ui: &mut UiEstado, m: crossterm::event::MouseEvent) -> bool {
     match m.kind {
         MouseEventKind::ScrollUp => {
-            ui.siguiendo_final = false;
-            ui.scroll_manual = ui.scroll_manual.saturating_add(3);
+            ui.scroll_arriba(3);
             true
         }
 
         MouseEventKind::ScrollDown => {
-            if ui.scroll_manual > 3 {
-                ui.scroll_manual -= 3;
-            } else {
-                ui.scroll_manual = 0;
-                ui.siguiendo_final = true;
-            }
+            ui.scroll_abajo(3);
             true
         }
         _ => false,
@@ -64,18 +58,8 @@ pub(crate) async fn manejar_tecla(
             }
         }
         KeyCode::Down => historial_abajo(ui, historial, historial_idx),
-        KeyCode::PageUp => {
-            ui.siguiendo_final = false;
-            ui.scroll_manual = ui.scroll_manual.saturating_add(10);
-        }
-        KeyCode::PageDown => {
-            if ui.scroll_manual > 10 {
-                ui.scroll_manual -= 10;
-            } else {
-                ui.scroll_manual = 0;
-                ui.siguiendo_final = true;
-            }
-        }
+        KeyCode::PageUp => ui.scroll_arriba(10),
+        KeyCode::PageDown => ui.scroll_abajo(10),
         KeyCode::Char(c) => ui.insertar(c),
         _ => {}
     }

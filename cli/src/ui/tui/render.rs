@@ -5,80 +5,6 @@ use super::*;
 
 use super::texto::*;
 
-/// Render de una línea del asistente con markdown MUY ligero y seguro:
-/// `**negrita**` → negrita, `` `código` `` → amarillo, líneas de bloque de
-/// código (```) → cyan. No parsea HTML ni ejecuta nada.
-pub(crate) fn render_markdown_linea(l: &str) -> Line<'static> {
-    if l.starts_with("```") {
-        return Line::from(Span::styled(
-            l.to_string(),
-            Style::default().fg(Color::Cyan),
-        ));
-    }
-
-    let mut spans: Vec<Span<'static>> = Vec::new();
-    let mut restante = l;
-    while !restante.is_empty() {
-        if let Some(pos) = restante.find("**") {
-            restante = tramo_negrita(restante, pos, &mut spans);
-        } else if let Some(pos) = restante.find('`') {
-            restante = tramo_codigo(restante, pos, &mut spans);
-        } else {
-            spans.push(Span::raw(restante.to_string()));
-            break;
-        }
-    }
-    Line::from(spans)
-}
-
-/// Tramo `**negrita**` (o `**` literal si no cierra): empuja los spans y
-/// devuelve el resto de la línea.
-fn tramo_negrita<'a>(restante: &'a str, pos: usize, spans: &mut Vec<Span<'static>>) -> &'a str {
-    let (antes, despues) = restante.split_at(pos);
-    if !antes.is_empty() {
-        spans.push(Span::raw(antes.to_string()));
-    }
-    let despues = &despues[2..];
-    match despues.find("**") {
-        Some(cierre) => {
-            let (negrita, resto) = despues.split_at(cierre);
-            spans.push(Span::styled(
-                negrita.to_string(),
-                Style::default().add_modifier(Modifier::BOLD),
-            ));
-            &resto[2..]
-        }
-        None => {
-            spans.push(Span::raw("**".to_string()));
-            despues
-        }
-    }
-}
-
-/// Tramo `` `código` `` (o backtick literal si no cierra): empuja los spans
-/// y devuelve el resto de la línea.
-fn tramo_codigo<'a>(restante: &'a str, pos: usize, spans: &mut Vec<Span<'static>>) -> &'a str {
-    let (antes, despues) = restante.split_at(pos);
-    if !antes.is_empty() {
-        spans.push(Span::raw(antes.to_string()));
-    }
-    let despues = &despues[1..];
-    match despues.find('`') {
-        Some(cierre) => {
-            let (codigo, resto) = despues.split_at(cierre);
-            spans.push(Span::styled(
-                codigo.to_string(),
-                Style::default().fg(Color::Yellow),
-            ));
-            &resto[1..]
-        }
-        None => {
-            spans.push(Span::raw("`".to_string()));
-            despues
-        }
-    }
-}
-
 /// [059A-S6] Asegura que `cache_filas` cubra los bloques cerrados para `ancho`
 /// (los bloques cerrados nunca mutan; cada cambio ocurre en el último bloque
 /// mientras está abierto o al hacer push de uno nuevo). Devuelve cuántos
@@ -187,6 +113,10 @@ fn filas_de_bloque(msg: &Bloque, ancho: usize, cursor: bool) -> Vec<Line<'static
 fn filas_de_usuario(cuerpo: &str, ancho: usize) -> Vec<Line<'static>> {
     let mut filas = Vec::new();
     for linea_logica in cuerpo.lines() {
+        if linea_logica.is_empty() {
+            filas.push(Line::default());
+            continue;
+        }
         for fila in envolver_con_prefijo(linea_logica, ancho, "  ") {
             filas.push(Line::from(Span::styled(
                 fila,
@@ -197,20 +127,45 @@ fn filas_de_usuario(cuerpo: &str, ancho: usize) -> Vec<Line<'static>> {
     filas
 }
 
-/// Filas del cuerpo del asistente: markdown ligero línea a línea.
+/// Filas del cuerpo del asistente: markdown ligero línea a línea, envuelto
+/// por spans para conservar negrita/código cuando una frase cruza de fila.
 fn filas_de_asistente(cuerpo: &str, ancho: usize) -> Vec<Line<'static>> {
     let mut filas = Vec::new();
     for linea_logica in cuerpo.lines() {
-        for fila in envolver_linea(linea_logica, ancho) {
-            filas.push(render_markdown_linea(&fila));
+        if linea_logica.is_empty() {
+            filas.push(Line::default());
+            continue;
         }
+        let spans = render_markdown_spans(linea_logica);
+        filas.extend(envolver_spans(spans, ancho));
     }
     filas
 }
 
+
+/// Fila de una tool: primera con `  icono `, continuaciones con 4 espacios
+/// para alinear el texto en la misma columna.
+fn fila_tool(icono: &Span<'static>, color: Color, fila: String, primera: bool) -> Line<'static> {
+    if primera {
+        Line::from(vec![
+            Span::raw("  "),
+            icono.clone(),
+            Span::raw(" "),
+            Span::styled(fila, Style::default().fg(color)),
+        ])
+    } else {
+        Line::from(vec![
+            Span::raw("    "),
+            Span::styled(fila, Style::default().fg(color)),
+        ])
+    }
+}
+
 /// Filas de las tools de un bloque del asistente: icono de estado, nombre y
-/// resumen envueltos al ancho disponible.
-fn filas_de_tools(tools: &[ToolLinea], ancho: usize) -> Vec<Line<'static>> {
+/// resumen envueltos al ancho disponible. La primera fila lleva `  icono ` y
+/// las continuaciones se alinean a 4 columnas (el texto empieza en la misma
+/// columna que en la primera fila).
+pub(crate) fn filas_de_tools(tools: &[ToolLinea], ancho: usize) -> Vec<Line<'static>> {
     let mut filas = Vec::new();
     for t in tools {
         let (icono, color) = match t.estado {
@@ -232,20 +187,21 @@ fn filas_de_tools(tools: &[ToolLinea], ancho: usize) -> Vec<Line<'static>> {
         } else {
             t.tool.clone()
         };
-        for (j, fila) in envolver_con_prefijo(&texto, ancho, "  ").iter().enumerate() {
-            if j == 0 {
-                filas.push(Line::from(vec![
-                    Span::raw("  "),
-                    icono.clone(),
-                    Span::raw(" "),
-                    Span::styled(fila.trim_start().to_string(), Style::default().fg(color)),
-                ]));
+        let ancho_util = ancho.saturating_sub(4).max(1);
+        let mut primera = true;
+        for linea in texto.lines() {
+            let filas_texto = if linea.is_empty() {
+                vec![String::new()]
             } else {
-                filas.push(Line::from(Span::styled(
-                    fila.to_string(),
-                    Style::default().fg(color),
-                )));
+                envolver_linea(linea, ancho_util)
+            };
+            for fila in filas_texto {
+                filas.push(fila_tool(&icono, color, fila, primera));
+                primera = false;
             }
+        }
+        if primera {
+            filas.push(fila_tool(&icono, color, String::new(), true));
         }
     }
     filas
@@ -297,10 +253,12 @@ pub(crate) fn filas_visibles(
     }
     let alto = alto as usize;
     let max_scroll = total.saturating_sub(alto);
+    let max_scroll_u16 = max_scroll.min(u16::MAX as usize) as u16;
+    ui.max_scroll = max_scroll_u16;
     let scroll = if ui.siguiendo_final {
         max_scroll
     } else {
-        ui.scroll_manual = ui.scroll_manual.min(max_scroll as u16);
+        ui.scroll_manual = ui.scroll_manual.min(max_scroll_u16);
         ui.scroll_manual as usize
     };
     let hasta = (scroll + alto).min(total);
@@ -363,14 +321,7 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &UiEstado) {
 
     // Prefijo `> ` + texto con desplazamiento horizontal si excede el ancho.
     let ancho_entrada = area_prompt.width.saturating_sub(2) as usize;
-    let cursor_col = 2 + UnicodeWidthStr::width(
-        ui.entrada
-            .chars()
-            .take(ui.cursor)
-            .collect::<String>()
-            .as_str(),
-    );
-    let hscroll = cursor_col.saturating_sub(ancho_entrada) as u16;
+    let (hscroll, col_rel) = prompt_scroll_y_cursor(&ui.entrada, ui.cursor, ancho_entrada);
 
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(
@@ -396,12 +347,28 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &UiEstado) {
         Paragraph::new(ui.entrada.as_str()).scroll((0, hscroll)),
         area_entrada,
     );
-    // Cursor: prefijo (2) + (posición del cursor − desplazamiento horizontal).
-    let col_cursor = area_entrada.x + 2 + (cursor_col as u16).saturating_sub(hscroll);
-    f.set_cursor_position((
-        col_cursor.min(area_entrada.x + area_entrada.width),
-        area_prompt.y,
-    ));
+    // Cursor: columna relativa dentro del área de texto (sin sumar otra vez
+    // el prefijo `> `, que ya está en `area_entrada.x`).
+    let max_x = area.x + area.width.saturating_sub(1);
+    let col_cursor = (area_entrada.x + col_rel).min(max_x);
+    f.set_cursor_position((col_cursor, area_prompt.y));
+}
+
+/// Calcula `(hscroll, columna_relativa)` del cursor dentro del área de texto
+/// del prompt (sin el prefijo `> `). `ancho` es el ancho en columnas del área
+/// de texto. Mantiene el cursor dentro de `[0, ancho - 1]` cuando hay texto.
+pub(crate) fn prompt_scroll_y_cursor(entrada: &str, cursor: usize, ancho: usize) -> (u16, u16) {
+    let antes: String = entrada.chars().take(cursor).collect();
+    let col = UnicodeWidthStr::width(antes.as_str());
+    if ancho == 0 {
+        return (col.min(u16::MAX as usize) as u16, 0);
+    }
+    let hscroll = col.saturating_sub(ancho.saturating_sub(1));
+    let visible = col.saturating_sub(hscroll).min(ancho - 1);
+    (
+        hscroll.min(u16::MAX as usize) as u16,
+        visible as u16,
+    )
 }
 
 /// [059A-S3] Barra inferior: ayuda por defecto o el estado actual (errores en

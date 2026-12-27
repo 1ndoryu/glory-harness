@@ -46,22 +46,7 @@ pub(crate) fn envolver_linea(texto: &str, ancho: usize) -> Vec<String> {
         }
         if ancho_palabra > ancho {
             // Palabra más ancha que la línea: partir por caracteres.
-            let mut resto = palabra;
-            while !resto.is_empty() {
-                let mut trozo = String::new();
-                let mut w = 0usize;
-                for ch in resto.chars() {
-                    let cw = UnicodeWidthStr::width(ch.to_string().as_str());
-                    if w + cw > ancho {
-                        break;
-                    }
-                    trozo.push(ch);
-                    w += cw;
-                }
-                let tam = trozo.len();
-                filas.push(trozo);
-                resto = &resto[tam..];
-            }
+            filas.extend(partir_palabra(palabra, ancho));
         } else {
             fila.push_str(palabra);
             if tiene_espacio {
@@ -90,6 +75,220 @@ pub(crate) fn envolver_con_prefijo(texto: &str, ancho: usize, prefijo: &str) -> 
     for (i, fila) in filas.iter_mut().enumerate() {
         let indent = if i == 0 { prefijo } else { &relleno };
         *fila = format!("{indent}{fila}");
+    }
+    filas
+}
+
+/// Spans con estilo de una línea markdown (sin envolver todavía). Se envuelve
+/// después para que `**negrita**` y `` `código` `` no se partan en el borde
+/// de una fila y dejen marcadores literales.
+pub(crate) fn render_markdown_spans(l: &str) -> Vec<Span<'static>> {
+    if l.starts_with("```") {
+        return vec![Span::styled(
+            l.to_string(),
+            Style::default().fg(Color::Cyan),
+        )];
+    }
+
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    let mut restante = l;
+    while !restante.is_empty() {
+        if let Some(pos) = restante.find("**") {
+            restante = tramo_negrita(restante, pos, &mut spans);
+        } else if let Some(pos) = restante.find('`') {
+            restante = tramo_codigo(restante, pos, &mut spans);
+        } else {
+            spans.push(Span::raw(restante.to_string()));
+            break;
+        }
+    }
+    spans
+}
+
+/// Tramo `**negrita**` (o `**` literal si no cierra): empuja los spans y
+/// devuelve el resto de la línea.
+fn tramo_negrita<'a>(restante: &'a str, pos: usize, spans: &mut Vec<Span<'static>>) -> &'a str {
+    let (antes, despues) = restante.split_at(pos);
+    if !antes.is_empty() {
+        spans.push(Span::raw(antes.to_string()));
+    }
+    let despues = &despues[2..];
+    match despues.find("**") {
+        Some(cierre) => {
+            let (negrita, resto) = despues.split_at(cierre);
+            spans.push(Span::styled(
+                negrita.to_string(),
+                Style::default().add_modifier(Modifier::BOLD),
+            ));
+            &resto[2..]
+        }
+        None => {
+            spans.push(Span::raw("**".to_string()));
+            despues
+        }
+    }
+}
+
+/// Tramo `` `código` `` (o backtick literal si no cierra): empuja los spans
+/// y devuelve el resto de la línea.
+fn tramo_codigo<'a>(restante: &'a str, pos: usize, spans: &mut Vec<Span<'static>>) -> &'a str {
+    let (antes, despues) = restante.split_at(pos);
+    if !antes.is_empty() {
+        spans.push(Span::raw(antes.to_string()));
+    }
+    let despues = &despues[1..];
+    match despues.find('`') {
+        Some(cierre) => {
+            let (codigo, resto) = despues.split_at(cierre);
+            spans.push(Span::styled(
+                codigo.to_string(),
+                Style::default().fg(Color::Yellow),
+            ));
+            &resto[1..]
+        }
+        None => {
+            spans.push(Span::raw("`".to_string()));
+            despues
+        }
+    }
+}
+
+/// Recorta espacios finales de la última fila (pueden quedar en varios spans
+/// si el estilo cambia justo antes del espacio).
+fn recortar_final(fila: &mut Vec<Span<'static>>) {
+    while let Some(ultimo) = fila.last_mut() {
+        let recortado = ultimo.content.trim_end().to_string();
+        if recortado.is_empty() {
+            fila.pop();
+        } else {
+            if recortado.len() != ultimo.content.len() {
+                ultimo.content = recortado.into();
+            }
+            break;
+        }
+    }
+}
+
+/// Cierra la fila actual recortando espacios finales y la añade a `filas`.
+fn cerrar_fila(fila: &mut Vec<Span<'static>>, filas: &mut Vec<Line<'static>>) {
+    recortar_final(fila);
+    filas.push(Line::from(std::mem::take(fila)));
+}
+
+/// Parte una palabra más ancha que `ancho` en trozos de ancho visual ≤ `ancho`.
+fn partir_palabra(palabra: &str, ancho: usize) -> Vec<String> {
+    let mut trozos = Vec::new();
+    let mut resto = palabra;
+    while !resto.is_empty() {
+        let mut trozo = String::new();
+        let mut w = 0usize;
+        for ch in resto.chars() {
+            let cw = UnicodeWidthStr::width(ch.to_string().as_str());
+            if w + cw > ancho {
+                break;
+            }
+            trozo.push(ch);
+            w += cw;
+        }
+        if trozo.is_empty() {
+            // Carácter más ancho que la línea: evita bucle infinito.
+            if let Some(ch) = resto.chars().next() {
+                trozo.push(ch);
+            }
+        }
+        let tam = trozo.len();
+        trozos.push(trozo);
+        resto = &resto[tam..];
+    }
+    trozos
+}
+
+/// Coloca una palabra (y su espacio final si cabe) en la fila actual,
+/// cerrando filas cuando no cabe. `ancho_fila` se actualiza in-place.
+fn empujar_palabra(
+    fila: &mut Vec<Span<'static>>,
+    filas: &mut Vec<Line<'static>>,
+    ancho_fila: &mut usize,
+    palabra: &str,
+    tiene_espacio: bool,
+    estilo: Style,
+    ancho: usize,
+) {
+    let ancho_palabra = UnicodeWidthStr::width(palabra);
+    let ancho_token = ancho_palabra + usize::from(tiene_espacio);
+    if *ancho_fila + ancho_token <= ancho {
+        if !palabra.is_empty() {
+            fila.push(Span::styled(palabra.to_string(), estilo));
+        }
+        if tiene_espacio {
+            fila.push(Span::styled(" ".to_string(), estilo));
+        }
+        *ancho_fila += ancho_token;
+        return;
+    }
+    if !fila.is_empty() {
+        cerrar_fila(fila, filas);
+        *ancho_fila = 0;
+    }
+    if ancho_palabra > ancho {
+        let trozos = partir_palabra(palabra, ancho);
+        let total = trozos.len();
+        for (i, trozo) in trozos.into_iter().enumerate() {
+            let w = UnicodeWidthStr::width(trozo.as_str());
+            fila.push(Span::styled(trozo, estilo));
+            *ancho_fila = w.max(1);
+            if i + 1 < total {
+                cerrar_fila(fila, filas);
+                *ancho_fila = 0;
+            }
+        }
+        if tiene_espacio && *ancho_fila < ancho {
+            fila.push(Span::styled(" ".to_string(), estilo));
+            *ancho_fila += 1;
+        }
+        return;
+    }
+    if !palabra.is_empty() {
+        fila.push(Span::styled(palabra.to_string(), estilo));
+    }
+    *ancho_fila = ancho_palabra;
+    if tiene_espacio && *ancho_fila < ancho {
+        fila.push(Span::styled(" ".to_string(), estilo));
+        *ancho_fila += 1;
+    }
+}
+
+/// Envuelve spans con estilo en filas de ancho visual ≤ `ancho`, cortando por
+/// palabras y partiendo palabras más anchas que la línea. Mantiene el estilo
+/// de cada tramo (negrita, código, color) a través del corte.
+pub(crate) fn envolver_spans(spans: Vec<Span<'static>>, ancho: usize) -> Vec<Line<'static>> {
+    let mut filas: Vec<Line<'static>> = Vec::new();
+    if ancho == 0 {
+        return filas;
+    }
+    let mut fila: Vec<Span<'static>> = Vec::new();
+    let mut ancho_fila = 0usize;
+    for span in spans {
+        let estilo = span.style;
+        let contenido = span.content.into_owned();
+        for token in contenido.split_inclusive(' ') {
+            let (palabra, tiene_espacio) = match token.strip_suffix(' ') {
+                Some(p) => (p, true),
+                None => (token, false),
+            };
+            empujar_palabra(
+                &mut fila,
+                &mut filas,
+                &mut ancho_fila,
+                palabra,
+                tiene_espacio,
+                estilo,
+                ancho,
+            );
+        }
+    }
+    if !fila.is_empty() {
+        cerrar_fila(&mut fila, &mut filas);
     }
     filas
 }
