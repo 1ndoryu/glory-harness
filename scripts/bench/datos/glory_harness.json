@@ -143,6 +143,19 @@
       "llamadas": 634,
       "nota": "V51: primera medición de glory-harness sobre las 30 tareas de bench-v2 (binario V49, --provider opencode-go --modelo hy4-flash --razonamiento none, 3 trozos de 10 en colab-1/colab-2): 18/30 (60,0 %) frente a 16/30 (53,3 %) de la referencia opencode-go/hy4-flash en V50; pasan b2-01, b2-02, b2-07, b2-08, b2-09, b2-10, b2-12, b2-14, b2-15, b2-18, b2-22, b2-23, b2-24, b2-25, b2-26, b2-27, b2-28, b2-30; gana a la referencia b2-09, b2-15 y b2-27, pierde b2-11; canario-v2 2/6 (b2-15, b2-18)."
     },
+    "revision_v57": {
+      "fecha": "2026-12-28",
+      "referencia": "glory-harness (binario V56, --revision)",
+      "pasan": 1,
+      "medidas": 12,
+      "pass_at_1": 0.0833,
+      "tokens_prompt": 3610452,
+      "tokens_complecion": 41101,
+      "tokens_cache": 3397632,
+      "cache_ratio": 0.9411,
+      "llamadas": 382,
+      "nota": "V57: guarda de revisión final opt-in (--revision, GLORY_REVISION=1) sobre los 12 fallos de V51 (binario V56, opencode-go/hy4-flash, --razonamiento none; 2 trozos de 6 + b2-04 con --timeout 600): 1/12 resuelto (b2-03-csv-estricto); los 12 dispararon la guarda una vez (reintentos_revision=1); 11/12 siguen fallando aunque el modelo afirma haber revisado (ValueError vs TypeError, float vs int en JSON); 3 610 452 prompt (+57 % sobre los 12 fallos de V51), 41 101 completion, 94,1 % caché, 382 llamadas."
+    },
     "calibracion_opencode_go_v35": {
       "fecha": "2026-12-27",
       "referencia": "opencode-go/hy4-flash",
