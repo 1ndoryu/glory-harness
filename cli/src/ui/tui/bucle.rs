@@ -2,6 +2,7 @@
 //! cambios de lógica; el contenido se cortó por rangos del archivo original.
 //!
 use super::gate::resolver_gate_aprobaciones;
+use super::paleta::AYUDA_TUI;
 use super::render::dibujar;
 use super::teclado::{manejar_raton, manejar_tecla};
 use super::*;
@@ -76,7 +77,7 @@ pub async fn tui(opciones: OpcionesRun) -> Result<(), String> {
 }
 
 /// Resultado de procesar una línea de comando `/` en el worker de la TUI.
-enum ComandoTui {
+pub(crate) enum ComandoTui {
     /// Terminar la sesión (el worker envía `Fin` y rompe el bucle).
     Salir,
     /// Conversación reseteada (id + transcripción): siguiente línea sin turno.
@@ -92,7 +93,7 @@ enum ComandoTui {
 /// Procesa los comandos `/` del worker de la TUI (mismo conjunto que el REPL
 /// lineal, con la mutación de estado aquí para que el bucle del worker quede
 /// como despachador fino). Fuera de turno: no ejecuta ninguna tool.
-fn manejar_comando_tui(
+pub(crate) fn manejar_comando_tui(
     texto: &str,
     tx_eventos: &tokio::sync::mpsc::UnboundedSender<EventoTui>,
     conversacion_id: &mut Uuid,
@@ -116,9 +117,7 @@ fn manejar_comando_tui(
             ComandoTui::Exportar
         }
         "/ayuda" | "/help" | "/?" => {
-            let _ = tx_eventos.send(EventoTui::Estado(
-                "comandos: /salir · /nuevo · /export [archivo] · /ayuda · Ctrl+P paleta · ↑↓ historial · PgUp/PgDn, Ctrl+Alt+U/D o rueda scroll · Ctrl+G inicio · Ctrl+Alt+G final · Esc/Ctrl+C sale".into(),
-            ));
+            let _ = tx_eventos.send(EventoTui::Aviso(AYUDA_TUI.to_string()));
             ComandoTui::Descartar
         }
         _ => {
@@ -473,6 +472,7 @@ pub(crate) fn aplicar_evento_tui(
         EventoTui::Estado(e) => ui.estado = e,
         EventoTui::Uso(prompt, complet) => ui.uso.sumar(prompt, complet),
         EventoTui::UsoCache(cache) => ui.uso.sumar_cache(cache),
+        EventoTui::Aviso(t) => ui.push_aviso(t),
         EventoTui::FinTurno => {
             ui.ocupado = false;
             /* El aviso de razonamiento es transitorio del turno: al cerrar

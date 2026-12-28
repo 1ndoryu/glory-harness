@@ -50,6 +50,37 @@ pub(crate) fn filas_de_bloque(msg: &Bloque, ancho: usize, cursor: bool) -> Vec<L
             filas.extend(filas_de_asistente(&msg.cuerpo, ancho));
             filas.extend(filas_de_tools(&msg.tools, ancho));
         }
+        Rol::Aviso => {
+            filas.push(Line::from(vec![
+                Span::styled("· ", Style::default().fg(INFO)),
+                Span::styled(
+                    "aviso",
+                    Style::default().fg(INFO).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" ·", Style::default().fg(TENUE)),
+            ]));
+            filas.extend(filas_de_aviso(&msg.cuerpo, ancho));
+        }
+    }
+    filas
+}
+
+/// Filas de un aviso del sistema (p. ej. `/ayuda`): texto envuelto al ancho
+/// útil con sangría de 2 columnas y color tenue.
+fn filas_de_aviso(cuerpo: &str, ancho: usize) -> Vec<Line<'static>> {
+    let mut filas = Vec::new();
+    let ancho_util = ancho.saturating_sub(2).max(1);
+    for linea_logica in cuerpo.lines() {
+        if linea_logica.is_empty() {
+            filas.push(Line::default());
+            continue;
+        }
+        for fila in envolver_linea(linea_logica, ancho_util) {
+            filas.push(Line::from(vec![
+                Span::raw("  "),
+                Span::styled(fila, Style::default().fg(TENUE)),
+            ]));
+        }
     }
     filas
 }

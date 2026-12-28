@@ -29,6 +29,20 @@ pub(crate) struct ComandoPaleta {
     pub descripcion: &'static str,
 }
 
+/// Ayuda de `/ayuda` en la TUI: se pinta como bloque en la conversación
+/// (varias líneas, desplazable) en vez de una sola línea truncada en la
+/// barra de estado.
+pub(crate) const AYUDA_TUI: &str = "\
+comandos:
+  /salir   termina la sesión (también Esc/Ctrl+C)
+  /nuevo   reinicia la conversación (historial limpio)
+  /export [archivo]  vuelca la conversación a Markdown
+  /ayuda   muestra esta ayuda
+atajos:
+  Enter envía · ↑↓ historial · Ctrl+P paleta de comandos
+  PgUp/PgDn, Ctrl+Alt+U/D o rueda: scroll · Ctrl+Alt+Y/E: 1 línea
+  Ctrl+G inicio · Ctrl+Alt+G final · Esc/Ctrl+C sale";
+
 /// Comandos slash que entiende el worker de la TUI (`bucle.rs`).
 pub(crate) const COMANDOS_PALETA: &[ComandoPaleta] = &[
     ComandoPaleta {

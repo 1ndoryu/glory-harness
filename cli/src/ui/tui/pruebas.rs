@@ -765,3 +765,56 @@ fn fin_turno_limpia_pensando_pero_no_el_error() {
     crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::FinTurno);
     assert_eq!(ui.estado, "✗ fallo");
 }
+
+#[test]
+fn manejar_comando_ayuda_envia_aviso() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut conv = Uuid::new_v4();
+    let mut trans = Vec::new();
+    let r = crate::tui::bucle::manejar_comando_tui("/ayuda", &tx, &mut conv, &mut trans, &[], &None);
+    assert!(matches!(r, crate::tui::bucle::ComandoTui::Descartar));
+    match rx.try_recv() {
+        Ok(EventoTui::Aviso(t)) => {
+            assert!(t.contains("/salir"), "ayuda: {t}");
+            assert!(t.contains("/export [archivo]"), "ayuda: {t}");
+            assert!(t.contains("Ctrl+P paleta"), "ayuda: {t}");
+            assert!(t.contains("Ctrl+G inicio"), "ayuda: {t}");
+        }
+        _ => panic!("no llegó EventoTui::Aviso"),
+    }
+}
+
+#[test]
+fn ayuda_se_pinta_como_bloque_completo_en_80() {
+    let mut ui = UiEstado::nuevo();
+    ui.push_aviso(crate::tui::paleta::AYUDA_TUI.to_string());
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains("aviso"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("/salir"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("/export [archivo]"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("Ctrl+P paleta"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("Ctrl+G inicio"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("Esc/Ctrl+C sale"), "pantalla: {pantalla}");
+}
+
+#[test]
+fn aviso_no_se_mezcla_con_el_siguiente_asistente() {
+    let mut ui = UiEstado::nuevo();
+    ui.push_aviso("ayuda".into());
+    ui.push_token("hola");
+    assert_eq!(ui.mensajes.len(), 2);
+    assert!(matches!(ui.mensajes[0].rol, Rol::Aviso));
+    assert!(matches!(ui.mensajes[1].rol, Rol::Asistente));
+    assert_eq!(ui.mensajes[1].cuerpo, "hola");
+}
+
+#[test]
+fn aplicar_evento_aviso_lo_agrega_al_historial() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial = Vec::new();
+    let mut idx = 0;
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::Aviso("hola".into()));
+    assert_eq!(ui.mensajes.len(), 1);
+    assert!(matches!(ui.mensajes[0].rol, Rol::Aviso));
+    assert_eq!(ui.mensajes[0].cuerpo, "hola");
+}

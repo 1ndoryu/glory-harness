@@ -120,6 +120,8 @@ fn exportar_en_tui(
 enum Rol {
     Usuario,
     Asistente,
+    /// Aviso del sistema (p. ej. `/ayuda`): bloque informativo sin turno.
+    Aviso,
 }
 
 /// Estado de una tool inline en el bloque del asistente.
@@ -164,6 +166,8 @@ enum EventoTui {
     Uso(u32, u32),
     /// Tokens de prompt servidos desde la caché del proveedor en una llamada.
     UsoCache(u32),
+    /// Aviso del sistema que se añade como bloque a la conversación.
+    Aviso(String),
     /// El turno terminó (cierra el bloque del asistente y libera el estado).
     FinTurno,
     /// El worker terminó la sesión (comando `/salir` o canal cerrado).
@@ -278,6 +282,15 @@ impl UiEstado {
     fn push_usuario(&mut self, texto: String) {
         self.mensajes.push(Bloque {
             rol: Rol::Usuario,
+            cuerpo: texto,
+            tools: Vec::new(),
+        });
+    }
+
+    /// Añade un aviso del sistema (p. ej. `/ayuda`) como bloque del historial.
+    fn push_aviso(&mut self, texto: String) {
+        self.mensajes.push(Bloque {
+            rol: Rol::Aviso,
             cuerpo: texto,
             tools: Vec::new(),
         });
