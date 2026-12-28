@@ -168,6 +168,8 @@ enum EventoTui {
     UsoCache(u32),
     /// Aviso del sistema que se añade como bloque a la conversación.
     Aviso(String),
+    /// `/nuevo`: vacía la conversación visible y vuelve al final.
+    NuevaConversacion,
     /// El turno terminó (cierra el bloque del asistente y libera el estado).
     FinTurno,
     /// El worker terminó la sesión (comando `/salir` o canal cerrado).
@@ -285,6 +287,20 @@ impl UiEstado {
             cuerpo: texto,
             tools: Vec::new(),
         });
+    }
+
+    /// `/nuevo`: vacía la conversación visible (mensajes y caché de filas) y
+    /// vuelve a seguir el final; el historial de entrada (↑↓) se conserva.
+    fn reiniciar_conversacion(&mut self) {
+        self.mensajes.clear();
+        self.cache_filas = CacheFilas {
+            ancho: 0,
+            incluidos: 0,
+            filas: Vec::new(),
+        };
+        self.siguiendo_final = true;
+        self.scroll_manual = 0;
+        self.max_scroll = 0;
     }
 
     /// Añade un aviso del sistema (p. ej. `/ayuda`) como bloque del historial.

@@ -818,3 +818,56 @@ fn aplicar_evento_aviso_lo_agrega_al_historial() {
     assert!(matches!(ui.mensajes[0].rol, Rol::Aviso));
     assert_eq!(ui.mensajes[0].cuerpo, "hola");
 }
+
+#[test]
+fn manejar_comando_nuevo_limpia_y_avisa() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut conv = Uuid::new_v4();
+    let antes = conv;
+    let mut trans = vec![ItemExport::usuario("hola".into())];
+    let r = crate::tui::bucle::manejar_comando_tui("/nuevo", &tx, &mut conv, &mut trans, &[], &None);
+    assert!(matches!(r, crate::tui::bucle::ComandoTui::NuevaConversacion));
+    assert_ne!(conv, antes);
+    assert!(trans.is_empty());
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::NuevaConversacion)));
+    match rx.try_recv() {
+        Ok(EventoTui::Aviso(t)) => assert!(t.contains("conversación nueva"), "aviso: {t}"),
+        _ => panic!("no llegó el aviso de conversación nueva"),
+    }
+}
+
+#[test]
+fn nueva_conversacion_limpia_mensajes_y_cache() {
+    let mut ui = UiEstado::nuevo();
+    ui.push_usuario("arregla el bug".into());
+    ui.push_asistente();
+    ui.push_token("listo");
+    let _ = a_lineas(&mut ui, 40);
+    assert!(!ui.cache_filas.filas.is_empty());
+    ui.scroll_arriba(5);
+    let mut historial = Vec::new();
+    let mut idx = 0;
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::NuevaConversacion);
+    assert!(ui.mensajes.is_empty());
+    assert!(ui.cache_filas.filas.is_empty());
+    assert!(ui.siguiendo_final);
+    assert_eq!(ui.scroll_manual, 0);
+}
+
+#[test]
+fn dibujar_tras_nuevo_muestra_aviso_y_no_lo_viejo() {
+    let mut ui = UiEstado::nuevo();
+    ui.push_usuario("arregla el bug".into());
+    let mut historial = Vec::new();
+    let mut idx = 0;
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::NuevaConversacion);
+    crate::tui::bucle::aplicar_evento_tui(
+        &mut ui,
+        &mut historial,
+        &mut idx,
+        EventoTui::Aviso("conversación nueva (el agente ya no recuerda lo anterior)".into()),
+    );
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains("conversación nueva"), "pantalla: {pantalla}");
+    assert!(!pantalla.contains("arregla el bug"), "la conversación vieja no debe quedar: {pantalla}");
+}

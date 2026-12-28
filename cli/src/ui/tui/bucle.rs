@@ -106,7 +106,8 @@ pub(crate) fn manejar_comando_tui(
         "/nuevo" | "/reset" => {
             *conversacion_id = Uuid::new_v4();
             transcripcion.clear();
-            let _ = tx_eventos.send(EventoTui::Estado(
+            let _ = tx_eventos.send(EventoTui::NuevaConversacion);
+            let _ = tx_eventos.send(EventoTui::Aviso(
                 "conversación nueva (el agente ya no recuerda lo anterior)".into(),
             ));
             ComandoTui::NuevaConversacion
@@ -473,6 +474,7 @@ pub(crate) fn aplicar_evento_tui(
         EventoTui::Uso(prompt, complet) => ui.uso.sumar(prompt, complet),
         EventoTui::UsoCache(cache) => ui.uso.sumar_cache(cache),
         EventoTui::Aviso(t) => ui.push_aviso(t),
+        EventoTui::NuevaConversacion => ui.reiniciar_conversacion(),
         EventoTui::FinTurno => {
             ui.ocupado = false;
             /* El aviso de razonamiento es transitorio del turno: al cerrar
