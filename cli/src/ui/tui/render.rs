@@ -235,30 +235,50 @@ pub(crate) fn prompt_scroll_y_cursor(entrada: &str, cursor: usize, ancho: usize)
     )
 }
 
-/// Barra inferior: ayuda por defecto o el estado actual (errores en rojo,
-/// lo demás en amarillo).
+/// Texto de uso de la sesión para la barra: tokens ↑/↓, caché del proveedor
+/// (si la reportó) y llamadas al LLM. `None` si aún no hubo llamadas.
+pub(crate) fn texto_uso_barra(uso: &UsoTurno) -> Option<String> {
+    if uso.llamadas == 0 {
+        return None;
+    }
+    let cache = if uso.tokens_cache > 0 {
+        format!(" · {} % caché", (uso.cache_ratio() * 100.0).round() as u32)
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "{} tok ↑ / {} tok ↓{} · {} llam.",
+        uso.tokens_prompt, uso.tokens_complecion, cache, uso.llamadas
+    ))
+}
+
+/// Barra inferior: estado transitorio (errores en rojo, lo demás en amarillo),
+/// uso de la sesión o ayuda de teclas. El uso sustituye a la ayuda en cuanto
+/// hay llamadas (ayuda + uso no caben en 80/120 columnas y el uso quedaba
+/// cortado); con estado visible, el uso solo se añade si cabe entero.
 fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str, uso: &UsoTurno) {
-    let mut barra = if estado.is_empty() {
+    let uso_txt = texto_uso_barra(uso);
+    let barra = if !estado.is_empty() {
+        let es_error = estado.starts_with('✗');
+        let mut spans = vec![Span::styled(
+            estado.to_string(),
+            Style::default().fg(if es_error { ERROR } else { AVISO }),
+        )];
+        if let Some(u) = uso_txt {
+            let ancho = area.width as usize;
+            if UnicodeWidthStr::width(estado) + 5 + UnicodeWidthStr::width(u.as_str()) <= ancho {
+                spans.push(Span::styled(format!("  ·  {u}"), Style::default().fg(TENUE)));
+            }
+        }
+        Line::from(spans)
+    } else if let Some(u) = uso_txt {
+        Line::from(Span::styled(u, Style::default().fg(TENUE)))
+    } else {
         Line::from(Span::styled(
             "Enter enviar · Ctrl+P comandos · /ayuda · ↑↓ historial · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale",
             Style::default().fg(TENUE),
         ))
-    } else {
-        let es_error = estado.starts_with('✗');
-        Line::from(Span::styled(
-            estado.to_string(),
-            Style::default().fg(if es_error { ERROR } else { AVISO }),
-        ))
     };
-    if uso.llamadas > 0 {
-        barra.spans.push(Span::styled(
-            format!(
-                "  ·  {} tok ↑ / {} tok ↓ ({} llam.)",
-                uso.tokens_prompt, uso.tokens_complecion, uso.llamadas
-            ),
-            Style::default().fg(TENUE),
-        ));
-    }
     f.render_widget(Paragraph::new(barra), area);
 }
 

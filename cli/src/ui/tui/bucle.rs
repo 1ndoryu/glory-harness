@@ -434,6 +434,7 @@ pub(crate) fn relevar_evento(
             provider,
             ..
         } if provider.is_some() => EventoTui::Uso(*tokens_prompt, *tokens_complecion),
+        AgenteEvento::UsageCache { tokens_cache } => EventoTui::UsoCache(*tokens_cache),
         _ => return,
     };
     let _ = tx.send(evt);
@@ -441,7 +442,7 @@ pub(crate) fn relevar_evento(
 
 /// [059A-S3] Aplica un evento del worker al estado de la UI y al historial de
 /// ↑↓. `Fin` marca `salir` (el drenador corta tras aplicarlo).
-fn aplicar_evento_tui(
+pub(crate) fn aplicar_evento_tui(
     ui: &mut UiEstado,
     historial: &mut Vec<String>,
     historial_idx: &mut usize,
@@ -471,8 +472,14 @@ fn aplicar_evento_tui(
         EventoTui::Error(e) => ui.estado = format!("✗ {e}"),
         EventoTui::Estado(e) => ui.estado = e,
         EventoTui::Uso(prompt, complet) => ui.uso.sumar(prompt, complet),
+        EventoTui::UsoCache(cache) => ui.uso.sumar_cache(cache),
         EventoTui::FinTurno => {
             ui.ocupado = false;
+            /* El aviso de razonamiento es transitorio del turno: al cerrar
+             * deja libre la barra para el uso (los errores sí se conservan). */
+            if ui.estado.starts_with("[pensando]") {
+                ui.estado.clear();
+            }
         }
         EventoTui::Fin => {
             ui.salir = true;

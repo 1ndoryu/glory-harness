@@ -162,6 +162,8 @@ enum EventoTui {
     Estado(String),
     /// Tokens de una llamada al LLM (prompt, completion) para el pie de uso.
     Uso(u32, u32),
+    /// Tokens de prompt servidos desde la caché del proveedor en una llamada.
+    UsoCache(u32),
     /// El turno terminó (cierra el bloque del asistente y libera el estado).
     FinTurno,
     /// El worker terminó la sesión (comando `/salir` o canal cerrado).

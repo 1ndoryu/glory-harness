@@ -657,3 +657,111 @@ fn dibujar_conversacion_muestra_usuario_tool_y_diff() {
     assert!(pantalla.contains("-viejo"), "pantalla: {pantalla}");
     assert!(pantalla.contains("+nuevo"), "pantalla: {pantalla}");
 }
+
+/// Pantalla completa de un TestBackend 80x24 como texto (una fila por línea).
+fn pantalla_80x24(ui: &mut UiEstado, estado: &str) -> String {
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal
+        .draw(|f| crate::tui::render::dibujar(f, ui, "cabecera", estado))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    (0u16..24u16)
+        .map(|y| {
+            (0u16..80u16)
+                .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn texto_uso_barra_sin_llamadas_es_none() {
+    assert_eq!(crate::tui::render::texto_uso_barra(&UsoTurno::default()), None);
+}
+
+#[test]
+fn texto_uso_barra_incluye_cache_cuando_hay() {
+    let mut uso = UsoTurno::default();
+    uso.sumar(1000, 200);
+    uso.sumar_cache(900);
+    assert_eq!(
+        crate::tui::render::texto_uso_barra(&uso).as_deref(),
+        Some("1000 tok ↑ / 200 tok ↓ · 90 % caché · 1 llam.")
+    );
+}
+
+#[test]
+fn texto_uso_barra_sin_cache_no_muestra_porcentaje() {
+    let mut uso = UsoTurno::default();
+    uso.sumar(1000, 200);
+    assert_eq!(
+        crate::tui::render::texto_uso_barra(&uso).as_deref(),
+        Some("1000 tok ↑ / 200 tok ↓ · 1 llam.")
+    );
+}
+
+#[test]
+fn barra_muestra_uso_y_cache_sin_truncar_en_80() {
+    let mut ui = UiEstado::nuevo();
+    ui.uso.sumar(12345, 678);
+    ui.uso.sumar_cache(11234);
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(
+        pantalla.contains("12345 tok ↑ / 678 tok ↓ · 91 % caché · 1 llam."),
+        "pantalla: {pantalla}"
+    );
+    assert!(!pantalla.contains("Enter enviar"), "la ayuda no debe tapar el uso: {pantalla}");
+}
+
+#[test]
+fn barra_sin_uso_muestra_ayuda() {
+    let mut ui = UiEstado::nuevo();
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains("Enter enviar"), "pantalla: {pantalla}");
+}
+
+#[test]
+fn barra_con_estado_anexa_uso_solo_si_cabe() {
+    let mut ui = UiEstado::nuevo();
+    ui.uso.sumar(1000, 200);
+    let corto = pantalla_80x24(&mut ui, "[pensando] x");
+    assert!(corto.contains("[pensando] x  ·  1000 tok ↑"), "pantalla: {corto}");
+    let largo = "[pensando] ".to_string() + &"y".repeat(60);
+    let pantalla = pantalla_80x24(&mut ui, &largo);
+    assert!(pantalla.contains("[pensando] y"), "pantalla: {pantalla}");
+    assert!(!pantalla.contains("tok ↑"), "el uso no cabe y no debe cortarse: {pantalla}");
+}
+
+#[test]
+fn evento_usage_cache_suma_al_uso() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial = Vec::new();
+    let mut idx = 0;
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::UsoCache(900));
+    assert_eq!(ui.uso.tokens_cache, 900);
+    assert_eq!(ui.uso.llamadas, 0);
+}
+
+#[test]
+fn relevar_evento_mapea_usage_cache() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    crate::tui::bucle::relevar_evento(&tx, &AgenteEvento::UsageCache { tokens_cache: 900 });
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::UsoCache(900))));
+}
+
+#[test]
+fn fin_turno_limpia_pensando_pero_no_el_error() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial = Vec::new();
+    let mut idx = 0;
+    ui.estado = "[pensando] algo".into();
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::FinTurno);
+    assert!(ui.estado.is_empty(), "estado: {}", ui.estado);
+    ui.estado = "✗ fallo".into();
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::FinTurno);
+    assert_eq!(ui.estado, "✗ fallo");
+}
