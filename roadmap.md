@@ -36,14 +36,14 @@
 
 ## Siguiente bloque
 
-El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), bajo la skill `bucle-mejora`); detalle en §5 de la bitácora. `V42` (hito de contraste) sincronizó `vendor/sentinela-core` a V57 (`894db34`) en `8775ade`, midió PTY/RAM daemon, canario-v2 **3/6**, A/B sentinela hy4-flash (ON 2/6 vs OFF 3/6), `jcode-bench` utf16 **+0,1291** y regeneró `docs/bench/index.html` en `c69a8fd`; `V43` hizo perezoso el harness durable de `chat --tui` (PSS 11,4 → 7,4 MiB) en `7f10ea7`; `V44` añadió la guarda de cierre sin edición en `7fe5953`; `V45` sustituyó `chrono-tz` por `jiff` (TUI **6,1 MiB** de PSS, primer frame 3,4 ms, primera entrada 0,9 ms; jcode 6,95 MiB ✓) en `2dab0bd`/`049a859`; `V46` añadió `session list --todas` (todos los usuarios + huérfanas con conteo de mensajes/turnos) en `62410a8`; `V47` mostró la caché en la barra de estado de la TUI (uso sin truncar en 80/120 col.) en `f3be9bc`. `V48` pintó `/ayuda` como bloque completo en `817f1a9`.
+El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), bajo la skill `bucle-mejora`); detalle en §5 de la bitácora. `V42` (hito de contraste) sincronizó `vendor/sentinela-core` a V57 (`894db34`) en `8775ade`, midió PTY/RAM daemon, canario-v2 **3/6**, A/B sentinela hy4-flash (ON 2/6 vs OFF 3/6), `jcode-bench` utf16 **+0,1291** en `c69a8fd`; `V43` hizo perezoso el harness durable de `chat --tui` (PSS 11,4 → 7,4 MiB) en `7f10ea7`; `V44` añadió la guarda de cierre sin edición en `7fe5953`; `V45` sustituyó `chrono-tz` por `jiff` (TUI **6,1 MiB** de PSS, primer frame 3,4 ms, primera entrada 0,9 ms; jcode 6,95 MiB ✓) en `2dab0bd`/`049a859`; `V46` añadió `session list --todas` (todos los usuarios + huérfanas con conteo de mensajes/turnos) en `62410a8`; `V47` mostró la caché en la barra de estado de la TUI en `f3be9bc`. `V48` pintó `/ayuda` como bloque completo en `817f1a9`. `V49` limpió la conversación visible con `/nuevo` en `7c29a91`.
 
-Siguiente bloque (`V49`):
+Siguiente bloque (`V50`, hito de contraste):
 1. **Recalibrar `bench-v2` 30/30 con el binario V45** (V35 sigue en 18/30) y `canario-v2` (3/6 en V42, 91,4 % de caché) antes del hito `V50`.
 2. **`paridad-tui` (2 vueltas cada 6):** siguiente brecha visual real verificada en PTY/fixtures.
-3. **Cola viva §4:** `jcode-bench` `float-print`/`json-unescape` con timeout mayor; verificación real de la guarda V44 con `opencode-go/hy4-flash`; `coste`/`rendimiento`/`ejecucion` según balance.
+3. **Cola viva §4:** `jcode-bench` `float-print`/`json-unescape` con timeout mayor; verificación real de la guarda V44; `coste`/`rendimiento`/`ejecucion` según balance.
 
-Siguiente: `V49`.
+Siguiente: `V50` (hito de contraste).
 
 ## Pendientes
 
