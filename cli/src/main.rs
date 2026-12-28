@@ -248,7 +248,7 @@ fn imprimir_ayuda() {
     println!("  daemon    servicio de fondo por NDJSON (consumidor-daemon.mjs)");
     println!("  web       servidor HTTP local (--puerto/--dir-ui/--fixture/--secreto-sesion)");
     println!("  schedule  tareas programadas: <list|create|remove|logs|run>");
-    println!("  session   conversaciones: <list|ver|resume|borrar> [id]");
+    println!("  session   conversaciones: <list [--todas]|ver|export|resume|borrar> [id]");
     println!("  memoria   recuerdos: <listar|recordar|guardar|borrar|curar> [args]");
     println!("  models    proveedores y modelos del catálogo (marca de clave)");
     println!("  tools     tools disponibles del núcleo");

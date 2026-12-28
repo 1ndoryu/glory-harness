@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use chrono::DateTime;
 use glory_harness_core::PersistenciaTurnos;
 use uuid::Uuid;
 
@@ -17,6 +18,8 @@ use exportar::{exportar_conversacion, AccionExportada, ExportConversacion};
 
 #[cfg(test)]
 mod exportar_pruebas;
+#[cfg(test)]
+mod listar_pruebas;
 
 /// Resultado del subcomando `session`: `Uso` = error de argumentos (exit 2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +39,7 @@ pub async fn sesion(args: &[String], opciones: OpcionesRun) -> Result<SalidaSesi
     // `resume` necesita las opciones de provider/modelo para el REPL; el
     // resto solo toca la BD (las ignora).
     match accion {
-        "list" | "listar" => accion_listar().await.map(|()| SalidaSesion::Ok),
+        "list" | "listar" => accion_listar(args).await.map(|()| SalidaSesion::Ok),
         "ver" | "show" => accion_ver(args).await,
         "export" | "exportar" => accion_exportar(args).await,
         "resume" | "retomar" => accion_resume(args, opciones).await,
@@ -89,8 +92,13 @@ fn conversacion_propia(
         .ok_or_else(|| format!("la conversación {id} no existe"))
 }
 
-/// `session list`: una línea por conversación (recientes primero).
-async fn accion_listar() -> Result<(), String> {
+/// `session list [--todas]`: una línea por conversación (recientes primero).
+/// Sin `--todas` lista solo las del usuario estable; con `--todas` incluye
+/// las de todos los usuarios y las huérfanas (sin fila en `conversaciones`).
+async fn accion_listar(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|a| a == "--todas") {
+        return listar_todas().await;
+    }
     let (tiendas, user_id) = abrir()?;
     let lista = tiendas
         .conversaciones_listar(user_id)
@@ -116,6 +124,51 @@ async fn accion_listar() -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+/// Listado global (`--todas`): abre la BD en solo lectura en un hilo
+/// bloqueante (rusqlite es síncrono) y no toca el estado de la tienda.
+async fn listar_todas() -> Result<(), String> {
+    let ruta = PersistenciaSqlite::ruta_bd_app()
+        .ok_or_else(|| "sin directorio de app para la BD (APPDATA/HOME ausente)".to_string())?;
+    let lista = tokio::task::spawn_blocking(move || {
+        let conn = rusqlite::Connection::open(&ruta).map_err(|e| e.to_string())?;
+        consultas::listar_todas(&conn)
+    })
+    .await
+    .map_err(|e| format!("el listado abortó: {e}"))??;
+    if lista.is_empty() {
+        println!("(sin conversaciones)");
+        return Ok(());
+    }
+    for c in &lista {
+        imprimir_listada(c);
+    }
+    Ok(())
+}
+
+/// Una línea de `session list --todas`: las huérfanas se marcan y no llevan
+/// `user=` porque no tienen fila en `conversaciones`.
+fn imprimir_listada(c: &consultas::ConversacionListada) {
+    let fecha = DateTime::parse_from_rfc3339(&c.actualizada_en)
+        .map(|d| d.format("%d-%m %H:%M").to_string())
+        .unwrap_or_else(|_| c.actualizada_en.clone());
+    match &c.user_id {
+        Some(user) => println!(
+            "{} [{}] \"{}\" ({} msgs, {} turnos, {}) user={}",
+            c.id,
+            if c.archivada { "arch" } else { "activa" },
+            c.titulo,
+            c.mensajes,
+            c.turnos,
+            fecha,
+            user,
+        ),
+        None => println!(
+            "{} [huérfana] (sin fila en conversaciones) ({} msgs, {} turnos, {})",
+            c.id, c.mensajes, c.turnos, fecha,
+        ),
+    }
 }
 
 /// `session export <id>`: exportación exacta en JSON, sin filtro de usuario.

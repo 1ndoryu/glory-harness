@@ -46,6 +46,74 @@ pub(super) struct EventoFila {
     pub(super) creado_en: String,
 }
 
+/// Fila de `session list --todas`: conversación de cualquier usuario o
+/// huérfana (con `mensajes`/`turnos` pero sin fila en `conversaciones`).
+pub(super) struct ConversacionListada {
+    pub(super) id: String,
+    pub(super) user_id: Option<String>,
+    pub(super) titulo: String,
+    pub(super) archivada: bool,
+    pub(super) actualizada_en: String,
+    pub(super) mensajes: u32,
+    pub(super) turnos: u32,
+}
+
+/// Todas las conversaciones de la BD (cualquier usuario) más las huérfanas
+/// (ids con `mensajes`/`turnos` sin fila en `conversaciones`), recientes
+/// primero. No filtra por usuario ni parsea ids: una fila corrupta se lista
+/// tal cual en vez de tumbar el listado.
+pub(super) fn listar_todas(conn: &Connection) -> Result<Vec<ConversacionListada>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT c.id, c.user_id, c.titulo, c.archivada, c.actualizada_en,
+                    (SELECT COUNT(*) FROM mensajes m WHERE m.conversacion_id = c.id),
+                    (SELECT COUNT(*) FROM turnos t WHERE t.conversacion_id = c.id)
+               FROM conversaciones c
+             UNION ALL
+             SELECT h.id, NULL, '', 0, h.ultima,
+                    (SELECT COUNT(*) FROM mensajes m WHERE m.conversacion_id = h.id),
+                    (SELECT COUNT(*) FROM turnos t WHERE t.conversacion_id = h.id)
+               FROM (
+                 SELECT conversacion_id AS id, MAX(creado_en) AS ultima FROM (
+                   SELECT conversacion_id, creado_en FROM mensajes
+                   UNION ALL
+                   SELECT conversacion_id, creado_en FROM turnos
+                 ) GROUP BY conversacion_id
+               ) h
+              WHERE h.id NOT IN (SELECT id FROM conversaciones)
+             ORDER BY 5 DESC, 1 ASC",
+        )
+        .map_err(|e| e.to_string())?;
+    let filas = stmt
+        .query_map([], |f| {
+            Ok((
+                f.get::<_, String>(0)?,
+                f.get::<_, Option<String>>(1)?,
+                f.get::<_, String>(2)?,
+                f.get::<_, i64>(3)?,
+                f.get::<_, String>(4)?,
+                f.get::<_, i64>(5)?,
+                f.get::<_, i64>(6)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for fila in filas {
+        let (id, user_id, titulo, archivada, actualizada_en, mensajes, turnos) =
+            fila.map_err(|e| e.to_string())?;
+        out.push(ConversacionListada {
+            id,
+            user_id,
+            titulo,
+            archivada: archivada != 0,
+            actualizada_en,
+            mensajes: u32::try_from(mensajes.max(0)).unwrap_or(u32::MAX),
+            turnos: u32::try_from(turnos.max(0)).unwrap_or(u32::MAX),
+        });
+    }
+    Ok(out)
+}
+
 fn a_uuid(s: String) -> Result<Uuid, String> {
     Uuid::parse_str(s.trim()).map_err(|e| format!("uuid inválido '{s}': {e}"))
 }
