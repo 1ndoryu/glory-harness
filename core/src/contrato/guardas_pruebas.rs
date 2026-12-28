@@ -328,3 +328,103 @@ fn guarda_chanting_no_avisa_texto_variado() {
     }
     assert!(g.texto().chars().count() <= CHANTING_MAX_BUFFER);
 }
+
+#[test]
+fn cierre_sin_edicion_detecta_aplazo_y_afirmacion() {
+    assert!(texto_aplaza_trabajo(
+        "PENDIENTE: aplicar los cambios. Si quieres, lo hago en el próximo turno."
+    ));
+    assert!(texto_aplaza_trabajo(
+        "No llegué a editar archivos: agoté el límite leyendo el código."
+    ));
+    assert!(!texto_aplaza_trabajo(
+        "Listo: los cambios están aplicados y los tests pasan."
+    ));
+    assert!(texto_afirma_edicion("He aplicado los cambios en jcode_bench.py"));
+    assert!(texto_afirma_edicion("I've updated the file"));
+    assert!(!texto_afirma_edicion("Voy a revisar el archivo"));
+}
+
+#[test]
+fn peticion_pide_edicion_solo_con_verbos_de_cambio() {
+    assert!(peticion_pide_edicion(
+        "Añade --ref a jcode_bench.py y ejecuta las pruebas"
+    ));
+    assert!(peticion_pide_edicion("fix the failing test in bench_v2.py"));
+    assert!(!peticion_pide_edicion("¿Cómo funciona el bucle del turno?"));
+    assert!(!peticion_pide_edicion("Explica qué hace este archivo"));
+}
+
+#[test]
+fn reintento_sin_edicion_una_sola_vez_y_respeta_config() {
+    let g = GuardasTurno::default();
+    assert!(g.reintento_sin_edicion);
+    let peticion = "Añade --ref a jcode_bench.py";
+    let aplazo = "PENDIENTE: aplicar los cambios. Si quieres, lo hago en el próximo turno.";
+    assert_eq!(
+        decidir_reintento_sin_edicion(&g, false, false, true, aplazo, peticion),
+        Some(aviso_sin_edicion())
+    );
+    assert_eq!(
+        decidir_reintento_sin_edicion(&g, true, false, true, aplazo, peticion),
+        None,
+        "solo un reintento por turno"
+    );
+    assert_eq!(
+        decidir_reintento_sin_edicion(&g, false, true, true, aplazo, peticion),
+        None,
+        "si hubo edición no aplica"
+    );
+    assert_eq!(
+        decidir_reintento_sin_edicion(&g, false, false, false, aplazo, peticion),
+        None,
+        "modo plan/meta no edita"
+    );
+    assert_eq!(
+        decidir_reintento_sin_edicion(&g, false, false, true, aplazo, "¿Cómo funciona el bucle?"),
+        None,
+        "pregunta sin edición"
+    );
+    assert_eq!(
+        decidir_reintento_sin_edicion(
+            &g,
+            false,
+            false,
+            true,
+            "Listo: los cambios están aplicados y los tests pasan.",
+            peticion
+        ),
+        None,
+        "cierre normal"
+    );
+    let desactivado = GuardasTurno {
+        habilitadas: false,
+        ..GuardasTurno::default()
+    };
+    assert_eq!(
+        decidir_reintento_sin_edicion(&desactivado, false, false, true, aplazo, peticion),
+        None
+    );
+    let sin = GuardasTurno {
+        reintento_sin_edicion: false,
+        ..GuardasTurno::default()
+    };
+    assert_eq!(
+        decidir_reintento_sin_edicion(&sin, false, false, true, aplazo, peticion),
+        None
+    );
+}
+
+#[test]
+fn reintento_sin_edicion_avisa_si_afirma_haber_editado() {
+    let g = GuardasTurno::default();
+    let aviso = decidir_reintento_sin_edicion(
+        &g,
+        false,
+        false,
+        true,
+        "He aplicado los cambios en el archivo",
+        "corrige el bug de bench_v2.py",
+    );
+    assert_eq!(aviso, Some(aviso_edicion_no_aplicada()));
+}

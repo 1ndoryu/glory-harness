@@ -14,7 +14,6 @@ use serde_json::Value;
 use crate::context::AgentContextManager;
 use crate::error::Result;
 use crate::evento::AgenteEvento;
-use crate::guardas::{aviso_por_repeticion, aviso_vacio, decidir_reintento_vacio, texto_vacio};
 use crate::hooks::{EventoHook, SalidaHook};
 use crate::llm::AiMessage;
 
@@ -22,6 +21,7 @@ use super::{mensajes_usuario_resumen, AgentRuntime, CompactarManual, DesgloseCon
 use crate::context::tokens_de_mensaje;
 
 mod auditoria;
+mod cierre;
 mod estado;
 mod lote;
 mod permisos;
@@ -478,69 +478,6 @@ impl AgentRuntime {
             tramos: metricas.tramos,
             resumen: resultado.resumen_texto,
         }
-    }
-
-    /// [059A-S3] El modelo respondió sin tool_calls: guardas de turno en la
-    /// finalización. Una respuesta repetida casi verbatim lleva aviso anexado
-    /// (el usuario ve que el modelo sabe que se repite); una respuesta vacía
-    /// permite UN reintento con aviso de sistema (sin re-ejecutar tools).
-    /// Ambas desactivables vía `set_guardas`.
-    async fn gestionar_respuesta_final(
-        &self,
-        estado: &mut EstadoTurno,
-        mut ultimo_contenido: String,
-        enviados_vivo: usize,
-        tokens_prompt_total: u32,
-        tokens_complecion_total: u32,
-        tx: &Sender<AgenteEvento>,
-    ) -> Result<PasoIteracion> {
-        let guardas = { *self.guardas.lock().unwrap_or_else(|p| p.into_inner()) };
-        if texto_vacio(&ultimo_contenido)
-            && decidir_reintento_vacio(&guardas, estado.ya_reintentado)
-        {
-            estado.ya_reintentado = true;
-            estado
-                .mensajes
-                .push(AiMessage::texto("system", aviso_vacio()));
-            return Ok(PasoIteracion::ReintentarVacio);
-        }
-        if !texto_vacio(&ultimo_contenido) {
-            if let Some(aviso) = aviso_por_repeticion(
-                &ultimo_contenido,
-                &estado.respuestas_asistente,
-                guardas.umbral_repeticion,
-            ) {
-                ultimo_contenido.push('\n');
-                ultimo_contenido.push_str(&aviso);
-            }
-        }
-        /* [129A-2] Sin duplicados: si el texto ya fluyó en vivo, solo viaja la
-         * cola pendiente (`enviados_vivo..`, con el aviso ya anexado si lo
-         * hubo); si nada salió en vivo (respuesta corta o vía no-stream), el
-         * `Token` completo de siempre. Corte seguro a borde de delta: los
-         * fragmentos en vivo son concatenación exacta de deltas `&str`. */
-        let cola = ultimo_contenido.get(enviados_vivo.min(ultimo_contenido.len())..).unwrap_or("");
-        if !cola.is_empty() {
-            let _ = tx
-                .send(AgenteEvento::Token {
-                    texto: cola.to_string(),
-                })
-                .await;
-        }
-        let _ = tx
-            .send(AgenteEvento::Usage {
-                tokens_prompt: tokens_prompt_total,
-                tokens_complecion: tokens_complecion_total,
-                ocupacion_pct: None,
-                provider: None,
-                modelo: None,
-            })
-            .await;
-        if !ultimo_contenido.trim().is_empty() {
-            estado.respuesta_final = Some(ultimo_contenido.clone());
-            estado.respuestas_asistente.push(ultimo_contenido);
-        }
-        Ok(PasoIteracion::FinalizarTurno)
     }
 }
 

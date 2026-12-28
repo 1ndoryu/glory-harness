@@ -14,7 +14,10 @@
  *   resultado varias veces seguidas; fallos distintos o polling con salida
  *   cambiante no se penalizan.
  * - Chanting → detecta una ventana de texto repetida en exceso durante el
- *   streaming (texto o razonamiento) y permite abortar la llamada. */
+ *   streaming (texto o razonamiento) y permite abortar la llamada.
+ * - Cierre sin edición → si el modelo termina aplazando el trabajo o
+ *   afirmando cambios sin haber editado y la petición pedía cambios, un
+ *   reintento único con aviso (V44). */
 
 use std::collections::HashMap;
 
@@ -28,6 +31,9 @@ pub struct GuardasTurno {
     pub habilitadas: bool,
     /// Respuesta vacía → permitir un reintento con aviso.
     pub reintento_vacio: bool,
+    /// [V44] Cierre sin edición: si el modelo termina aplazando el trabajo o
+    /// afirmando cambios sin haber editado, permitir un reintento con aviso.
+    pub reintento_sin_edicion: bool,
     /// Máximo de respuestas casi idénticas consecutivas toleradas (0 = off).
     pub umbral_repeticion: usize,
     /// Repeticiones consecutivas de la misma tool+args con el mismo resultado
@@ -41,6 +47,7 @@ impl Default for GuardasTurno {
         Self {
             habilitadas: true,
             reintento_vacio: true,
+            reintento_sin_edicion: true,
             umbral_repeticion: 2,
             doom_loop_repeticiones: 4,
         }
@@ -325,6 +332,12 @@ impl GuardaChanting {
         &self.buffer
     }
 }
+
+mod guardas_cierre;
+pub use guardas_cierre::{
+    aviso_edicion_no_aplicada, aviso_sin_edicion, decidir_reintento_sin_edicion,
+    peticion_pide_edicion, texto_afirma_edicion, texto_aplaza_trabajo,
+};
 
 #[cfg(test)]
 #[path = "guardas_pruebas.rs"]
