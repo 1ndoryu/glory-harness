@@ -340,6 +340,18 @@ fn cierre_sin_edicion_detecta_aplazo_y_afirmacion() {
     assert!(!texto_aplaza_trabajo(
         "Listo: los cambios están aplicados y los tests pasan."
     ));
+    /* [V53] Cierre real de hy4-flash en el dogfood: anuncia el cambio y pide
+     * confirmación sin haber editado (file_patch fallido). */
+    assert!(texto_aplaza_trabajo(
+        "Voy a modificar `scripts/bench/jcode_bench.py` y añadir los tests. ¿Confirmas los cambios?"
+    ));
+    assert!(texto_aplaza_trabajo(
+        "Voy a implementar `--ref` en `jcode_bench.py`. ¿Confirmas que aplique estos cambios?"
+    ));
+    assert!(texto_aplaza_trabajo("¿Quieres que lo aplique ahora?"));
+    assert!(texto_aplaza_trabajo("Quedo a la espera de tu confirmación."));
+    assert!(texto_aplaza_trabajo("Shall I apply these changes?"));
+    assert!(!texto_aplaza_trabajo("Los tests pasan y el cambio está en el archivo."));
     assert!(texto_afirma_edicion("He aplicado los cambios en jcode_bench.py"));
     assert!(texto_afirma_edicion("I've updated the file"));
     assert!(!texto_afirma_edicion("Voy a revisar el archivo"));
