@@ -2,8 +2,8 @@
   "fecha": "2026-12-28",
   "ram_sesion_adicional_mib": {
     "headless": 0.02,
-    "interactiva": 5.4,
-    "nota": "V54 (2026-12-28, Linux colab-1, release V53 con perfil release panic=abort+strip+codegen-units=1): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 5 367−5 215 KB / 9 ≈ 0.02 MiB; desde 0: 0.13 MiB; V50 0.02/0.14); interactiva = PSS real de un proceso `chat --tui` en reposo medido en PTY (5.4 MiB, mediana de 5; V50 6.1, V45 6.1, V43 7.4, V42 11.4, V38 12.2). jcode mide PSS de daemon; interactiva no es directamente comparable."
+    "interactiva": 5.1,
+    "nota": "V58 (2026-12-28, Linux colab-2, release V58 = V56 + vendor sentinela-core 690d94b): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 5 241−5 085 KB / 9 ≈ 0.02 MiB; desde 0: 0.13 MiB; V54 0.02/0.13, V50 0.02/0.14); interactiva = PSS real de un proceso `chat --tui` en reposo medido en PTY (5.1 MiB, mediana de 5; V54 5.4, V50 6.1, V45 6.1, V43 7.4, V42 11.4, V38 12.2). jcode mide PSS de daemon; interactiva no es directamente comparable."
   },
   "tiempo_primera_entrada_ms": 0.9,
   "tiempo_primer_frame_ms": 4.1,
@@ -20,7 +20,7 @@
     "json-unescape": 0.2627,
     "float-print": 1.2801,
     "utf16-transcode": 0.2644,
-    "nota": "V50 (2026-12-28, Colab Linux colab-1, opencode-go/hy4-flash, 1 repetición, --razonamiento none): utf16-transcode +0.2644 (peak +0.2714, 9 grades, 182,37 s, ok: true, 706 652 prompt + 9 981 completion, 651 520 caché 92,2 %, 47 llamadas; V42 +0.1291); float-print +1.2801 (9 grades, timeout 1800 s) y json-unescape +0.2627 (120 grades, timeout 1800 s) de V35."
+    "nota": "V50 (2026-12-28, Colab Linux colab-1, opencode-go/hy4-flash, 1 repetición, --razonamiento none): utf16-transcode +0.2644 (peak +0.2714, 9 grades, 182,37 s, ok: true, 706 652 prompt + 9 981 completion, 651 520 caché 92,2 %, 47 llamadas; V42 +0.1291); float-print +1.2801 (9 grades, timeout 1800 s) y json-unescape +0.2627 (120 grades, timeout 1800 s) de V35. V58 (hito, binario V58, colab-2): 3 intentos de utf16-transcode — timeout 900 s (0 tok), ok +0.0001 (1 grade, 25,5 s, 8 llamadas, 52 893 prompt + 906 completion, 77,9 % caché; el modelo cerró tras una edición simple) y timeout 600 s (0 tok); se mantiene +0,2644 de V50 como última medición válida y se anota la alta varianza."
   },
   "canario_v1": {
     "fecha": "2026-12-26",
@@ -62,8 +62,8 @@
   },
   "confidence_stepping": null,
   "hill_climbable_goals": null,
-  "tiempo_primera_entrada_nota": "V54 PTY (Linux colab-1, release V53 con perfil release panic=abort+strip+codegen-units=1, mediana de 5): primer frame 4.1 ms + eco de primera tecla 0.9 ms ≈ 5.0 ms (2.ª corrida 4.4 + 1.0 ms; V50 4.5 + 1.2 ms; V45 3.4 + 0.9 ms); jcode publicado 48.7 ms usa time-to-first-input, no directamente comparable.",
-  "tiempo_primer_frame_nota": "V54 PTY (Linux colab-1, release V53 con perfil release panic=abort+strip+codegen-units=1, mediana de 5): primer byte/frame 4.1 ms (2.ª corrida 4.4 ms; V50 4.5 ms; V45 3.4 ms); jcode medido en el mismo PTY 9.1 ms (publicado 14.0 ms).",
+  "tiempo_primera_entrada_nota": "V58 PTY (Linux colab-2, release V58 = V56 + vendor sentinela-core 690d94b, mediana de 5): primer frame 4.1 ms + eco de primera tecla 0.9 ms ≈ 5.0 ms (V54 4.1 + 0.9 ms; V50 4.5 + 1.2 ms; V45 3.4 + 0.9 ms); jcode publicado 48.7 ms usa time-to-first-input, no directamente comparable.",
+  "tiempo_primer_frame_nota": "V58 PTY (Linux colab-2, release V58 = V56 + vendor sentinela-core 690d94b, mediana de 5): primer byte/frame 4.1 ms (V54 4.1–4.4 ms; V50 4.5 ms; V45 3.4 ms); jcode medido en el mismo PTY 9.1 ms (publicado 14.0 ms).",
   "daemon_v29": {
     "fecha": "2026-12-26",
     "metodo": "PSS/RSS de /proc/<pid> con 0, 1 y 10 sesiones `sesion_abrir` en `glory-harness daemon` (Linux colab-1, release)",
@@ -142,6 +142,19 @@
       "cache_ratio": 0.9294,
       "llamadas": 634,
       "nota": "V51: primera medición de glory-harness sobre las 30 tareas de bench-v2 (binario V49, --provider opencode-go --modelo hy4-flash --razonamiento none, 3 trozos de 10 en colab-1/colab-2): 18/30 (60,0 %) frente a 16/30 (53,3 %) de la referencia opencode-go/hy4-flash en V50; pasan b2-01, b2-02, b2-07, b2-08, b2-09, b2-10, b2-12, b2-14, b2-15, b2-18, b2-22, b2-23, b2-24, b2-25, b2-26, b2-27, b2-28, b2-30; gana a la referencia b2-09, b2-15 y b2-27, pierde b2-11; canario-v2 2/6 (b2-15, b2-18)."
+    },
+    "glory_harness_v58": {
+      "fecha": "2026-12-28",
+      "referencia": "glory-harness (binario V58)",
+      "pasan": 18,
+      "medidas": 30,
+      "pass_at_1": 0.6,
+      "tokens_prompt": 5180670,
+      "tokens_complecion": 62810,
+      "tokens_cache": 4792576,
+      "cache_ratio": 0.9251,
+      "llamadas": 617,
+      "nota": "V58 (hito de contraste; binario V58 = V56 + vendor sentinela-core 690d94b, opencode-go/hy4-flash, --razonamiento none, 3 trozos de 10 en colab-2 + b2-06 con --timeout 600): 18/30 (60,0 %) — pasan b2-01, b2-02, b2-03, b2-07, b2-08, b2-09, b2-10, b2-12, b2-14, b2-18, b2-22, b2-23, b2-24, b2-25, b2-26, b2-27, b2-28, b2-30; fallan b2-04, b2-05, b2-06, b2-11, b2-13, b2-15, b2-16, b2-17, b2-19, b2-20, b2-21, b2-29; frente a V51 (18/30) cambia b2-03 (pasa) por b2-15 (falla); 5 180 670 prompt + 62 810 completion, 4 792 576 caché (92,5 %), 617 llamadas (V51: 5 236 148 prompt, 59 302 completion, 4 866 304 caché 92,9 %, 634 llamadas)."
     },
     "revision_v57": {
       "fecha": "2026-12-28",
@@ -359,6 +372,26 @@
     "pss_0_kb": 4051,
     "pss_1_kb": 5215,
     "pss_10_kb": 5367,
+    "pss_por_sesion_1_10_mib": 0.02,
+    "pss_por_sesion_0_10_mib": 0.13
+  },
+  "pty_v58": {
+    "fecha": "2026-12-28",
+    "metodo": "PTY 120x40, mediana de 5 en Linux colab-2, release V58 (V56 + vendor sentinela-core 690d94b; binario 12 938 872 bytes); primer byte/frame, eco de primera tecla `x` y PSS de /proc/<pid>/smaps_rollup",
+    "glory_harness": {
+      "primer_frame_ms": 4.1,
+      "primera_entrada_ms": 0.9,
+      "frames_ok": 5,
+      "ecos_ok": 5,
+      "pss_mib": 5.1
+    }
+  },
+  "daemon_v58": {
+    "fecha": "2026-12-28",
+    "metodo": "PSS/RSS de /proc/<pid> con 0, 1 y 10 sesiones `sesion_abrir` en `glory-harness daemon` (Linux colab-2, release V58)",
+    "pss_0_kb": 3921,
+    "pss_1_kb": 5085,
+    "pss_10_kb": 5241,
     "pss_por_sesion_1_10_mib": 0.02,
     "pss_por_sesion_0_10_mib": 0.13
   }

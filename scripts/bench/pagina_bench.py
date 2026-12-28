@@ -269,7 +269,7 @@ def generar_html():
         chip("loss", "Caché bench-v1 75.8% vs 82.4%"),
         chip("win", "Caché canario-v2 91.4% (V42)"),
         chip("win", f"bench-v2 {bv2['tareas_construidas']}/{bv2['total']} tareas" if bv2 else "bench-v2 pendiente"),
-        chip("win", f"bench-v2 glory-harness {bv2['glory_harness_v51']['pasan']}/{bv2['glory_harness_v51']['medidas']} vs opencode-go {bv2['calibracion_opencode_go']['pasan']}/{bv2['calibracion_opencode_go']['medidas']} (V51)") if bv2 and bv2.get("glory_harness_v51") else "",
+        chip("win", f"bench-v2 glory-harness {bv2['glory_harness_v58']['pasan']}/{bv2['glory_harness_v58']['medidas']} vs opencode-go {bv2['calibracion_opencode_go']['pasan']}/{bv2['calibracion_opencode_go']['medidas']} (V58)") if bv2 and bv2.get("glory_harness_v58") else "",
         chip("win", f"bench-v2 --revision {bv2['revision_v57']['pasan']}/{bv2['revision_v57']['medidas']} fallos V51 (V57)") if bv2 and bv2.get("revision_v57") else "",
         chip("win", f"A/B sentinela ON {bv2['ab_sentinela']['on']['pasan']}/{bv2['ab_sentinela']['tareas']} vs OFF {bv2['ab_sentinela']['off']['pasan']}/{bv2['ab_sentinela']['tareas']}" if bv2 else "A/B sentinela pendiente"),
         chip("loss", f"A/B sentinela hy4-flash ON {bv2['ab_sentinela_v42']['on']['pasan']}/{bv2['ab_sentinela_v42']['tareas']} vs OFF {bv2['ab_sentinela_v42']['off']['pasan']}/{bv2['ab_sentinela_v42']['tareas']} (V42)") if bv2 and bv2.get("ab_sentinela_v42") else "",
@@ -304,13 +304,14 @@ def generar_html():
         ab = bv2["ab_sentinela"]
         off, on = ab["off"], ab["on"]
         cal = bv2.get("calibracion_opencode_go") or bv2["calibracion_opencode"]
-        gh51 = bv2.get("glory_harness_v51")
+        gh51 = bv2.get("glory_harness_v58") or bv2.get("glory_harness_v51")
+        gh_ver = "V58" if bv2.get("glory_harness_v58") else "V51"
         rev57 = bv2.get("revision_v57")
         bench_v2_html = (
             '<h2 style="font-size:18px;margin:28px 0 12px">Bench propio · bench-v2</h2>'
             f'<p class="sub">Modelo común: {esc(bv2["modelo"])}; {bv2["tareas_construidas"]}/{bv2["total"]} tareas construidas; {esc(bv2["fecha"])}. '
             f'Calibración opencode-go: {cal["pasan"]}/{cal["medidas"]} medidas.'
-            + (f' glory-harness: {gh51["pasan"]}/{gh51["medidas"]} (V51).' if gh51 else "")
+            + (f' glory-harness: {gh51["pasan"]}/{gh51["medidas"]} ({gh_ver}).' if gh51 else "")
             + (f' --revision (V57): {rev57["pasan"]}/{rev57["medidas"]} fallos de V51 resueltos (b2-03), 12/12 disparos de la guarda, +57 % prompt.' if rev57 else "")
             + "</p>"
             + '<div class="grid2">'
