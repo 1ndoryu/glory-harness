@@ -263,7 +263,7 @@ def generar_html():
         chip("win", "Prompt 172 vs 194 tok"),
         chip("win", "Tools 4 396 vs 4 486 tok"),
         chip("win", "RAM headless 0.02 vs 0.62 MiB"),
-        chip("loss", "RAM interactiva 7.4 vs 6.95 MiB"),
+        chip("win" if gh["ram_sesion_adicional_mib"]["interactiva"] < 6.95 else "loss", f"RAM interactiva {gh['ram_sesion_adicional_mib']['interactiva']} vs 6.95 MiB"),
         chip("win", "Arranque 3 vs 9 ms"),
         chip("loss", "bench-v1 9/10 vs opencode 10/10"),
         chip("loss", "Caché bench-v1 75.8% vs 82.4%"),
