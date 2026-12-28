@@ -146,10 +146,11 @@ fn pintar_mensajes(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
     let ancho_texto = area.width.saturating_sub(2).max(1) as usize;
     let alto_interior = area.height.saturating_sub(2);
     let (visibles, total) = filas_visibles(ui, ancho_texto, alto_interior);
+    let titulo = titulo_conversacion(ui, total, visibles.len());
     let bloque = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(BORDE))
-        .title(Span::styled(" conversación ", Style::default().fg(TENUE)));
+        .title(Span::styled(titulo, Style::default().fg(TENUE)));
     let filas = if visibles.is_empty() && total == 0 {
         // Sin mensajes todavía: pinta la ayuda de arranque como única fila.
         vec![Line::from(Span::styled(
@@ -160,6 +161,21 @@ fn pintar_mensajes(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
         visibles
     };
     f.render_widget(Paragraph::new(filas).block(bloque), area);
+}
+
+/// Título del bloque de conversación: ` conversación ` cuando seguimos el
+/// final; si el usuario se desplazó hacia arriba, indica cuántas filas quedan
+/// por debajo (o que está desplazado) y el atajo para volver al final.
+pub(crate) fn titulo_conversacion(ui: &UiEstado, total: usize, visibles: usize) -> String {
+    if ui.siguiendo_final || total <= visibles {
+        return " conversación ".to_string();
+    }
+    let abajo = total.saturating_sub(ui.scroll_manual as usize + visibles);
+    if abajo > 0 {
+        format!(" conversación · ↓ {abajo} filas abajo · Ctrl+Alt+G ")
+    } else {
+        " conversación · ↑ desplazado · Ctrl+Alt+G ".to_string()
+    }
 }
 
 /// Prompt (entrada): borde, prefijo `> `, texto con desplazamiento horizontal

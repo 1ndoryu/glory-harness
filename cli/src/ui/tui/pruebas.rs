@@ -343,6 +343,73 @@ use crate::tui::texto::envolver_linea;
         assert_eq!(ui.scroll_manual, max_scroll);
     }
 
+    /// Extrae el número de `↓ N filas abajo` del título de la conversación.
+    fn filas_abajo_en(pantalla: &str) -> usize {
+        let i = pantalla.find("↓ ").expect("sin indicador de filas abajo");
+        let resto = &pantalla[i + "↓ ".len()..];
+        let fin = resto.find(" filas abajo").expect("sin 'filas abajo'");
+        resto[..fin].trim().parse().expect("número de filas")
+    }
+
+    #[test]
+    fn titulo_conversacion_indica_filas_abajo_al_desplazarse() {
+        let mut ui = UiEstado::nuevo();
+        for i in 0..40 {
+            ui.push_usuario(format!(
+                "mensaje {i} con texto suficiente para ocupar varias filas visuales en la ventana"
+            ));
+            ui.push_asistente();
+            ui.push_token("respuesta del asistente");
+        }
+        let pantalla = pantalla_80x24(&mut ui, "");
+        assert!(pantalla.contains(" conversación "), "pantalla: {pantalla}");
+        assert!(
+            !pantalla.contains("filas abajo"),
+            "sin desplazar no hay indicador: {pantalla}"
+        );
+
+        ui.scroll_arriba(10);
+        let pantalla = pantalla_80x24(&mut ui, "");
+        assert!(pantalla.contains("filas abajo"), "pantalla: {pantalla}");
+        assert!(pantalla.contains("Ctrl+Alt+G"), "pantalla: {pantalla}");
+        assert!(filas_abajo_en(&pantalla) >= 10, "pantalla: {pantalla}");
+
+        ui.scroll_final();
+        let pantalla = pantalla_80x24(&mut ui, "");
+        assert!(
+            !pantalla.contains("filas abajo"),
+            "al volver al final desaparece: {pantalla}"
+        );
+    }
+
+    #[test]
+    fn titulo_conversacion_cuenta_filas_nuevas_al_llegar_tokens() {
+        let mut ui = UiEstado::nuevo();
+        for i in 0..40 {
+            ui.push_usuario(format!("mensaje {i} con texto largo para generar filas"));
+            ui.push_asistente();
+            ui.push_token("respuesta");
+        }
+        let _ = pantalla_80x24(&mut ui, "");
+        ui.scroll_arriba(5);
+        let antes = filas_abajo_en(&pantalla_80x24(&mut ui, ""));
+        ui.push_asistente();
+        ui.push_token("texto nuevo que alarga la respuesta mientras el usuario sigue arriba");
+        let despues = filas_abajo_en(&pantalla_80x24(&mut ui, ""));
+        assert!(despues > antes, "antes={antes} despues={despues}");
+    }
+
+    #[test]
+    fn titulo_conversacion_sin_desbordamiento_no_muestra_indicador() {
+        let mut ui = UiEstado::nuevo();
+        ui.push_usuario("hola".into());
+        ui.scroll_arriba(10);
+        let pantalla = pantalla_80x24(&mut ui, "");
+        assert!(pantalla.contains(" conversación "), "pantalla: {pantalla}");
+        assert!(!pantalla.contains("filas abajo"), "pantalla: {pantalla}");
+        assert!(!pantalla.contains("desplazado"), "pantalla: {pantalla}");
+    }
+
     #[test]
     fn prompt_cursor_y_hscroll_correctos() {
         assert_eq!(prompt_scroll_y_cursor("", 0, 10), (0, 0));
