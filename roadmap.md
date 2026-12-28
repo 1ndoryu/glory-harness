@@ -36,14 +36,14 @@
 
 ## Siguiente bloque
 
-El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), bajo la skill `bucle-mejora`); detalle en §5 de la bitácora. `V42` (hito de contraste) sincronizó `vendor/sentinela-core` a V57 (`894db34`) en `8775ade`, midió PTY/RAM daemon, canario-v2 **3/6**, A/B sentinela hy4-flash (ON 2/6 vs OFF 3/6), `jcode-bench` utf16 **+0,1291** en `c69a8fd`; `V43` hizo perezoso el harness durable de `chat --tui` (PSS 11,4 → 7,4 MiB) en `7f10ea7`; `V44` añadió la guarda de cierre sin edición en `7fe5953`; `V45` sustituyó `chrono-tz` por `jiff` (TUI **6,1 MiB** de PSS, primer frame 3,4 ms, primera entrada 0,9 ms; jcode 6,95 MiB ✓) en `2dab0bd`/`049a859`; `V46` añadió `session list --todas` (todos los usuarios + huérfanas con conteo de mensajes/turnos) en `62410a8`; `V47` mostró la caché en la barra de estado de la TUI en `f3be9bc`. `V48` pintó `/ayuda` como bloque completo en `817f1a9`. `V49` limpió la conversación visible con `/nuevo` en `7c29a91`. `V50` (hito) verificó `sentinela-core` = V57, PTY 4,5 ms/1,2 ms/6,1 MiB, daemon 0,02/0,14 MiB, calibración de referencia `bench-v2` **16/30** (V35 18/30), `jcode-bench` utf16 **+0,2644** y regeneró la página.
+El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), bajo la skill `bucle-mejora`); detalle en §5 de la bitácora. `V42` sincronizó `vendor/sentinela-core` a V57 (`894db34`) en `8775ade`, midió PTY/RAM daemon, canario-v2 **3/6**, A/B sentinela hy4-flash (ON 2/6 vs OFF 3/6), `jcode-bench` utf16 **+0,1291**; `V43` hizo perezoso el harness durable de `chat --tui` (PSS 11,4 → 7,4 MiB) en `7f10ea7`; `V44` añadió la guarda de cierre sin edición en `7fe5953`; `V45` sustituyó `chrono-tz` por `jiff` (TUI **6,1 MiB** de PSS; jcode 6,95 MiB ✓) en `2dab0bd`/`049a859`; `V46` añadió `session list --todas` (todos los usuarios + huérfanas con conteo de mensajes/turnos) en `62410a8`; `V47` mostró la caché en la barra de estado de la TUI en `f3be9bc`. `V48` pintó `/ayuda` como bloque completo en `817f1a9`. `V49` limpió la conversación visible con `/nuevo` en `7c29a91`. `V50` (hito) verificó `sentinela-core` = V57, PTY 4,5 ms/1,2 ms/6,1 MiB, daemon 0,02/0,14 MiB, calibración de referencia `bench-v2` **16/30** (V35 18/30), `jcode-bench` utf16 **+0,2644** y regeneró la página; `V51` midió `glory-harness` en `bench-v2`: **18/30** vs 16/30 de referencia.
 
-Siguiente bloque (`V51`):
+Siguiente bloque (`V52`):
 1. **`paridad-tui` (2 vueltas cada 6):** siguiente brecha visual real en PTY/fixtures.
-2. **`bench-v2`:** medir `glory-harness` en las 30 tareas (solo hay canario-v2 3/6); referencia 16/30 (V35 18/30, varianza a n=1).
+2. **`bench-v2`:** subir de 18/30 (12 fallos); `--n 3` y 2.º modelo (Groq).
 3. **Cola viva §4:** `jcode-bench` `float-print`/`json-unescape` con timeout mayor; guarda V44; `coste`/`rendimiento`/`ejecucion` según balance.
 
-Siguiente: `V51`.
+Siguiente: `V52`.
 
 ## Pendientes
 

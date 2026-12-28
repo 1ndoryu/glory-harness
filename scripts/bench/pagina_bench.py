@@ -269,6 +269,7 @@ def generar_html():
         chip("loss", "Caché bench-v1 75.8% vs 82.4%"),
         chip("win", "Caché canario-v2 91.4% (V42)"),
         chip("win", f"bench-v2 {bv2['tareas_construidas']}/{bv2['total']} tareas" if bv2 else "bench-v2 pendiente"),
+        chip("win", f"bench-v2 glory-harness {bv2['glory_harness_v51']['pasan']}/{bv2['glory_harness_v51']['medidas']} vs opencode-go {bv2['calibracion_opencode_go']['pasan']}/{bv2['calibracion_opencode_go']['medidas']} (V51)") if bv2 and bv2.get("glory_harness_v51") else "",
         chip("win", f"A/B sentinela ON {bv2['ab_sentinela']['on']['pasan']}/{bv2['ab_sentinela']['tareas']} vs OFF {bv2['ab_sentinela']['off']['pasan']}/{bv2['ab_sentinela']['tareas']}" if bv2 else "A/B sentinela pendiente"),
         chip("loss", f"A/B sentinela hy4-flash ON {bv2['ab_sentinela_v42']['on']['pasan']}/{bv2['ab_sentinela_v42']['tareas']} vs OFF {bv2['ab_sentinela_v42']['off']['pasan']}/{bv2['ab_sentinela_v42']['tareas']} (V42)") if bv2 and bv2.get("ab_sentinela_v42") else "",
         chip("win", "jcode-bench hy4-flash: 3/3 con score positivo"),
@@ -302,14 +303,20 @@ def generar_html():
         ab = bv2["ab_sentinela"]
         off, on = ab["off"], ab["on"]
         cal = bv2.get("calibracion_opencode_go") or bv2["calibracion_opencode"]
+        gh51 = bv2.get("glory_harness_v51")
         bench_v2_html = (
             '<h2 style="font-size:18px;margin:28px 0 12px">Bench propio · bench-v2</h2>'
             f'<p class="sub">Modelo común: {esc(bv2["modelo"])}; {bv2["tareas_construidas"]}/{bv2["total"]} tareas construidas; {esc(bv2["fecha"])}. '
-            f'Calibración opencode-go: {cal["pasan"]}/{cal["medidas"]} medidas.</p>'
-            '<div class="grid2">'
+            f'Calibración opencode-go: {cal["pasan"]}/{cal["medidas"]} medidas.'
+            + (f' glory-harness: {gh51["pasan"]}/{gh51["medidas"]} (V51).</p>' if gh51 else "</p>")
+            + '<div class="grid2">'
             + tarjeta("Tareas construidas", "bench-v2 · 30 tareas", barras([
                 {"nombre": "glory-harness", "valor": bv2["tareas_construidas"], "nota": cal["nota"]},
             ], unidad="/30", max_val=30, decimales=0, ordenar=False))
+            + (tarjeta("bench-v2 · glory-harness vs referencia", "30 tareas · 1 repetición · opencode-go/hy4-flash", barras([
+                {"nombre": "glory-harness", "valor": gh51["pasan"], "nota": gh51["nota"]},
+                {"nombre": "opencode-go", "valor": cal["pasan"], "nota": cal["nota"]},
+            ], unidad="/30", max_val=30, decimales=0, ordenar=False)) if gh51 else "")
             + tarjeta("A/B sentinela · tareas resueltas", f'{ab["tareas"]} tareas · 1 repetición · {ab["modelo"]}', barras([
                 {"nombre": "sentinela OFF", "valor": off["pasan"], "nota": ab["nota"]},
                 {"nombre": "sentinela ON", "valor": on["pasan"], "nota": ab["nota"]},
