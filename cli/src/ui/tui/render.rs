@@ -4,6 +4,7 @@
 
 use super::bloques::filas_de_bloque;
 use super::paleta::*;
+use super::texto::{recortar_ancho, texto_cabecera};
 use super::*;
 
 /// [059A-S6] Asegura que `cache_filas` cubra los bloques cerrados para `ancho`
@@ -73,9 +74,10 @@ pub(crate) fn a_lineas(ui: &mut UiEstado, ancho: usize) -> Vec<Line<'static>> {
     salida
 }
 
-/// Fila superior: `gh` + cabecera (y el indicador ▍ mientras el worker está
-/// ocupado).
+/// Fila superior: `gh` + cabecera recortada al ancho (y el indicador ▍
+/// mientras el worker está ocupado, siempre visible aunque la ruta no quepa).
 fn pintar_cabecera(f: &mut Frame, area: Rect, cabecera: &str, ocupado: bool) {
+    let visible = texto_cabecera(cabecera, area.width as usize, ocupado);
     let mut spans = vec![
         Span::styled(
             "gh",
@@ -84,7 +86,7 @@ fn pintar_cabecera(f: &mut Frame, area: Rect, cabecera: &str, ocupado: bool) {
                 .add_modifier(Modifier::BOLD),
         ),
         Span::raw(" "),
-        Span::styled(cabecera.to_string(), Style::default().fg(TENUE)),
+        Span::styled(visible, Style::default().fg(TENUE)),
     ];
     if ocupado {
         spans.push(Span::styled(
@@ -228,10 +230,13 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &UiEstado) {
         area_entrada,
     );
     // Cursor: columna relativa dentro del área de texto (sin sumar otra vez
-    // el prefijo `> `, que ya está en `area_entrada.x`).
-    let max_x = area.x + area.width.saturating_sub(1);
-    let col_cursor = (area_entrada.x + col_rel).min(max_x);
-    f.set_cursor_position((col_cursor, area_prompt.y));
+    // el prefijo `> `, que ya está en `area_entrada.x`). Con la paleta
+    // abierta no se sitúa (ratatui lo oculta): el foco está en el popup.
+    if !ui.paleta_abierta {
+        let max_x = area.x + area.width.saturating_sub(1);
+        let col_cursor = (area_entrada.x + col_rel).min(max_x);
+        f.set_cursor_position((col_cursor, area_prompt.y));
+    }
 }
 
 /// Calcula `(hscroll, columna_relativa)` del cursor dentro del área de texto
@@ -268,21 +273,42 @@ pub(crate) fn texto_uso_barra(uso: &UsoTurno) -> Option<String> {
     ))
 }
 
+/// Ayuda de teclas de la barra inferior: versión completa cuando cabe y
+/// versión corta (≤ 80 columnas) cuando no; por debajo de la corta se recorta
+/// con `…` para no cortar una palabra a medias en el borde.
+const AYUDA_BARRA: &str = "Enter enviar · Ctrl+P comandos · /ayuda · ↑↓ historial · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale";
+const AYUDA_BARRA_CORTA: &str =
+    "Enter enviar · Ctrl+P comandos · /ayuda · PgUp/PgDn scroll · Esc sale";
+
+/// Texto de ayuda de la barra para un ancho dado.
+pub(crate) fn ayuda_barra(ancho: usize) -> String {
+    if UnicodeWidthStr::width(AYUDA_BARRA) <= ancho {
+        AYUDA_BARRA.to_string()
+    } else if UnicodeWidthStr::width(AYUDA_BARRA_CORTA) <= ancho {
+        AYUDA_BARRA_CORTA.to_string()
+    } else {
+        recortar_ancho(AYUDA_BARRA_CORTA, ancho)
+    }
+}
+
 /// Barra inferior: estado transitorio (errores en rojo, lo demás en amarillo),
 /// uso de la sesión o ayuda de teclas. El uso sustituye a la ayuda en cuanto
 /// hay llamadas (ayuda + uso no caben en 80/120 columnas y el uso quedaba
 /// cortado); con estado visible, el uso solo se añade si cabe entero.
 fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str, uso: &UsoTurno) {
     let uso_txt = texto_uso_barra(uso);
+    let ancho = area.width as usize;
     let barra = if !estado.is_empty() {
         let es_error = estado.starts_with('✗');
+        let visible = recortar_ancho(estado, ancho);
         let mut spans = vec![Span::styled(
-            estado.to_string(),
+            visible.clone(),
             Style::default().fg(if es_error { ERROR } else { AVISO }),
         )];
         if let Some(u) = uso_txt {
-            let ancho = area.width as usize;
-            if UnicodeWidthStr::width(estado) + 5 + UnicodeWidthStr::width(u.as_str()) <= ancho {
+            if UnicodeWidthStr::width(visible.as_str()) + 5 + UnicodeWidthStr::width(u.as_str())
+                <= ancho
+            {
                 spans.push(Span::styled(format!("  ·  {u}"), Style::default().fg(TENUE)));
             }
         }
@@ -290,18 +316,16 @@ fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str, uso: &UsoTurno) 
     } else if let Some(u) = uso_txt {
         Line::from(Span::styled(u, Style::default().fg(TENUE)))
     } else {
-        Line::from(Span::styled(
-            "Enter enviar · Ctrl+P comandos · /ayuda · ↑↓ historial · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale",
-            Style::default().fg(TENUE),
-        ))
+        Line::from(Span::styled(ayuda_barra(ancho), Style::default().fg(TENUE)))
     };
     f.render_widget(Paragraph::new(barra), area);
 }
 
-/// Paleta de comandos (`Ctrl+P`) centrada sobre la conversación.
+/// Paleta de comandos (`Ctrl+P`) centrada sobre la conversación, con pie de
+/// teclas para navegarla.
 fn pintar_paleta(f: &mut Frame, area: Rect, ui: &UiEstado) {
     let ancho = area.width.clamp(20, 64);
-    let alto = (COMANDOS_PALETA.len() as u16 + 2).min(area.height);
+    let alto = (COMANDOS_PALETA.len() as u16 + 3).min(area.height);
     let x = area.x + area.width.saturating_sub(ancho) / 2;
     let y = area.y + area.height.saturating_sub(alto) / 2;
     let popup = Rect {
@@ -336,6 +360,14 @@ fn pintar_paleta(f: &mut Frame, area: Rect, ui: &UiEstado) {
             estilo,
         )));
     }
+    let pie = recortar_ancho(
+        " ↑↓ mover · Enter ejecutar · Esc cerrar",
+        ancho.saturating_sub(2) as usize,
+    );
+    filas.push(Line::from(Span::styled(
+        pie,
+        Style::default().fg(TENUE).bg(PANEL),
+    )));
     f.render_widget(Paragraph::new(filas).block(bloque), popup);
 }
 

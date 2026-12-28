@@ -43,6 +43,7 @@ pub(crate) async fn manejar_tecla(
             }
         }
         KeyCode::Backspace => ui.retroceder(),
+        KeyCode::Delete => ui.borrar_adelante(),
         KeyCode::Left => ui.cursor = ui.cursor.saturating_sub(1),
         KeyCode::Right => ui.cursor = (ui.cursor + 1).min(ui.entrada.chars().count()),
         KeyCode::Home => ui.cursor = 0,

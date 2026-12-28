@@ -35,8 +35,8 @@ pub(crate) use std::sync::Arc;
 pub(crate) use std::time::Duration;
 
 pub(crate) use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
-    MouseEventKind,
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind,
 };
 pub(crate) use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
@@ -122,6 +122,9 @@ enum Rol {
     Asistente,
     /// Aviso del sistema (p. ej. `/ayuda`): bloque informativo sin turno.
     Aviso,
+    /// Error del turno o del historial: bloque en rojo dentro de la
+    /// conversación (antes solo cabía una línea truncada en la barra).
+    Error,
 }
 
 /// Estado de una tool inline en el bloque del asistente.
@@ -280,6 +283,31 @@ impl UiEstado {
         }
     }
 
+    /// Borra el carácter en la posición del cursor (tecla Delete).
+    fn borrar_adelante(&mut self) {
+        if self.cursor < self.entrada.chars().count() {
+            let idx = byte_index(&self.entrada, self.cursor);
+            self.entrada.remove(idx);
+        }
+    }
+
+    /// Pega texto en la entrada (bracketed paste): la entrada es de una línea,
+    /// así que saltos de línea y tabuladores se colapsan a un espacio y el
+    /// texto se inserta en la posición del cursor.
+    fn pegar(&mut self, texto: &str) {
+        let normalizado = texto.replace("\r\n", "\n").replace('\r', "\n");
+        let limpio: String = normalizado
+            .chars()
+            .map(|c| if c == '\n' || c == '\t' { ' ' } else { c })
+            .collect();
+        if limpio.is_empty() {
+            return;
+        }
+        let idx = byte_index(&self.entrada, self.cursor);
+        self.entrada.insert_str(idx, &limpio);
+        self.cursor += limpio.chars().count();
+    }
+
     /// Empieza el bloque del usuario con el texto enviado.
     fn push_usuario(&mut self, texto: String) {
         self.mensajes.push(Bloque {
@@ -310,6 +338,24 @@ impl UiEstado {
             cuerpo: texto,
             tools: Vec::new(),
         });
+    }
+
+    /// Añade un error como bloque de la conversación. Si el último bloque es
+    /// un asistente vacío (el turno falló antes de responder), lo quita para
+    /// no dejar una cabecera `asistente ·` huérfana.
+    fn push_error(&mut self, texto: String) {
+        if let Some(ultimo) = self.mensajes.last() {
+            if ultimo.rol == Rol::Asistente && ultimo.cuerpo.is_empty() && ultimo.tools.is_empty()
+            {
+                self.mensajes.pop();
+            }
+        }
+        self.mensajes.push(Bloque {
+            rol: Rol::Error,
+            cuerpo: texto,
+            tools: Vec::new(),
+        });
+        self.estado.clear();
     }
 
     /// Empieza el bloque del asistente (vacío hasta que llegan tokens/tools).

@@ -262,6 +262,111 @@ fn empujar_palabra(
     }
 }
 
+/// Recorta `texto` a `ancho` columnas visuales añadiendo `…` al final si no
+/// cabe (nunca parte un carácter por la mitad).
+pub(crate) fn recortar_ancho(texto: &str, ancho: usize) -> String {
+    if ancho == 0 {
+        return String::new();
+    }
+    if UnicodeWidthStr::width(texto) <= ancho {
+        return texto.to_string();
+    }
+    if ancho == 1 {
+        return "…".to_string();
+    }
+    let mut salida = String::new();
+    let mut usado = 0usize;
+    for ch in texto.chars() {
+        let cw = UnicodeWidthStr::width(ch.to_string().as_str());
+        if usado + cw > ancho - 1 {
+            break;
+        }
+        salida.push(ch);
+        usado += cw;
+    }
+    salida.push('…');
+    salida
+}
+
+/// Conserva el final de `texto` en `ancho` columnas con prefijo `…` (para
+/// rutas largas: lo que importa es el último componente).
+fn recortar_por_izquierda(texto: &str, ancho: usize) -> String {
+    if ancho == 0 {
+        return String::new();
+    }
+    if UnicodeWidthStr::width(texto) <= ancho {
+        return texto.to_string();
+    }
+    if ancho == 1 {
+        return "…".to_string();
+    }
+    let chars: Vec<char> = texto.chars().collect();
+    let mut inicio = chars.len();
+    let mut usado = 0usize;
+    while inicio > 0 {
+        let cw = UnicodeWidthStr::width(chars[inicio - 1].to_string().as_str());
+        if usado + cw > ancho - 1 {
+            break;
+        }
+        usado += cw;
+        inicio -= 1;
+    }
+    let mut salida = String::from("…");
+    salida.extend(&chars[inicio..]);
+    salida
+}
+
+/// Acorta una ruta larga conservando sus últimos componentes:
+/// `…\area-trabajo\glory-harness` (o `…/ws/glory-harness`).
+fn acortar_ruta(ruta: &str, ancho: usize) -> String {
+    if UnicodeWidthStr::width(ruta) <= ancho {
+        return ruta.to_string();
+    }
+    let sep = if ruta.contains('\\') { '\\' } else { '/' };
+    let partes: Vec<&str> = ruta.split(sep).filter(|p| !p.is_empty()).collect();
+    let mut cola = String::new();
+    for parte in partes.iter().rev() {
+        let candidata = if cola.is_empty() {
+            (*parte).to_string()
+        } else {
+            format!("{parte}{sep}{cola}")
+        };
+        let con_puntos = format!("…{sep}{candidata}");
+        if UnicodeWidthStr::width(con_puntos.as_str()) <= ancho {
+            cola = candidata;
+        } else {
+            break;
+        }
+    }
+    if cola.is_empty() {
+        return recortar_por_izquierda(ruta, ancho);
+    }
+    format!("…{sep}{cola}")
+}
+
+/// Cabecera visible de la TUI: `cabecera` recortada al ancho de la terminal
+/// reservando sitio para `gh ` y para el indicador `  ▍` cuando el worker
+/// está ocupado. Si la ruta del workspace no cabe, se conserva su final.
+pub(crate) fn texto_cabecera(cabecera: &str, ancho: usize, ocupado: bool) -> String {
+    let reserva = if ocupado { 3 } else { 0 };
+    let util = ancho.saturating_sub(3 + reserva);
+    if UnicodeWidthStr::width(cabecera) <= util {
+        return cabecera.to_string();
+    }
+    if let Some(pos) = cabecera.rfind(" · ") {
+        let (prefijo, resto) = cabecera.split_at(pos);
+        let ruta = &resto[3..];
+        let ancho_ruta = util.saturating_sub(UnicodeWidthStr::width(prefijo) + 3);
+        if ancho_ruta >= 8 {
+            let candidata = format!("{prefijo} · {}", acortar_ruta(ruta, ancho_ruta));
+            if UnicodeWidthStr::width(candidata.as_str()) <= util {
+                return candidata;
+            }
+        }
+    }
+    recortar_ancho(cabecera, util)
+}
+
 /// Envuelve spans con estilo en filas de ancho visual ≤ `ancho`, cortando por
 /// palabras y partiendo palabras más anchas que la línea. Mantiene el estilo
 /// de cada tramo (negrita, código, color) a través del corte.

@@ -60,7 +60,8 @@ pub async fn tui(opciones: OpcionesRun) -> Result<(), String> {
     let _ = crossterm::execute!(
         terminal.backend_mut(),
         EnterAlternateScreen,
-        EnableMouseCapture
+        EnableMouseCapture,
+        EnableBracketedPaste
     );
 
     let resultado = bucle_ui(&mut terminal, rx_eventos, tx_entrada, &cabecera).await;
@@ -69,7 +70,8 @@ pub async fn tui(opciones: OpcionesRun) -> Result<(), String> {
     let _ = crossterm::execute!(
         terminal.backend_mut(),
         LeaveAlternateScreen,
-        DisableMouseCapture
+        DisableMouseCapture,
+        DisableBracketedPaste
     );
     let _ = terminal.show_cursor();
     let _ = disable_raw_mode();
@@ -469,7 +471,7 @@ pub(crate) fn aplicar_evento_tui(
             resumen,
             diff,
         } => ui.tool_fin(&tool, ok, resumen, diff),
-        EventoTui::Error(e) => ui.estado = format!("✗ {e}"),
+        EventoTui::Error(e) => ui.push_error(e),
         EventoTui::Estado(e) => ui.estado = e,
         EventoTui::Uso(prompt, complet) => ui.uso.sumar(prompt, complet),
         EventoTui::UsoCache(cache) => ui.uso.sumar_cache(cache),
@@ -489,9 +491,9 @@ pub(crate) fn aplicar_evento_tui(
     }
 }
 
-/// Atiende un evento de terminal: ratón (scroll) o tecla. `false` = salir
-/// del bucle (Esc/Ctrl+C).
-async fn atender_evento(
+/// Atiende un evento de terminal: ratón (scroll), pegado o tecla. `false` =
+/// salir del bucle (Esc/Ctrl+C).
+pub(crate) async fn atender_evento(
     ev: Event,
     ui: &mut UiEstado,
     historial: &mut [String],
@@ -501,6 +503,10 @@ async fn atender_evento(
     match ev {
         Event::Mouse(m) => {
             manejar_raton(ui, m);
+            true
+        }
+        Event::Paste(texto) => {
+            ui.pegar(&texto);
             true
         }
         Event::Key(k) if matches!(k.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {

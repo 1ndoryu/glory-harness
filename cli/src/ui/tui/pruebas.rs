@@ -938,3 +938,239 @@ fn dibujar_tras_nuevo_muestra_aviso_y_no_lo_viejo() {
     assert!(pantalla.contains("conversación nueva"), "pantalla: {pantalla}");
     assert!(!pantalla.contains("arregla el bug"), "la conversación vieja no debe quedar: {pantalla}");
 }
+
+#[test]
+fn recortar_ancho_respeta_el_ancho_y_utf8() {
+    let r = crate::tui::texto::recortar_ancho("hola mundo", 6);
+    assert_eq!(r, "hola …");
+    assert_eq!(UnicodeWidthStr::width(r.as_str()), 6);
+    assert_eq!(crate::tui::texto::recortar_ancho("café", 10), "café");
+    assert_eq!(crate::tui::texto::recortar_ancho("café", 0), "");
+    assert_eq!(crate::tui::texto::recortar_ancho("café", 3), "ca…");
+}
+
+#[test]
+fn cabecera_larga_conserva_el_final_de_la_ruta_y_el_indicador() {
+    let cab = "glory-harness · opencode-go/hy4-flash · C:\\trabajo\\OneDrive\\Documentos\\area-trabajo\\glory-harness";
+    let visible = crate::tui::texto::texto_cabecera(cab, 80, true);
+    assert!(
+        UnicodeWidthStr::width(visible.as_str()) <= 74,
+        "visible: {visible}"
+    );
+    assert!(
+        visible.ends_with("…\\area-trabajo\\glory-harness"),
+        "visible: {visible}"
+    );
+    assert!(
+        visible.starts_with("glory-harness · opencode-go/hy4-flash · "),
+        "visible: {visible}"
+    );
+    let sin = crate::tui::texto::texto_cabecera(cab, 80, false);
+    assert!(UnicodeWidthStr::width(sin.as_str()) <= 77, "sin: {sin}");
+}
+
+#[test]
+fn cabecera_corta_no_se_toca() {
+    let cab = "glory-harness · opencode-go/hy4-flash · /tmp/ws-demo";
+    assert_eq!(crate::tui::texto::texto_cabecera(cab, 80, true), cab);
+}
+
+#[test]
+fn dibujar_cabecera_larga_mantiene_el_indicador_en_80() {
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut ui = UiEstado::nuevo();
+    ui.ocupado = true;
+    let cab = "glory-harness · opencode-go/hy4-flash · C:\\trabajo\\OneDrive\\Documentos\\area-trabajo\\glory-harness";
+    terminal
+        .draw(|f| crate::tui::render::dibujar(f, &mut ui, cab, ""))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    let fila0: String = (0u16..80u16)
+        .map(|x| buf.cell((x, 0)).map(|c| c.symbol()).unwrap_or(" "))
+        .collect();
+    assert!(fila0.contains("▍"), "indicador fuera de pantalla: {fila0}");
+    assert!(
+        fila0.contains("…\\area-trabajo\\glory-harness"),
+        "fila0: {fila0}"
+    );
+    assert!(fila0.trim_end().ends_with('▍'), "fila0: {fila0}");
+}
+
+#[test]
+fn barra_ayuda_cabe_en_80() {
+    let mut ui = UiEstado::nuevo();
+    let pantalla = pantalla_80x24(&mut ui, "");
+    let barra = pantalla.lines().last().unwrap_or("");
+    assert!(
+        barra.trim_end().ends_with("PgUp/PgDn scroll · Esc sale"),
+        "barra: {barra:?}"
+    );
+    let larga = crate::tui::render::ayuda_barra(120);
+    assert!(
+        larga.contains("rueda scroll · Esc/Ctrl+C sale"),
+        "larga: {larga}"
+    );
+    assert!(UnicodeWidthStr::width(larga.as_str()) <= 120);
+}
+
+#[test]
+fn barra_estado_largo_se_recorta_con_puntos() {
+    let mut ui = UiEstado::nuevo();
+    let largo = "[pensando] ".to_string() + &"y".repeat(100);
+    let pantalla = pantalla_80x24(&mut ui, &largo);
+    let barra = pantalla.lines().last().unwrap_or("");
+    assert!(barra.trim_end().ends_with('…'), "barra: {barra:?}");
+    assert!(UnicodeWidthStr::width(barra) <= 80);
+}
+
+#[test]
+fn error_se_pinta_como_bloque_y_quita_asistente_vacio() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial = Vec::new();
+    let mut idx = 0;
+    crate::tui::bucle::aplicar_evento_tui(
+        &mut ui,
+        &mut historial,
+        &mut idx,
+        EventoTui::MensajeUsuario("hola".into()),
+    );
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::EmpiezaTurno);
+    crate::tui::bucle::aplicar_evento_tui(
+        &mut ui,
+        &mut historial,
+        &mut idx,
+        EventoTui::Error(
+            "el turno falló: No se pudo contactar un modelo IA disponible: No hay API key configurada"
+                .into(),
+        ),
+    );
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::FinTurno);
+    assert_eq!(ui.mensajes.len(), 2);
+    assert!(matches!(ui.mensajes[1].rol, Rol::Error));
+    assert!(ui.estado.is_empty(), "estado: {}", ui.estado);
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains("✗ error"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("No hay API"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("key configurada"), "pantalla: {pantalla}");
+    assert!(
+        !pantalla.contains("asistente ·"),
+        "no debe quedar un asistente vacío: {pantalla}"
+    );
+}
+
+#[test]
+fn error_tras_tokens_conserva_el_asistente() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial = Vec::new();
+    let mut idx = 0;
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::EmpiezaTurno);
+    crate::tui::bucle::aplicar_evento_tui(
+        &mut ui,
+        &mut historial,
+        &mut idx,
+        EventoTui::Token("parcial".into()),
+    );
+    crate::tui::bucle::aplicar_evento_tui(
+        &mut ui,
+        &mut historial,
+        &mut idx,
+        EventoTui::Error("cortado".into()),
+    );
+    assert_eq!(ui.mensajes.len(), 2);
+    assert!(matches!(ui.mensajes[0].rol, Rol::Asistente));
+    assert_eq!(ui.mensajes[0].cuerpo, "parcial");
+    assert!(matches!(ui.mensajes[1].rol, Rol::Error));
+}
+
+#[test]
+fn delete_borra_el_caracter_del_cursor() {
+    let mut ui = UiEstado::nuevo();
+    for c in "café".chars() {
+        ui.insertar(c);
+    }
+    ui.cursor = 3;
+    ui.borrar_adelante();
+    assert_eq!(ui.entrada, "caf");
+    assert_eq!(ui.cursor, 3);
+    ui.borrar_adelante();
+    assert_eq!(ui.entrada, "caf");
+}
+
+#[tokio::test]
+async fn tecla_delete_borra_adelante() {
+    let mut ui = UiEstado::nuevo();
+    for c in "hola".chars() {
+        ui.insertar(c);
+    }
+    ui.cursor = 1;
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0;
+    let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let k = crossterm::event::KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE);
+    let sigue =
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, k).await;
+    assert!(sigue);
+    assert_eq!(ui.entrada, "hla");
+    assert_eq!(ui.cursor, 1);
+}
+
+#[test]
+fn pegar_multilinea_colapsa_saltos_y_respeta_cursor() {
+    let mut ui = UiEstado::nuevo();
+    for c in "hola mundo".chars() {
+        ui.insertar(c);
+    }
+    ui.cursor = 5;
+    ui.pegar("uno\r\ndos\ttres");
+    assert_eq!(ui.entrada, "hola uno dos tresmundo");
+    assert_eq!(ui.cursor, 5 + "uno dos tres".chars().count());
+    ui.pegar("");
+    assert_eq!(ui.entrada, "hola uno dos tresmundo");
+}
+
+#[tokio::test]
+async fn evento_paste_inserta_en_la_entrada() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0;
+    let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let sigue = crate::tui::bucle::atender_evento(
+        Event::Paste("linea uno\nlinea dos".into()),
+        &mut ui,
+        &mut historial,
+        &mut idx,
+        &tx,
+    )
+    .await;
+    assert!(sigue);
+    assert_eq!(ui.entrada, "linea uno linea dos");
+}
+
+#[test]
+fn paleta_muestra_pie_de_teclas() {
+    use ratatui::backend::TestBackend;
+    use ratatui::Terminal;
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut ui = UiEstado::nuevo();
+    ui.abrir_paleta();
+    terminal
+        .draw(|f| crate::tui::render::dibujar(f, &mut ui, "cabecera", ""))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    let pantalla: String = (0u16..24u16)
+        .map(|y| {
+            (0u16..80u16)
+                .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        pantalla.contains("↑↓ mover · Enter ejecutar · Esc cerrar"),
+        "pantalla: {pantalla}"
+    );
+}
