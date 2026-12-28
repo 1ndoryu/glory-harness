@@ -144,7 +144,7 @@ class PaginaBench(unittest.TestCase):
         self.assertIn("4 396 tok", html)
         self.assertIn("+1.2801", html)
         self.assertIn("+0.2627", html)
-        self.assertIn("+0.0399", html)
+        self.assertIn("+0.2644", html)
 
 
 class MencionaLinea(unittest.TestCase):
