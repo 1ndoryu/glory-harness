@@ -10,7 +10,7 @@ use crate::error::Result;
 use crate::evento::AgenteEvento;
 use crate::guardas::{
     aviso_por_repeticion, aviso_vacio, decidir_reintento_sin_edicion, decidir_reintento_vacio,
-    texto_vacio,
+    decidir_revision_final, texto_vacio,
 };
 use crate::llm::AiMessage;
 use crate::nucleo::runtime::AgentRuntime;
@@ -64,6 +64,24 @@ impl AgentRuntime {
             }
             estado.mensajes.push(AiMessage::texto("system", aviso));
             return Ok(PasoIteracion::ReintentarSinEdicion);
+        }
+        if let Some(aviso) = decidir_revision_final(
+            &guardas,
+            estado.ya_revisado,
+            !estado.archivos_tocados.is_empty(),
+            permite_edicion,
+            &ultimo_contenido,
+            &peticion,
+        ) {
+            estado.ya_revisado = true;
+            self.telemetria().registrar_reintento_revision();
+            if !ultimo_contenido.trim().is_empty() {
+                estado
+                    .mensajes
+                    .push(AiMessage::texto("assistant", ultimo_contenido.clone()));
+            }
+            estado.mensajes.push(AiMessage::texto("system", aviso));
+            return Ok(PasoIteracion::ReintentarRevision);
         }
         if !texto_vacio(&ultimo_contenido) {
             if let Some(aviso) = aviso_por_repeticion(
@@ -236,4 +254,73 @@ mod pruebas {
             .expect("paso");
         assert!(matches!(paso, PasoIteracion::FinalizarTurno));
     }
+    fn runtime_con_revision() -> AgentRuntime {
+        let runtime = runtime_de_prueba("predeterminado");
+        let mut guardas = runtime.guardas();
+        guardas.revision_final = true;
+        runtime.set_guardas(guardas);
+        runtime
+    }
+
+    #[tokio::test]
+    async fn revision_final_reintenta_una_vez_tras_editar() {
+        let runtime = runtime_con_revision();
+        let mut estado = estado_con("Implementa el parser según docs/formato.md");
+        estado
+            .archivos_tocados
+            .insert("importador/csv_parser.py".into(), "contenido".into());
+        let (tx, _rx) = mpsc::channel::<AgenteEvento>(16);
+        let texto = "Listo: implementé el parser y los tests visibles pasan.";
+        let paso = runtime
+            .gestionar_respuesta_final(&mut estado, texto.into(), 0, 0, 0, &tx)
+            .await
+            .expect("paso");
+        assert!(matches!(paso, PasoIteracion::ReintentarRevision));
+        assert!(estado.ya_revisado);
+        assert_eq!(runtime.telemetria().reintentos_revision, 1);
+        assert!(estado.respuesta_final.is_none(), "no cierra antes de revisar");
+        assert!(matches!(
+            estado.mensajes.last().map(|m| m.role.as_str()),
+            Some("system")
+        ));
+        let paso = runtime
+            .gestionar_respuesta_final(&mut estado, texto.into(), 0, 0, 0, &tx)
+            .await
+            .expect("paso");
+        assert!(
+            matches!(paso, PasoIteracion::FinalizarTurno),
+            "solo una pasada de revisión por turno"
+        );
+        assert_eq!(runtime.telemetria().reintentos_revision, 1);
+    }
+
+    #[tokio::test]
+    async fn revision_final_apagada_por_defecto_no_reintenta() {
+        let runtime = runtime_de_prueba("predeterminado");
+        let mut estado = estado_con("Implementa el parser según docs/formato.md");
+        estado
+            .archivos_tocados
+            .insert("importador/csv_parser.py".into(), "contenido".into());
+        let (tx, _rx) = mpsc::channel::<AgenteEvento>(16);
+        let paso = runtime
+            .gestionar_respuesta_final(&mut estado, "Listo.".into(), 0, 0, 0, &tx)
+            .await
+            .expect("paso");
+        assert!(matches!(paso, PasoIteracion::FinalizarTurno));
+        assert_eq!(runtime.telemetria().reintentos_revision, 0);
+    }
+
+    #[tokio::test]
+    async fn revision_final_sin_edicion_no_reintenta() {
+        let runtime = runtime_con_revision();
+        let mut estado = estado_con("Implementa el parser según docs/formato.md");
+        let (tx, _rx) = mpsc::channel::<AgenteEvento>(16);
+        let paso = runtime
+            .gestionar_respuesta_final(&mut estado, "Listo.".into(), 0, 0, 0, &tx)
+            .await
+            .expect("paso");
+        assert!(matches!(paso, PasoIteracion::FinalizarTurno));
+        assert_eq!(runtime.telemetria().reintentos_revision, 0);
+    }
+
 }

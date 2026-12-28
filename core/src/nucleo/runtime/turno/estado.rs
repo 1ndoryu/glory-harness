@@ -28,6 +28,8 @@ pub(crate) struct EstadoTurno {
     pub(crate) ya_reintentado: bool,
     /* [V44] Un solo reintento por turno tras cierre sin edición. */
     pub(crate) ya_reintentado_sin_edicion: bool,
+    /* [V56] Una sola pasada de revisión final por turno (opt-in `--revision`). */
+    pub(crate) ya_revisado: bool,
     /* [318A-15 F3] Tools denegadas en este turno (por política o por negación
      * del usuario): si el modelo las vuelve a proponer en el MISMO turno, no se
      * re-emite el evento ni se le vuelve a explicar — se le devuelve
@@ -98,6 +100,7 @@ impl EstadoTurno {
             respuestas_asistente,
             ya_reintentado: false,
             ya_reintentado_sin_edicion: false,
+            ya_revisado: false,
             denegadas_en_turno: std::collections::HashSet::new(),
             tools_ejecutadas: 0,
             respuesta_final: None,
@@ -120,6 +123,8 @@ pub(crate) enum PasoIteracion {
     ReintentarVacio,
     /// [V44] Cierre sin edición y queda reintento: seguir el bucle con aviso.
     ReintentarSinEdicion,
+    /// [V56] Revisión final (opt-in): seguir el bucle con el aviso de revisión.
+    ReintentarRevision,
     /// La tool `ask_user` cortó el turno (la pregunta queda pendiente).
     TurnoCortadoPorPregunta,
     /// El SSE se cerró: no seguir ejecutando tools ni consumiendo tokens.

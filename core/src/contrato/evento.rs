@@ -202,6 +202,9 @@ pub enum AgenteEvento {
         /// runtime le pidió aplicarlo. Aditivo (serde default).
         #[serde(default)]
         reintentos_sin_edicion: u32,
+        /// [V56] Pasadas de revisión final (opt-in `--revision`) en el turno.
+        #[serde(default)]
+        reintentos_revision: u32,
         herramientas: Vec<TelemetriaTool>,
     },
     /// Error del turno (mensaje presentable, sin detalles internos).
