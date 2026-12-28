@@ -56,6 +56,7 @@ impl AgentRuntime {
             &peticion,
         ) {
             estado.ya_reintentado_sin_edicion = true;
+            self.telemetria().registrar_reintento_sin_edicion();
             if !ultimo_contenido.trim().is_empty() {
                 estado
                     .mensajes
@@ -165,6 +166,11 @@ mod pruebas {
             .expect("paso");
         assert!(matches!(paso, PasoIteracion::ReintentarSinEdicion));
         assert!(estado.ya_reintentado_sin_edicion);
+        assert_eq!(
+            runtime.telemetria().reintentos_sin_edicion,
+            1,
+            "la telemetría del turno cuenta el reintento de la guarda (V53)"
+        );
         assert!(
             estado.respuesta_final.is_none(),
             "no cierra el turno con el aplazo"

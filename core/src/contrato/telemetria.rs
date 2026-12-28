@@ -32,6 +32,8 @@ pub struct TelemetriaTurno {
     por_tool: HashMap<String, ContadoresTool>,
     pub denegaciones: u32,
     pub subagentes_parciales: u32,
+    /// [V53] Reintentos de la guarda de cierre sin edición (V44) en el turno.
+    pub reintentos_sin_edicion: u32,
 }
 
 impl TelemetriaTurno {
@@ -59,6 +61,11 @@ impl TelemetriaTurno {
     /// Registra un subagente cerrado como parcial (presupuesto agotado).
     pub fn registrar_subagente_parcial(&mut self) {
         self.subagentes_parciales += 1;
+    }
+
+    /// [V53] Registra un reintento de la guarda de cierre sin edición (V44).
+    pub fn registrar_reintento_sin_edicion(&mut self) {
+        self.reintentos_sin_edicion += 1;
     }
 
     /// Agregados por tool, ordenados por usos desc (desempate alfabético),
@@ -112,6 +119,7 @@ pub fn construir_evento(
         compactaciones,
         denegaciones: turno.denegaciones,
         subagentes_parciales: turno.subagentes_parciales,
+        reintentos_sin_edicion: turno.reintentos_sin_edicion,
         herramientas: turno.herramientas(),
     }
 }
@@ -172,6 +180,7 @@ mod tests {
         let mut t = TelemetriaTurno::nuevo();
         t.registrar_uso("todo", true, 3);
         t.registrar_denegacion();
+        t.registrar_reintento_sin_edicion();
         let ev = construir_evento(Uuid::nil(), "respuesta_final", 2, &t);
         let json = serde_json::to_value(&ev).unwrap();
         assert_eq!(json["tipo"], "telemetria");
@@ -179,6 +188,7 @@ mod tests {
         assert_eq!(json["compactaciones"], 2);
         assert_eq!(json["denegaciones"], 1);
         assert_eq!(json["subagentes_parciales"], 0);
+        assert_eq!(json["reintentos_sin_edicion"], 1);
         assert_eq!(json["herramientas"][0]["tool"], "todo");
         assert_eq!(json["herramientas"][0]["usos"], 1);
         assert_eq!(json["herramientas"][0]["fallos"], 0);

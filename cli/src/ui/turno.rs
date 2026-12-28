@@ -285,6 +285,7 @@ pub fn salida_json(salida: &crate::run::SalidaTurno) -> String {
         "texto": &salida.texto,
         "tools": &salida.tools,
         "ok": salida.ok,
+        "reintentos_sin_edicion": salida.reintentos_sin_edicion,
         "uso": {
             "tokens_prompt": salida.uso.tokens_prompt,
             "tokens_complecion": salida.uso.tokens_complecion,
@@ -306,6 +307,7 @@ mod pruebas_json {
             texto: "hola".into(),
             tools: vec!["file_read".into()],
             ok: true,
+            reintentos_sin_edicion: 1,
             uso: UsoTurno {
                 tokens_prompt: 10,
                 tokens_complecion: 2,
@@ -320,5 +322,6 @@ mod pruebas_json {
         assert_eq!(v["uso"]["tokens_cache"], 5);
         assert_eq!(v["uso"]["cache_ratio"], 0.5);
         assert_eq!(v["uso"]["llamadas"], 1);
+        assert_eq!(v["reintentos_sin_edicion"], 1);
     }
 }

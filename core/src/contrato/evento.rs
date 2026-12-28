@@ -197,6 +197,11 @@ pub enum AgenteEvento {
         /// Subagentes cerrados como parciales (presupuesto agotado) en el
         /// turno.
         subagentes_parciales: u32,
+        /// [V53] Reintentos de la guarda de cierre sin edición (V44) en el
+        /// turno: 1 si el modelo cerró aplazando el trabajo sin editar y el
+        /// runtime le pidió aplicarlo. Aditivo (serde default).
+        #[serde(default)]
+        reintentos_sin_edicion: u32,
         herramientas: Vec<TelemetriaTool>,
     },
     /// Error del turno (mensaje presentable, sin detalles internos).

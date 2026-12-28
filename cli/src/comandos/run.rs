@@ -101,6 +101,8 @@ pub struct SalidaTurno {
     pub ok: bool,
     /// Uso real del turno (suma de los eventos `Usage`).
     pub uso: UsoTurno,
+    /// [V53] Reintentos de la guarda de cierre sin edición (V44) en el turno.
+    pub reintentos_sin_edicion: u32,
 }
 
 /// Harness compartido del CLI (run/chat/tui): runtime del núcleo con la misma
@@ -500,6 +502,7 @@ pub async fn ejecutar_turno_run(
     let mut tools = Vec::new();
     let mut ok = true;
     let mut uso = UsoTurno::default();
+    let mut reintentos_sin_edicion = 0u32;
     while let Some(evento) = rx.recv().await {
         match evento {
             AgenteEvento::Token { texto: t } => texto.push_str(&t),
@@ -513,6 +516,10 @@ pub async fn ejecutar_turno_run(
                 ..
             } if provider.is_some() => uso.sumar(tokens_prompt, tokens_complecion),
             AgenteEvento::UsageCache { tokens_cache } => uso.sumar_cache(tokens_cache),
+            AgenteEvento::Telemetria {
+                reintentos_sin_edicion: n,
+                ..
+            } => reintentos_sin_edicion = n,
             AgenteEvento::Error { mensaje: m, .. } => {
                 eprintln!("[glory-harness] error: {m}");
                 ok = false;
@@ -546,6 +553,7 @@ pub async fn ejecutar_turno_run(
                 tools,
                 ok,
                 uso,
+                reintentos_sin_edicion,
             })
         }
         // El runtime propaga errores de proveedor/red con `?`; sean o no
@@ -591,6 +599,12 @@ pub async fn run(prompt: Option<String>, opciones: OpcionesRun, json: bool) -> s
                 salida.uso.cache_ratio() * 100.0,
                 salida.uso.llamadas
             );
+            if salida.reintentos_sin_edicion > 0 {
+                eprintln!(
+                    "[glory-harness] guarda: {} reintento(s) por cierre sin edición",
+                    salida.reintentos_sin_edicion
+                );
+            }
             if json {
                 println!("{}", salida_json(&salida));
             } else if salida.ok {
