@@ -26,7 +26,7 @@
   3. **Implementar y probar a coste $0:** pruebas deterministas de lo tocado (tools, doom-loop, errores, compactación, hooks/sentinela, TUI con fixtures) y `sentinela check` solo sobre lo tocado.
   4. **Verificar impacto:** re-medir el mismo escenario antes vs después. Si tocó prompts, loop, tools o `sentinela`, correr el canario vigente (`canario-v2`, 6 tareas difíciles de `bench-v2`). Si empeora otro eje o falla el criterio, revertir o ajustar antes de cerrar.
   5. **Cerrar y afinar:** anotar commit y deltas en §5 de la bitácora (compactando al superar ~35 vueltas para mantenerla `<= 600` líneas), actualizar §3/§4, empujar a `origin/main` y registrar cualquier fallo real nuevo como candidato de `bench-v(K+1)`.
-- **Hito de contraste (obligatorio cada 8 vueltas; próximo `V50`, …):**
+- **Hito de contraste (obligatorio cada 8 vueltas; próximo `V58`, …):**
   1. **Sincronizar `vendor/sentinela-core` y medir el bench vigente (`bench-v2` + `jcode-bench` + rendimiento PTY/RAM daemon):** actualizar `vendor/sentinela-core` desde `../sentinela/crates/sentinela-core` (anotando commit en `vendor/sentinela-core/ORIGEN.md`), correr `glory-harness` base, `glory-harness + sentinela` (A/B) y las referencias (`opencode`, `mini-swe-agent`, `jcode`) con el mismo modelo (y un 2.º modelo gratis para control de sobreajuste), regenerar `docs/bench/index.html` y actualizar la tabla §3.
   2. **Auditar dificultad, metodología y evolución del examen:** `bench-v2` está completo (30/30; calibración `opencode-go` **18/30 (60 %)** en `V35`), así que sus 30 tareas no se editan y solo se aplica poda («entra una mejor, sale una inútil») al promover `bench-v3`. Validar hermeticidad de tests ocultos post-run y revisar benches públicos recientes.
   3. **Revisión estructural:** `sentinela check --all`, `sentinela problemas --proyecto glory-harness`, deuda acumulada, sesiones largas, desbloqueo de `close` pendientes con la suite completa y arquitectura.
@@ -36,14 +36,14 @@
 
 ## Siguiente bloque
 
-El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), bajo la skill `bucle-mejora`); detalle en §5 de la bitácora. `V42` (hito de contraste) sincronizó `vendor/sentinela-core` a V57 (`894db34`) en `8775ade`, midió PTY/RAM daemon, canario-v2 **3/6**, A/B sentinela hy4-flash (ON 2/6 vs OFF 3/6), `jcode-bench` utf16 **+0,1291** en `c69a8fd`; `V43` hizo perezoso el harness durable de `chat --tui` (PSS 11,4 → 7,4 MiB) en `7f10ea7`; `V44` añadió la guarda de cierre sin edición en `7fe5953`; `V45` sustituyó `chrono-tz` por `jiff` (TUI **6,1 MiB** de PSS, primer frame 3,4 ms, primera entrada 0,9 ms; jcode 6,95 MiB ✓) en `2dab0bd`/`049a859`; `V46` añadió `session list --todas` (todos los usuarios + huérfanas con conteo de mensajes/turnos) en `62410a8`; `V47` mostró la caché en la barra de estado de la TUI en `f3be9bc`. `V48` pintó `/ayuda` como bloque completo en `817f1a9`. `V49` limpió la conversación visible con `/nuevo` en `7c29a91`.
+El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), bajo la skill `bucle-mejora`); detalle en §5 de la bitácora. `V42` (hito de contraste) sincronizó `vendor/sentinela-core` a V57 (`894db34`) en `8775ade`, midió PTY/RAM daemon, canario-v2 **3/6**, A/B sentinela hy4-flash (ON 2/6 vs OFF 3/6), `jcode-bench` utf16 **+0,1291** en `c69a8fd`; `V43` hizo perezoso el harness durable de `chat --tui` (PSS 11,4 → 7,4 MiB) en `7f10ea7`; `V44` añadió la guarda de cierre sin edición en `7fe5953`; `V45` sustituyó `chrono-tz` por `jiff` (TUI **6,1 MiB** de PSS, primer frame 3,4 ms, primera entrada 0,9 ms; jcode 6,95 MiB ✓) en `2dab0bd`/`049a859`; `V46` añadió `session list --todas` (todos los usuarios + huérfanas con conteo de mensajes/turnos) en `62410a8`; `V47` mostró la caché en la barra de estado de la TUI en `f3be9bc`. `V48` pintó `/ayuda` como bloque completo en `817f1a9`. `V49` limpió la conversación visible con `/nuevo` en `7c29a91`. `V50` (hito) verificó `sentinela-core` = V57, PTY 4,5 ms/1,2 ms/6,1 MiB, daemon 0,02/0,14 MiB, `bench-v2` **16/30** (V35 18/30), `jcode-bench` utf16 **+0,2644** y regeneró la página.
 
-Siguiente bloque (`V50`, hito de contraste):
-1. **Recalibrar `bench-v2` 30/30 con el binario V45** (V35 sigue en 18/30) y `canario-v2` (3/6 en V42, 91,4 % de caché) antes del hito `V50`.
-2. **`paridad-tui` (2 vueltas cada 6):** siguiente brecha visual real verificada en PTY/fixtures.
-3. **Cola viva §4:** `jcode-bench` `float-print`/`json-unescape` con timeout mayor; verificación real de la guarda V44; `coste`/`rendimiento`/`ejecucion` según balance.
+Siguiente bloque (`V51`):
+1. **`paridad-tui` (2 vueltas cada 6):** siguiente brecha visual real en PTY/fixtures.
+2. **`bench-v2`:** vigilar 18/30 → 16/30 (varianza / prefijo V40); recalibrar con `--n 3` y 2.º modelo (Groq).
+3. **Cola viva §4:** `jcode-bench` `float-print`/`json-unescape` con timeout mayor; guarda V44; `coste`/`rendimiento`/`ejecucion` según balance.
 
-Siguiente: `V50` (hito de contraste).
+Siguiente: `V51`.
 
 ## Pendientes
 
