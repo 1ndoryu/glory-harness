@@ -63,6 +63,11 @@ pub(crate) struct EstadoTurno {
     /// [V28] Último contenido escrito/parcheado por ruta en este turno, para
     /// el aviso opcional `Pre-Done` de `sentinela-core`.
     pub(crate) archivos_tocados: std::collections::BTreeMap<String, String>,
+    /// [V53] Una tool de edición (`file_write`/`file_patch`) quedó pendiente
+    /// de aprobación o denegada en el turno: el modelo no pudo editar por
+    /// política, así que la guarda de cierre sin edición (V44) no debe
+    /// reintentar (pedir confirmación es lo correcto en ese caso).
+    pub(crate) edicion_bloqueada: bool,
 }
 
 impl EstadoTurno {
@@ -101,6 +106,7 @@ impl EstadoTurno {
             sesion_llm,
             doom_loop: DoomLoopEstado::default(),
             archivos_tocados: std::collections::BTreeMap::new(),
+            edicion_bloqueada: false,
         }
     }
 }

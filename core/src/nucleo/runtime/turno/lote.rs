@@ -49,6 +49,13 @@ impl AgentRuntime {
             if ok {
                 self.registrar_archivo_tocado(estado, call);
             }
+            /* [V53] Edición bloqueada por política (aprobación pendiente o
+             * denegada): la guarda de cierre sin edición no debe disparar. */
+            if matches!(call.nombre.as_str(), "file_write" | "file_patch")
+                && (resultado.contains("REQUIERE APROBACIÓN") || resultado.contains("DENEGADA"))
+            {
+                estado.edicion_bloqueada = true;
+            }
             let firma = firma_tool(&call.nombre, &call.argumentos);
             acciones.push(observar_tool(
                 &mut estado.doom_loop,
@@ -69,10 +76,16 @@ fn resultado_ultima_tool(estado: &EstadoTurno) -> (bool, String) {
     let Some(m) = estado.mensajes.last() else {
         return (false, String::new());
     };
+    /* [V53] Una tool que pide aprobación y no se ejecutó no es un éxito: si
+     * contara como tal, `registrar_archivo_tocado` marcaría el archivo como
+     * editado y la guarda de cierre sin edición (V44) no dispararía cuando el
+     * modelo cierra pidiendo confirmación tras un `file_patch` bloqueado. */
     let ok = m.role == "tool"
         && matches!(
             &m.content,
-            Value::String(s) if !s.contains("(ERROR)") && !s.contains("DENEGADA")
+            Value::String(s) if !s.contains("(ERROR)")
+                && !s.contains("DENEGADA")
+                && !s.contains("REQUIERE APROBACIÓN")
         );
     let resultado = match &m.content {
         Value::String(s) => s.clone(),
@@ -106,5 +119,32 @@ async fn aplicar_accion_doom_loop(
                 .await;
             Some(PasoIteracion::DoomLoop)
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn estado_con_tool(contenido: &str) -> EstadoTurno {
+        let mut estado =
+            EstadoTurno::nuevo("sistema".into(), vec![], "peticion".into(), Uuid::nil());
+        estado.mensajes.push(AiMessage::texto("tool", contenido));
+        estado
+    }
+
+    #[test]
+    fn resultado_ultima_tool_no_cuenta_aprobacion_pendiente_como_exito() {
+        let pendiente = estado_con_tool(
+            "[file_patch REQUIERE APROBACIÓN DEL USUARIO] La acción no se ejecutó; explica al usuario qué se hará y pide confirmación.",
+        );
+        assert!(
+            !resultado_ultima_tool(&pendiente).0,
+            "sin aprobación no hubo edición (V53)"
+        );
+        let denegada = estado_con_tool("[file_patch DENEGADA (denegada_por_usuario)] no");
+        assert!(!resultado_ultima_tool(&denegada).0);
+        let ok = estado_con_tool("parche aplicado en scripts/bench/jcode_bench.py");
+        assert!(resultado_ultima_tool(&ok).0);
     }
 }

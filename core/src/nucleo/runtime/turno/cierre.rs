@@ -50,7 +50,7 @@ impl AgentRuntime {
         if let Some(aviso) = decidir_reintento_sin_edicion(
             &guardas,
             estado.ya_reintentado_sin_edicion,
-            !estado.archivos_tocados.is_empty(),
+            !estado.archivos_tocados.is_empty() || estado.edicion_bloqueada,
             permite_edicion,
             &ultimo_contenido,
             &peticion,
@@ -204,6 +204,24 @@ mod pruebas {
             .expect("paso");
         assert!(matches!(paso, PasoIteracion::FinalizarTurno));
         assert!(estado.respuesta_final.is_some());
+    }
+
+    #[tokio::test]
+    async fn cierre_con_edicion_bloqueada_por_aprobacion_no_reintenta() {
+        /* [V53] `file_patch` pidió aprobación y no se ejecutó: el modelo cierra
+         * preguntando «¿Confirmas los cambios?» y la guarda no debe reintentar
+         * (pedir confirmación es lo correcto cuando la política bloquea). */
+        let runtime = runtime_de_prueba("predeterminado");
+        let mut estado = estado_con("Añade --ref a jcode_bench.py");
+        estado.edicion_bloqueada = true;
+        let (tx, _rx) = mpsc::channel::<AgenteEvento>(16);
+        let texto = "Voy a modificar jcode_bench.py. ¿Confirmas los cambios?";
+        let paso = runtime
+            .gestionar_respuesta_final(&mut estado, texto.into(), 0, 0, 0, &tx)
+            .await
+            .expect("paso");
+        assert!(matches!(paso, PasoIteracion::FinalizarTurno));
+        assert_eq!(runtime.telemetria().reintentos_sin_edicion, 0);
     }
 
     #[tokio::test]
