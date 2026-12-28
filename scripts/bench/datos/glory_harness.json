@@ -2,11 +2,11 @@
   "fecha": "2026-12-26",
   "ram_sesion_adicional_mib": {
     "headless": 0.02,
-    "interactiva": 11.4,
-    "nota": "V42 (2026-12-27, Linux colab-1, release): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 7 939−7 788 KB / 9 ≈ 0.02 MiB; desde 0: 0.13 MiB); interactiva = PSS real de un proceso `chat --tui` en reposo medido en PTY (11.4 MiB, mediana de 5; V38 12.2 MiB). jcode mide PSS de daemon; interactiva no es directamente comparable."
+    "interactiva": 7.4,
+    "nota": "V43 (2026-12-27, Linux colab-1, release): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 7 939−7 788 KB / 9 ≈ 0.02 MiB; desde 0: 0.13 MiB); interactiva = PSS real de un proceso `chat --tui` en reposo medido en PTY (7.4 MiB, mediana de 5; V42 11.4 MiB, V38 12.2 MiB; harness durable perezoso en V43). jcode mide PSS de daemon; interactiva no es directamente comparable."
   },
-  "tiempo_primera_entrada_ms": 1.1,
-  "tiempo_primer_frame_ms": 7.4,
+  "tiempo_primera_entrada_ms": 0.9,
+  "tiempo_primer_frame_ms": 5.1,
   "arranque_cli_ms": 3,
   "arranque_jcode_ms": 9,
   "arranque_nota": "V29: mediana de 3 de `--version` en Linux (colab-1, release); jcode 9 ms en el mismo entorno (publicado 11 ms).",
@@ -62,8 +62,8 @@
   },
   "confidence_stepping": null,
   "hill_climbable_goals": null,
-  "tiempo_primera_entrada_nota": "V42 PTY (Linux colab-1, release, mediana de 5): primer frame 7.4 ms + eco de primera tecla 1.1 ms ≈ 8.5 ms; jcode publicado 48.7 ms usa time-to-first-input, no directamente comparable.",
-  "tiempo_primer_frame_nota": "V42 PTY (Linux colab-1, release, mediana de 5): primer byte/frame 7.4 ms; jcode medido en el mismo PTY 9.1 ms (publicado 14.0 ms).",
+  "tiempo_primera_entrada_nota": "V43 PTY (Linux colab-1, release, mediana de 5): primer frame 5.1 ms + eco de primera tecla 0.9 ms ≈ 6.0 ms; jcode publicado 48.7 ms usa time-to-first-input, no directamente comparable.",
+  "tiempo_primer_frame_nota": "V43 PTY (Linux colab-1, release, mediana de 5): primer byte/frame 5.1 ms; jcode medido en el mismo PTY 9.1 ms (publicado 14.0 ms).",
   "daemon_v29": {
     "fecha": "2026-12-26",
     "metodo": "PSS/RSS de /proc/<pid> con 0, 1 y 10 sesiones `sesion_abrir` en `glory-harness daemon` (Linux colab-1, release)",
@@ -250,6 +250,17 @@
       "frames_ok": 5,
       "ecos_ok": 5,
       "pss_mib": 11.4
+    }
+  },
+  "pty_v43": {
+    "fecha": "2026-12-27",
+    "metodo": "PTY 120x40, mediana de 5 en Linux colab-1, release; primer byte/frame, eco de primera tecla `x` y PSS de /proc/<pid>/smaps_rollup; harness durable perezoso en `chat --tui` (V43)",
+    "glory_harness": {
+      "primer_frame_ms": 5.1,
+      "primera_entrada_ms": 0.9,
+      "frames_ok": 5,
+      "ecos_ok": 5,
+      "pss_mib": 7.4
     }
   },
   "daemon_v42": {
