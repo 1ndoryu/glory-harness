@@ -15,10 +15,12 @@ serde_json = "1"
 tokio = { version = "1", features = ["sync", "time", "rt-multi-thread", "macros", "process", "io-util"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
-# [119A-6 F2] Zonas IANA puras Rust (sin deps de sistema, como rusqlite
-# bundled/rustls): la programación vive en su zona y solo se canonicaliza a
-# UTC al calcular la próxima ejecución (deriva con el DST, ver C2 del plan).
-chrono-tz = { version = "0.10", features = ["serde"] }
+# [V45] Zonas IANA con jiff (tzdb del sistema en Unix, embebida y comprimida
+# en Windows): sustituye a chrono-tz, cuyas tablas estáticas de transiciones
+# añadían ~29 700 relocaciones y ~1,7 MB de PSS a cualquier binario que
+# enlazara core. La programación vive en su zona y solo se canonicaliza a UTC
+# al calcular la próxima ejecución (deriva con el DST, ver C2 del plan).
+jiff = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 tracing = "0.1"
 futures-util = { version = "0.3", features = ["sink"] }

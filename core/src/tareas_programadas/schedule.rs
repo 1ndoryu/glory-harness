@@ -19,7 +19,6 @@
 //! vence (solo `schedule run <id>` la ejecuta).
 
 use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
@@ -80,53 +79,18 @@ pub struct ScheduleTarea {
     /// Normalizada en `nueva`: "" (manual), RFC3339 (una_vez),
     /// `cada{N}min|h|d` (intervalo) o cron v2 completo (resto).
     pub expresion: String,
-    pub zona_horaria: Tz,
+    /// Nombre IANA canónico validado en `nueva` (p. ej. `Europe/Madrid` o
+    /// `UTC`); se resuelve con `jiff` al calcular la próxima ejecución.
+    pub zona_horaria: String,
 }
 
 impl ScheduleTarea {
     /// Construye y valida (zona IANA fail-closed; expresión según clase).
     pub fn nueva(clase: ClaseTarea, expresion: &str, zona: &str) -> Result<Self> {
-        let zona_horaria: Tz = zona.parse().map_err(|_| {
-            Error::Validacion(format!(
-                "zona horaria desconocida '{zona}' (usa un nombre IANA como 'Europe/Madrid' o 'UTC')"
-            ))
-        })?;
-        let expresion = expresion.trim();
-        let normalizada = match clase {
-            ClaseTarea::Manual => {
-                if !expresion.is_empty() {
-                    return Err(Error::Validacion(
-                        "la programación 'manual' no lleva expresión".into(),
-                    ));
-                }
-                String::new()
-            }
-            ClaseTarea::UnaVez => {
-                DateTime::parse_from_rfc3339(expresion).map_err(|_| {
-                    Error::Validacion(format!(
-                        "una_vez exige fecha RFC3339 con offset (p. ej. '2026-09-12T09:00:00+02:00'), no '{expresion}'"
-                    ))
-                })?;
-                expresion.to_string()
-            }
-            ClaseTarea::Intervalo => {
-                let minusculas = expresion.to_ascii_lowercase();
-                scheduler::validar_intervalo(&minusculas)?;
-                minusculas
-            }
-            ClaseTarea::Diario => cron_desde_hora_o_cron(expresion, "*", false)?,
-            ClaseTarea::EntreSemana => cron_desde_hora_o_cron(expresion, "1-5", false)?,
-            ClaseTarea::Semanal => cron_desde_hora_o_cron(expresion, "", true)?,
-            ClaseTarea::Cron => {
-                let minusculas = expresion.to_ascii_lowercase();
-                scheduler::validar_cron_v2(&minusculas)?;
-                minusculas
-            }
-        };
         Ok(Self {
             clase,
-            expresion: normalizada,
-            zona_horaria,
+            expresion: normalizar_expresion(clase, expresion.trim())?,
+            zona_horaria: zona_iana(zona)?,
         })
     }
 
@@ -153,13 +117,13 @@ impl ScheduleTarea {
     #[must_use]
     pub fn texto(&self) -> String {
         if self.expresion.is_empty() {
-            format!("{}@{}", self.clase.nombre(), self.zona_horaria.name())
+            format!("{}@{}", self.clase.nombre(), self.zona_horaria)
         } else {
             format!(
                 "{}:{}@{}",
                 self.clase.nombre(),
                 self.expresion,
-                self.zona_horaria.name()
+                self.zona_horaria
             )
         }
     }
@@ -183,12 +147,65 @@ impl ScheduleTarea {
             | ClaseTarea::EntreSemana
             | ClaseTarea::Semanal
             | ClaseTarea::Cron => {
-                let local = desde.with_timezone(&self.zona_horaria);
-                let siguiente = scheduler::proxima_cron_v2(&self.expresion, local)?;
-                Ok(Some(siguiente.with_timezone(&Utc)))
+                let zona = jiff::tz::TimeZone::get(&self.zona_horaria)
+                    .map_err(|_| zona_desconocida(&self.zona_horaria))?;
+                let siguiente = scheduler::proxima_cron_v2_en_zona(&self.expresion, desde, &zona)?;
+                Ok(Some(siguiente))
             }
         }
     }
+}
+
+/// Normaliza la expresión según la clase (fail-closed).
+fn normalizar_expresion(clase: ClaseTarea, expresion: &str) -> Result<String> {
+    match clase {
+        ClaseTarea::Manual => {
+            if !expresion.is_empty() {
+                return Err(Error::Validacion(
+                    "la programación 'manual' no lleva expresión".into(),
+                ));
+            }
+            Ok(String::new())
+        }
+        ClaseTarea::UnaVez => {
+            DateTime::parse_from_rfc3339(expresion).map_err(|_| {
+                Error::Validacion(format!(
+                    "una_vez exige fecha RFC3339 con offset (p. ej. '2026-09-12T09:00:00+02:00'), no '{expresion}'"
+                ))
+            })?;
+            Ok(expresion.to_string())
+        }
+        ClaseTarea::Intervalo => {
+            let minusculas = expresion.to_ascii_lowercase();
+            scheduler::validar_intervalo(&minusculas)?;
+            Ok(minusculas)
+        }
+        ClaseTarea::Diario => cron_desde_hora_o_cron(expresion, "*", false),
+        ClaseTarea::EntreSemana => cron_desde_hora_o_cron(expresion, "1-5", false),
+        ClaseTarea::Semanal => cron_desde_hora_o_cron(expresion, "", true),
+        ClaseTarea::Cron => {
+            let minusculas = expresion.to_ascii_lowercase();
+            scheduler::validar_cron_v2(&minusculas)?;
+            Ok(minusculas)
+        }
+    }
+}
+
+/// Error uniforme de zona IANA desconocida (fail-closed en creación y al
+/// resolver una programación ya guardada).
+fn zona_desconocida(zona: &str) -> Error {
+    Error::Validacion(format!(
+        "zona horaria desconocida '{zona}' (usa un nombre IANA como 'Europe/Madrid' o 'UTC')"
+    ))
+}
+
+/// Valida una zona IANA y devuelve su nombre canónico (`utc` → `UTC`).
+fn zona_iana(zona: &str) -> Result<String> {
+    let tz = jiff::tz::TimeZone::get(zona).map_err(|_| zona_desconocida(zona))?;
+    if tz.is_unknown() {
+        return Err(zona_desconocida(zona));
+    }
+    Ok(tz.iana_name().unwrap_or("UTC").to_string())
 }
 
 /// `M H` → `M H * * <dow>` validado contra el subconjunto v2.
@@ -282,6 +299,31 @@ mod tests {
         let err = ScheduleTarea::nueva(ClaseTarea::Diario, "0 9", "Atlantida/NoExiste")
             .expect_err("zona inválida");
         assert!(err.to_string().contains("zona horaria desconocida"));
+    }
+
+    #[test]
+    fn zona_se_canonicaliza_y_serializa_como_texto() {
+        let s = ScheduleTarea::nueva(ClaseTarea::Diario, "0 9", "utc").expect("válido");
+        assert_eq!(s.zona_horaria, "UTC", "jiff canonicaliza la zona");
+        assert_eq!(s.texto(), "diario:0 9 * * *@UTC");
+        let json = serde_json::to_value(&s).expect("json");
+        assert_eq!(json["zona_horaria"], "UTC");
+        let otra: ScheduleTarea = serde_json::from_value(json).expect("reverso");
+        assert_eq!(otra, s);
+    }
+
+    #[test]
+    fn diario_salta_la_hora_inexistente_del_cambio_de_hora() {
+        // 29-03-2026: en Madrid 02:00 CET salta a 03:00 CEST; las 02:30 no
+        // existen ese día, así que la diaria de 02:30 cae el 30-03 (00:30 UTC).
+        let s = ScheduleTarea::nueva(ClaseTarea::Diario, "30 2", "Europe/Madrid").expect("válido");
+        let desde = Utc.with_ymd_and_hms(2026, 3, 28, 12, 0, 0).unwrap();
+        let prox = s.proxima(desde).expect("proxima").expect("futura");
+        assert_eq!(
+            prox,
+            Utc.with_ymd_and_hms(2026, 3, 30, 0, 30, 0).unwrap(),
+            "el día del salto no hay 02:30 local; la próxima es el lunes 30"
+        );
     }
 
     #[test]

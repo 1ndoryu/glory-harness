@@ -68,71 +68,92 @@ where
         if !persistencia.tarea_tomar(tarea.id).await? {
             continue;
         }
-
-        match ejecutar_tarea(tarea.clone(), ahora).await {
-            Ok(resumen) => {
-                tracing::info!(tarea = %tarea.id, nombre = %tarea.nombre, "tarea programada ejecutada");
-                persistencia
-                    .tarea_finalizar(tarea.id, true, Some(&resumen))
-                    .await?;
-                /* [119A-6 F2] Reprogramación tz-aware desde `programacion`
-                 * (`ScheduleTarea::proxima`): `manual` y `una_vez` no repiten
-                 * (None). Sin `programacion` (fila legacy) se cae al `tipo` +
-                 * `cron_expr` heredados. Una programación corrupta NO aborta
-                 * el ciclo (fail-closed por tarea: se finaliza como fallo con
-                 * el motivo y se sigue con las hermanas, igual que
-                 * `cron::ejecutar_lista`). */
-                let proxima = match tarea.programacion.as_deref() {
-                    Some(texto) => {
-                        match crate::tareas_programadas::schedule::ScheduleTarea::parse(
-                            texto,
-                        ) {
-                            Ok(schedule) => match schedule.proxima(ahora) {
-                                Ok(prox) => prox,
-                                Err(e) => {
-                                    let motivo = format!(
-                                        "programación inválida: '{texto}' ({e}; tarea no ejecutada)"
-                                    );
-                                    persistencia
-                                        .tarea_finalizar(tarea.id, false, Some(&motivo))
-                                        .await?;
-                                    continue;
-                                }
-                            },
-                            Err(e) => {
-                                let motivo = format!(
-                                    "programación inválida: '{texto}' ({e}; tarea no ejecutada)"
-                                );
-                                persistencia
-                                    .tarea_finalizar(tarea.id, false, Some(&motivo))
-                                    .await?;
-                                continue;
-                            }
-                        }
-                    }
-                    None => {
-                        if tarea.tipo == "recurrente" {
-                            let expr = tarea.cron_expr.as_deref().unwrap_or("diario");
-                            Some(proxima_ejecucion(expr, ahora)?)
-                        } else {
-                            None
-                        }
-                    }
-                };
-                persistencia
-                    .tarea_reprogramar(tarea.id, tarea.user_id, proxima)
-                    .await?;
-                ejecutadas += 1;
-            }
-            Err(error) => {
-                tracing::warn!(tarea = %tarea.id, nombre = %tarea.nombre, %error, "tarea programada falló");
-                persistencia
-                    .tarea_finalizar(tarea.id, false, Some(&format!("Error: {error}")))
-                    .await?;
-            }
+        if ejecutar_una(persistencia, &ejecutar_tarea, &tarea, ahora).await? {
+            ejecutadas += 1;
         }
     }
     Ok(ejecutadas)
+}
+
+/// Ejecuta una tarea ya tomada, la finaliza y la reprograma si corresponde.
+/// Devuelve `true` si cuenta como ejecutada (la programación corrupta no).
+async fn ejecutar_una<E, R, Fut>(
+    persistencia: &E,
+    ejecutar_tarea: &R,
+    tarea: &TareaProgramadaPendiente,
+    ahora: DateTime<Utc>,
+) -> Result<bool>
+where
+    E: AgentPersistence + ?Sized,
+    R: Fn(TareaProgramadaPendiente, DateTime<Utc>) -> Fut,
+    Fut: Future<Output = Result<String>>,
+{
+    match ejecutar_tarea(tarea.clone(), ahora).await {
+        Ok(resumen) => {
+            tracing::info!(tarea = %tarea.id, nombre = %tarea.nombre, "tarea programada ejecutada");
+            persistencia
+                .tarea_finalizar(tarea.id, true, Some(&resumen))
+                .await?;
+            let ProximaTarea::Reprogramar(proxima) =
+                proxima_tras_ejecutar(persistencia, tarea, ahora).await?
+            else {
+                return Ok(false);
+            };
+            persistencia
+                .tarea_reprogramar(tarea.id, tarea.user_id, proxima)
+                .await?;
+            Ok(true)
+        }
+        Err(error) => {
+            tracing::warn!(tarea = %tarea.id, nombre = %tarea.nombre, %error, "tarea programada falló");
+            persistencia
+                .tarea_finalizar(tarea.id, false, Some(&format!("Error: {error}")))
+                .await?;
+            Ok(false)
+        }
+    }
+}
+
+/// Qué hacer con una tarea ya ejecutada según su próxima ejecución.
+enum ProximaTarea {
+    /// Reprogramar con esta próxima ejecución (`None` = no repite).
+    Reprogramar(Option<DateTime<Utc>>),
+    /// Programación corrupta: ya se finalizó como fallo y no se reprograma.
+    Descartada,
+}
+
+/// [119A-6 F2] Reprogramación tz-aware desde `programacion`
+/// (`ScheduleTarea::proxima`): `manual` y `una_vez` no repiten (None). Sin
+/// `programacion` (fila legacy) se cae al `tipo` + `cron_expr` heredados. Una
+/// programación corrupta NO aborta el ciclo (fail-closed por tarea: se
+/// finaliza como fallo con el motivo y se sigue con las hermanas, igual que
+/// `cron::ejecutar_lista`).
+async fn proxima_tras_ejecutar<E: AgentPersistence + ?Sized>(
+    persistencia: &E,
+    tarea: &TareaProgramadaPendiente,
+    ahora: DateTime<Utc>,
+) -> Result<ProximaTarea> {
+    let Some(texto) = tarea.programacion.as_deref() else {
+        if tarea.tipo != "recurrente" {
+            return Ok(ProximaTarea::Reprogramar(None));
+        }
+        let expr = tarea.cron_expr.as_deref().unwrap_or("diario");
+        return Ok(ProximaTarea::Reprogramar(Some(proxima_ejecucion(
+            expr, ahora,
+        )?)));
+    };
+    let calculo = crate::tareas_programadas::schedule::ScheduleTarea::parse(texto)
+        .and_then(|schedule| schedule.proxima(ahora));
+    match calculo {
+        Ok(proxima) => Ok(ProximaTarea::Reprogramar(proxima)),
+        Err(e) => {
+            let motivo = format!("programación inválida: '{texto}' ({e}; tarea no ejecutada)");
+            persistencia
+                .tarea_finalizar(tarea.id, false, Some(&motivo))
+                .await?;
+            Ok(ProximaTarea::Descartada)
+        }
+    }
 }
 
 /// Calcula la próxima ejecución para los formatos de cron_expr:
@@ -205,17 +226,14 @@ pub fn validar_intervalo(expr: &str) -> Result<()> {
 }
 
 /// Próxima ocurrencia de un cron v2 `M H * * DOW` estrictamente posterior a
-/// `desde`. Búsqueda minuto a minuto con horizonte de 8 días (una tarea
-/// semanal siempre cae dentro); si no encaja, error claro en vez de silencio.
-///
-/// [119A-6 F2] `DOW` admite `*`, un día (`0`-`7`, 0 y 7 = domingo), rangos
-/// (`1-5`) y listas (`1,3,5` o mezcla `1-3,5`). Genérica sobre
-/// `TimeZone` para que `ScheduleTarea` calcule en la zona de la tarea y solo
-/// canonicalice a UTC al final (deriva con el DST, C2).
-pub fn proxima_cron_v2<Tz: chrono::TimeZone>(
-    expr: &str,
-    desde: DateTime<Tz>,
-) -> Result<DateTime<Tz>> {
+/// `desde`, evaluando minuto/hora/día-de-semana con `local_de` (instante UTC
+/// → `(minuto, hora, día de semana 0=domingo)`). Búsqueda minuto a minuto con
+/// horizonte de 8 días (una tarea semanal siempre cae dentro); si no encaja,
+/// error claro en vez de silencio.
+fn proxima_cron_v2_con<F>(expr: &str, desde: DateTime<Utc>, local_de: F) -> Result<DateTime<Utc>>
+where
+    F: Fn(DateTime<Utc>) -> Result<(u32, u32, u32)>,
+{
     let expr = expr.trim().to_ascii_lowercase();
     let campos: Vec<&str> = expr.split_whitespace().collect();
     if campos.len() != 5 {
@@ -237,9 +255,9 @@ pub fn proxima_cron_v2<Tz: chrono::TimeZone>(
     /* 8 días × 24 h × 60 min: cota superior para cualquier dow fijo. */
     let horizonte_minutos: u32 = 8 * 24 * 60;
     for _ in 0..horizonte_minutos {
-        let dia_semana = candidato.weekday().num_days_from_sunday();
-        let coincide = min.is_none_or(|m| candidato.minute() == m)
-            && hor.is_none_or(|h| candidato.hour() == h)
+        let (m, h, dia_semana) = local_de(candidato)?;
+        let coincide = min.is_none_or(|v| m == v)
+            && hor.is_none_or(|v| h == v)
             && dows.as_ref().is_none_or(|ds| ds.contains(&dia_semana));
         if coincide {
             return Ok(candidato);
@@ -249,6 +267,50 @@ pub fn proxima_cron_v2<Tz: chrono::TimeZone>(
     Err(Error::Validacion(format!(
         "cron v2 sin ocurrencia en el horizonte de 8 días: '{expr}'"
     )))
+}
+
+/// Próxima ocurrencia de un cron v2 en una zona `chrono` (genérica; la usa
+/// `proxima_ejecucion` con UTC y sirve a cualquier `TimeZone` de chrono).
+///
+/// [119A-6 F2] `DOW` admite `*`, un día (`0`-`7`, 0 y 7 = domingo), rangos
+/// (`1-5`) y listas (`1,3,5` o mezcla `1-3,5`).
+pub fn proxima_cron_v2<Tz: chrono::TimeZone>(
+    expr: &str,
+    desde: DateTime<Tz>,
+) -> Result<DateTime<Tz>> {
+    let zona = desde.timezone();
+    let utc = proxima_cron_v2_con(expr, desde.with_timezone(&Utc), |instante| {
+        let local = instante.with_timezone(&zona);
+        Ok((
+            local.minute(),
+            local.hour(),
+            local.weekday().num_days_from_sunday(),
+        ))
+    })?;
+    Ok(utc.with_timezone(&zona))
+}
+
+/// Próxima ocurrencia de un cron v2 en una zona IANA de `jiff` (la que usa
+/// `ScheduleTarea`): el cálculo avanza sobre instantes UTC y la hora local
+/// sale de la tzdb, así el DST se respeta sin tablas estáticas en el binario.
+pub fn proxima_cron_v2_en_zona(
+    expr: &str,
+    desde: DateTime<Utc>,
+    zona: &jiff::tz::TimeZone,
+) -> Result<DateTime<Utc>> {
+    proxima_cron_v2_con(expr, desde, |instante| {
+        let ts = jiff::Timestamp::new(
+            instante.timestamp(),
+            i32::try_from(instante.timestamp_subsec_nanos()).unwrap_or(0),
+        )
+        .map_err(|e| Error::Validacion(format!("instante fuera de rango: {e}")))?;
+        let local = zona.to_datetime(ts);
+        Ok((
+            u32::try_from(local.minute()).unwrap_or(0),
+            u32::try_from(local.hour()).unwrap_or(0),
+            u32::try_from(local.weekday().to_sunday_zero_offset()).unwrap_or(0),
+        ))
+    })
 }
 
 /// `M` (`*` o 0-59) como valor único opcional.
@@ -331,468 +393,5 @@ fn parse_cantidad_unidad(resto: &str) -> Result<(i64, String)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
-    use uuid::Uuid;
-
-    use crate::error::Result as CoreResult;
-
-    /// Runner falso: registra las ejecuciones y devuelve el resumen o el
-    /// error configurado, sin tocar ningún LLM.
-    fn runner_falso(
-        fallar: bool,
-        ejecuciones: Arc<AtomicUsize>,
-    ) -> impl Fn(
-        TareaProgramadaPendiente,
-        DateTime<Utc>,
-    ) -> std::pin::Pin<Box<dyn Future<Output = CoreResult<String>> + Send>> {
-        move |tarea, _ahora| {
-            let contador = ejecuciones.clone();
-            Box::pin(async move {
-                contador.fetch_add(1, Ordering::SeqCst);
-                if fallar {
-                    Err(Error::Proveedor {
-                        detalle: "proveedor caído".into(),
-                        causa: None,
-                    })
-                } else {
-                    Ok(format!("Tarea '{}' ejecutada", tarea.nombre))
-                }
-            })
-        }
-    }
-
-    fn tarea_pendiente(nombre: &str, tipo: &str, cron: Option<&str>) -> TareaProgramadaPendiente {
-        TareaProgramadaPendiente {
-            id: Uuid::new_v4(),
-            user_id: Uuid::new_v4(),
-            nombre: nombre.into(),
-            prompt: "haz algo".into(),
-            tipo: tipo.into(),
-            cron_expr: cron.map(str::to_string),
-            programacion: None,
-        }
-    }
-
-    /// Persistencia que registra las llamadas del scheduler en memoria.
-    #[derive(Default)]
-    struct PersistenciaScheduler {
-        tomadas: Mutex<Vec<Uuid>>,
-        tomadas_fallan: Mutex<Vec<Uuid>>,
-        finalizadas: Mutex<Vec<(Uuid, bool, String)>>,
-        reprogramadas: Mutex<Vec<(Uuid, Option<DateTime<Utc>>)>>,
-        tareas: Mutex<Vec<TareaProgramadaPendiente>>,
-    }
-
-    #[async_trait::async_trait]
-    impl crate::ports::PersistenciaTurnos for PersistenciaScheduler {
-        async fn guardar_turno(&self, _t: &crate::ports::TurnoPersistido) -> CoreResult<()> {
-            Ok(())
-        }
-        async fn finalizar_turno(
-            &self,
-            _id: Uuid,
-            _estado: &str,
-            _resumen: Option<&str>,
-        ) -> CoreResult<()> {
-            Ok(())
-        }
-        async fn guardar_mensaje(&self, _m: &crate::ports::MensajePersistido) -> CoreResult<()> {
-            Ok(())
-        }
-        async fn listar_mensajes(
-            &self,
-            _c: Uuid,
-        ) -> CoreResult<Vec<crate::ports::MensajePersistido>> {
-            Ok(Vec::new())
-        }
-        async fn conversacion_tocar(&self, _c: Uuid) -> CoreResult<()> {
-            Ok(())
-        }
-    }
-
-    #[async_trait::async_trait]
-    impl crate::ports::PersistenciaAuditoria for PersistenciaScheduler {
-        async fn registrar_accion(&self, _a: &crate::ports::AccionAuditable) -> CoreResult<()> {
-            Ok(())
-        }
-    }
-
-    #[async_trait::async_trait]
-    impl crate::ports::PersistenciaMemoria for PersistenciaScheduler {
-        async fn memoria_listar(
-            &self,
-            _u: Uuid,
-            _a: crate::ports::AmbitoMemoria,
-        ) -> CoreResult<Vec<crate::ports::MemoriaEntrada>> {
-            Ok(Vec::new())
-        }
-        async fn memoria_upsert(
-            &self,
-            _u: Uuid,
-            _a: crate::ports::AmbitoMemoria,
-            _e: &crate::ports::MemoriaEntrada,
-        ) -> CoreResult<()> {
-            Ok(())
-        }
-        async fn memoria_borrar(
-            &self,
-            _u: Uuid,
-            _a: crate::ports::AmbitoMemoria,
-            _c: &str,
-        ) -> CoreResult<()> {
-            Ok(())
-        }
-    }
-
-    #[async_trait::async_trait]
-    impl crate::ports::PersistenciaSkills for PersistenciaScheduler {
-        async fn skills_listar(&self, _u: Uuid) -> CoreResult<Vec<crate::ports::SkillEntrada>> {
-            Ok(Vec::new())
-        }
-    }
-
-    #[async_trait::async_trait]
-    impl crate::ports::ColaTareas for PersistenciaScheduler {
-        async fn tareas_recuperar_interrumpidas(&self) -> CoreResult<u64> {
-            Ok(0)
-        }
-        async fn tareas_pendientes(
-            &self,
-            _limite: u32,
-        ) -> CoreResult<Vec<TareaProgramadaPendiente>> {
-            Ok(self.tareas.lock().expect("lock").clone())
-        }
-        async fn tarea_tomar(&self, id: Uuid) -> CoreResult<bool> {
-            let falla = self.tomadas_fallan.lock().expect("lock").contains(&id);
-            if !falla {
-                self.tomadas.lock().expect("lock").push(id);
-            }
-            Ok(!falla)
-        }
-        async fn tarea_finalizar(
-            &self,
-            id: Uuid,
-            ok: bool,
-            resumen: Option<&str>,
-        ) -> CoreResult<()> {
-            self.finalizadas.lock().expect("lock").push((
-                id,
-                ok,
-                resumen.unwrap_or_default().to_string(),
-            ));
-            Ok(())
-        }
-        async fn tarea_reprogramar(
-            &self,
-            id: Uuid,
-            _user_id: Uuid,
-            proxima: Option<DateTime<Utc>>,
-        ) -> CoreResult<()> {
-            self.reprogramadas.lock().expect("lock").push((id, proxima));
-            Ok(())
-        }
-    }
-
-    /// [139A-8 F4/S3] Compuesto vacío: el doble no declara capacidades S4.
-    impl AgentPersistence for PersistenciaScheduler {}
-
-    #[test]
-    fn cron_diario_avanza_un_dia() {
-        let desde = DateTime::parse_from_rfc3339("2026-08-30T10:00:00Z")
-            .expect("fecha")
-            .with_timezone(&chrono::Utc);
-        let prox = proxima_ejecucion("diario", desde).expect("válido");
-        assert_eq!(prox, desde + chrono::Duration::days(1));
-    }
-
-    #[test]
-    fn cron_cada_horas() {
-        let desde = DateTime::parse_from_rfc3339("2026-08-30T10:00:00Z")
-            .expect("fecha")
-            .with_timezone(&chrono::Utc);
-        assert_eq!(
-            proxima_ejecucion("cada2h", desde).expect("válido"),
-            desde + chrono::Duration::hours(2)
-        );
-        assert_eq!(
-            proxima_ejecucion("cada30min", desde).expect("válido"),
-            desde + chrono::Duration::minutes(30)
-        );
-        assert_eq!(
-            proxima_ejecucion("cada3d", desde).expect("válido"),
-            desde + chrono::Duration::days(3)
-        );
-    }
-
-    #[test]
-    fn cron_invalido_rechazado() {
-        let desde = DateTime::parse_from_rfc3339("2026-08-30T10:00:00Z")
-            .expect("fecha")
-            .with_timezone(&chrono::Utc);
-        /* Campo fuera de rango. */
-        assert!(proxima_ejecucion("61 9 * * *", desde).is_err());
-        /* Subconjunto v2: dom/mes deben ser '*'. */
-        assert!(proxima_ejecucion("0 9 1 * *", desde).is_err());
-        /* Demasiados campos. */
-        assert!(proxima_ejecucion("0 9 * * 1 2026", desde).is_err());
-        assert!(proxima_ejecucion("cada0h", desde).is_err());
-        assert!(proxima_ejecucion("semanal", desde).is_err());
-    }
-
-    #[test]
-    fn cron_v2_diario_a_las_9() {
-        /* Domingo 2026-08-30 10:00 → lunes 31 a las 09:00. */
-        let desde = DateTime::parse_from_rfc3339("2026-08-30T10:00:00Z")
-            .expect("fecha")
-            .with_timezone(&chrono::Utc);
-        let prox = proxima_ejecucion("0 9 * * *", desde).expect("válido");
-        assert_eq!(
-            prox,
-            desde
-                .date_naive()
-                .succ_opt()
-                .unwrap()
-                .and_hms_opt(9, 0, 0)
-                .unwrap()
-                .and_utc()
-        );
-    }
-
-    #[test]
-    fn cron_v2_semanal_lunes() {
-        /* Domingo 2026-08-30 10:00 → lunes 31 a las 09:00 (dow 1). */
-        let desde = DateTime::parse_from_rfc3339("2026-08-30T10:00:00Z")
-            .expect("fecha")
-            .with_timezone(&chrono::Utc);
-        let prox = proxima_ejecucion("0 9 * * 1", desde).expect("válido");
-        assert_eq!(prox.weekday().num_days_from_sunday(), 1);
-        assert_eq!((prox.hour(), prox.minute()), (9, 0));
-        assert!(prox > desde);
-    }
-
-    #[test]
-    fn cron_v2_si_el_dia_ya_paso_espera_semana() {
-        /* Lunes 2026-08-31 10:00 → el próximo lunes 09:00 cae el 07-09. */
-        let desde = DateTime::parse_from_rfc3339("2026-08-31T10:00:00Z")
-            .expect("fecha")
-            .with_timezone(&chrono::Utc);
-        let prox = proxima_ejecucion("0 9 * * 1", desde).expect("válido");
-        let esperado = chrono::NaiveDate::from_ymd_opt(2026, 9, 7)
-            .unwrap()
-            .and_hms_opt(9, 0, 0)
-            .unwrap()
-            .and_utc();
-        assert_eq!(prox, esperado);
-    }
-
-    #[test]
-    fn cron_v2_domingo_dow_0_y_7() {
-        let desde = DateTime::parse_from_rfc3339("2026-08-31T10:00:00Z")
-            .expect("fecha")
-            .with_timezone(&chrono::Utc);
-        let prox = proxima_ejecucion("0 9 * * 0", desde).expect("válido");
-        assert_eq!(prox.weekday().num_days_from_sunday(), 0);
-        let prox7 = proxima_ejecucion("0 9 * * 7", desde).expect("válido");
-        assert_eq!(prox, prox7, "0 y 7 son ambos domingo");
-    }
-
-    #[test]
-    fn cron_v2_hora_y_minuto_sin_dow() {
-        let desde = DateTime::parse_from_rfc3339("2026-08-30T10:00:00Z")
-            .expect("fecha")
-            .with_timezone(&chrono::Utc);
-        /* 30 14 * * *: la primera ocurrencia es hoy 14:30. */
-        let prox = proxima_ejecucion("30 14 * * *", desde).expect("válido");
-        assert_eq!((prox.hour(), prox.minute()), (14, 30));
-        assert_eq!(prox.date_naive(), desde.date_naive());
-    }
-
-    #[tokio::test]
-    async fn ciclo_ejecuta_recurrente_y_reprograma() {
-        let ahora = chrono::Utc::now();
-        let tarea = tarea_pendiente("resumen", "recurrente", Some("diario"));
-        let persistencia = PersistenciaScheduler::default();
-        persistencia
-            .tareas
-            .lock()
-            .expect("lock")
-            .push(tarea.clone());
-        let ejecuciones = Arc::new(AtomicUsize::new(0));
-
-        let n = ciclo_scheduler(
-            &persistencia,
-            runner_falso(false, ejecuciones.clone()),
-            ahora,
-        )
-        .await
-        .expect("ciclo ok");
-
-        assert_eq!(n, 1);
-        assert_eq!(ejecuciones.load(Ordering::SeqCst), 1);
-        assert_eq!(
-            persistencia.tomadas.lock().expect("lock").clone(),
-            vec![tarea.id]
-        );
-        let finalizadas = persistencia.finalizadas.lock().expect("lock").clone();
-        assert_eq!(finalizadas.len(), 1);
-        assert_eq!(finalizadas[0].0, tarea.id);
-        assert!(finalizadas[0].1, "se finaliza como completada");
-        let reprogramadas = persistencia.reprogramadas.lock().expect("lock").clone();
-        assert_eq!(reprogramadas.len(), 1);
-        assert_eq!(
-            reprogramadas[0].1,
-            Some(ahora + chrono::Duration::days(1)),
-            "recurrente diario reprograma +1 día"
-        );
-    }
-
-    #[tokio::test]
-    async fn ciclo_una_vez_no_reprograma() {
-        let ahora = chrono::Utc::now();
-        let tarea = tarea_pendiente("limpiar", "una_vez", None);
-        let persistencia = PersistenciaScheduler::default();
-        persistencia.tareas.lock().expect("lock").push(tarea);
-        let ejecuciones = Arc::new(AtomicUsize::new(0));
-
-        ciclo_scheduler(&persistencia, runner_falso(false, ejecuciones), ahora)
-            .await
-            .expect("ciclo ok");
-
-        let reprogramadas = persistencia.reprogramadas.lock().expect("lock").clone();
-        assert_eq!(reprogramadas.len(), 1);
-        assert_eq!(reprogramadas[0].1, None, "una_vez queda desprogramada");
-    }
-
-    #[tokio::test]
-    async fn ciclo_fallo_marca_fallida_y_no_reprograma() {
-        let ahora = chrono::Utc::now();
-        let tarea = tarea_pendiente("resumen", "recurrente", Some("cada2h"));
-        let persistencia = PersistenciaScheduler::default();
-        persistencia
-            .tareas
-            .lock()
-            .expect("lock")
-            .push(tarea.clone());
-        let ejecuciones = Arc::new(AtomicUsize::new(0));
-
-        let n = ciclo_scheduler(
-            &persistencia,
-            runner_falso(true, ejecuciones.clone()),
-            ahora,
-        )
-        .await
-        .expect("ciclo no aborta por fallo de una tarea");
-
-        assert_eq!(n, 0);
-        assert_eq!(ejecuciones.load(Ordering::SeqCst), 1, "el runner se llamó");
-        let finalizadas = persistencia.finalizadas.lock().expect("lock").clone();
-        assert_eq!(finalizadas.len(), 1);
-        assert!(!finalizadas[0].1, "fallida");
-        assert!(finalizadas[0].2.contains("Error:"));
-        assert!(
-            persistencia.reprogramadas.lock().expect("lock").is_empty(),
-            "una tarea fallida no se reprograma"
-        );
-    }
-
-    #[tokio::test]
-    async fn ciclo_salta_tarea_tomada_por_otra_replica() {
-        let ahora = chrono::Utc::now();
-        let tarea = tarea_pendiente("resumen", "recurrente", Some("diario"));
-        let persistencia = PersistenciaScheduler::default();
-        persistencia
-            .tomadas_fallan
-            .lock()
-            .expect("lock")
-            .push(tarea.id);
-        persistencia.tareas.lock().expect("lock").push(tarea);
-        let ejecuciones = Arc::new(AtomicUsize::new(0));
-
-        let n = ciclo_scheduler(
-            &persistencia,
-            runner_falso(false, ejecuciones.clone()),
-            ahora,
-        )
-        .await
-        .expect("ciclo ok");
-
-        assert_eq!(n, 0);
-        assert_eq!(
-            ejecuciones.load(Ordering::SeqCst),
-            0,
-            "si otra réplica la tomó no se ejecuta"
-        );
-        assert!(
-            persistencia.finalizadas.lock().expect("lock").is_empty(),
-            "ni se finaliza"
-        );
-    }
-
-    #[tokio::test]
-    async fn ciclo_programacion_tz_aware_reprograma_en_zona() {
-        use crate::tareas_programadas::schedule::ScheduleTarea;
-        // Domingo 2026-08-30 10:00 UTC; diario 09:00 Madrid (CEST) = 07:00 UTC
-        // del día siguiente.
-        let ahora = DateTime::parse_from_rfc3339("2026-08-30T10:00:00Z")
-            .expect("fecha")
-            .with_timezone(&chrono::Utc);
-        let schedule =
-            ScheduleTarea::parse("diario:0 9@Europe/Madrid").expect("schedule válido");
-        let mut tarea = tarea_pendiente("resumen", "recurrente", Some("0 9 * * *"));
-        tarea.programacion = Some(schedule.texto());
-        let persistencia = PersistenciaScheduler::default();
-        persistencia
-            .tareas
-            .lock()
-            .expect("lock")
-            .push(tarea.clone());
-        let ejecuciones = Arc::new(AtomicUsize::new(0));
-
-        ciclo_scheduler(
-            &persistencia,
-            runner_falso(false, ejecuciones),
-            ahora,
-        )
-        .await
-        .expect("ciclo ok");
-
-        let reprogramadas = persistencia.reprogramadas.lock().expect("lock").clone();
-        assert_eq!(reprogramadas.len(), 1);
-        let esperada = chrono::NaiveDate::from_ymd_opt(2026, 8, 31)
-            .unwrap()
-            .and_hms_opt(7, 0, 0)
-            .unwrap()
-            .and_utc();
-        assert_eq!(
-            reprogramadas[0].1,
-            Some(esperada),
-            "la próxima se calcula en la zona de la tarea (09:00 Madrid = 07:00 UTC)"
-        );
-    }
-
-    #[tokio::test]
-    async fn ciclo_manual_con_programacion_no_reprograma() {
-        use crate::tareas_programadas::schedule::ScheduleTarea;
-        let ahora = chrono::Utc::now();
-        let mut tarea = tarea_pendiente("manual", "manual", None);
-        tarea.programacion = Some(
-            ScheduleTarea::parse("manual@UTC")
-                .expect("válido")
-                .texto(),
-        );
-        let persistencia = PersistenciaScheduler::default();
-        persistencia.tareas.lock().expect("lock").push(tarea);
-        let ejecuciones = Arc::new(AtomicUsize::new(0));
-
-        ciclo_scheduler(&persistencia, runner_falso(false, ejecuciones), ahora)
-            .await
-            .expect("ciclo ok");
-
-        let reprogramadas = persistencia.reprogramadas.lock().expect("lock").clone();
-        assert_eq!(reprogramadas.len(), 1);
-        assert_eq!(reprogramadas[0].1, None, "manual nunca vence sola");
-    }
-}
+#[path = "scheduler_pruebas.rs"]
+mod tests;

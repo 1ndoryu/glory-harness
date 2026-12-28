@@ -170,11 +170,7 @@ async fn accion_run(
                 prompt: t.prompt.clone(),
                 tipo: t.tipo.clone(),
                 cron_expr: t.cron_expr.clone(),
-                programacion: if t.programacion.is_empty() {
-                    None
-                } else {
-                    Some(t.programacion.clone())
-                },
+                programacion: (!t.programacion.is_empty()).then(|| t.programacion.clone()),
             }]
         }
         None => {
@@ -363,7 +359,7 @@ async fn accion_crear(
             tipo: tipo.into(),
             cron_expr: schedule.expresion.clone(),
             programacion: schedule.texto(),
-            zona_horaria: schedule.zona_horaria.name().into(),
+            zona_horaria: schedule.zona_horaria.clone(),
             proxima_ejecucion: proxima,
             notificacion: None,
             reintentos: None,
@@ -403,18 +399,16 @@ fn id_desde_args(args: &[String], comando: &str) -> Result<Uuid, SalidaSchedule>
 /// `Err(Uso)` si hay un posicional no-flag que no es UUID (typo visible, no
 /// pasada silenciosa).
 fn id_opt_desde_args(args: &[String]) -> Result<Option<Uuid>, SalidaSchedule> {
-    if let Some(v) = args.get(1) {
-        if !v.starts_with("--") {
-            match Uuid::parse_str(v) {
-                Ok(id) => return Ok(Some(id)),
-                Err(_) => {
-                    eprintln!("schedule run: id inválido '{v}' (o usa --limite N)");
-                    return Err(SalidaSchedule::Uso);
-                }
-            }
+    let Some(v) = args.get(1).filter(|v| !v.starts_with("--")) else {
+        return Ok(extraer_opcion(args, &["--id"]).and_then(|v| Uuid::parse_str(&v).ok()));
+    };
+    match Uuid::parse_str(v) {
+        Ok(id) => Ok(Some(id)),
+        Err(_) => {
+            eprintln!("schedule run: id inválido '{v}' (o usa --limite N)");
+            Err(SalidaSchedule::Uso)
         }
     }
-    Ok(extraer_opcion(args, &["--id"]).and_then(|v| Uuid::parse_str(&v).ok()))
 }
 
 /// `schedule remove`: cancela la tarea indicada.
