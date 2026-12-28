@@ -12,6 +12,12 @@ license = "MIT"
 
 [profile.release]
 lto = "thin"
+# [V54] Release más pequeño y con menos páginas tocadas al arrancar (PSS de
+# la TUI): sin tablas de unwinding (panic=abort), sin símbolos y un solo
+# codegen-unit para que LTO optimice el binario entero.
+panic = "abort"
+strip = true
+codegen-units = 1
 
 # [05AA-1] Perfil dev adelgazado (receta 124A-OPT1 de NAKOMI): menos debug
 # info = menor disco + builds más rápidos. line-tables-only conserva

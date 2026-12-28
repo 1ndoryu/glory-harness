@@ -2,11 +2,11 @@
   "fecha": "2026-12-28",
   "ram_sesion_adicional_mib": {
     "headless": 0.02,
-    "interactiva": 6.1,
-    "nota": "V50 (2026-12-28, Linux colab-1, release V49): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 6 328−6 174 KB / 9 ≈ 0.02 MiB; desde 0: 0.14 MiB; V42 0.02/0.13); interactiva = PSS real de un proceso `chat --tui` en reposo medido en PTY (6.1 MiB, mediana de 5; V45 6.1, V43 7.4, V42 11.4, V38 12.2). jcode mide PSS de daemon; interactiva no es directamente comparable."
+    "interactiva": 5.4,
+    "nota": "V54 (2026-12-28, Linux colab-1, release V53 con perfil release panic=abort+strip+codegen-units=1): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 5 367−5 215 KB / 9 ≈ 0.02 MiB; desde 0: 0.13 MiB; V50 0.02/0.14); interactiva = PSS real de un proceso `chat --tui` en reposo medido en PTY (5.4 MiB, mediana de 5; V50 6.1, V45 6.1, V43 7.4, V42 11.4, V38 12.2). jcode mide PSS de daemon; interactiva no es directamente comparable."
   },
-  "tiempo_primera_entrada_ms": 1.2,
-  "tiempo_primer_frame_ms": 4.5,
+  "tiempo_primera_entrada_ms": 0.9,
+  "tiempo_primer_frame_ms": 4.1,
   "arranque_cli_ms": 3,
   "arranque_jcode_ms": 9,
   "arranque_nota": "V29: mediana de 3 de `--version` en Linux (colab-1, release); jcode 9 ms en el mismo entorno (publicado 11 ms).",
@@ -62,8 +62,8 @@
   },
   "confidence_stepping": null,
   "hill_climbable_goals": null,
-  "tiempo_primera_entrada_nota": "V50 PTY (Linux colab-1, release V49, mediana de 5): primer frame 4.5 ms + eco de primera tecla 1.2 ms ≈ 5.7 ms (2.ª corrida 5.9 + 1.1 ms; V45 3.4 + 0.9 ms; diferencia dentro del ruido de VM); jcode publicado 48.7 ms usa time-to-first-input, no directamente comparable.",
-  "tiempo_primer_frame_nota": "V50 PTY (Linux colab-1, release V49, mediana de 5): primer byte/frame 4.5 ms (2.ª corrida 5.9 ms; V45 3.4 ms); jcode medido en el mismo PTY 9.1 ms (publicado 14.0 ms).",
+  "tiempo_primera_entrada_nota": "V54 PTY (Linux colab-1, release V53 con perfil release panic=abort+strip+codegen-units=1, mediana de 5): primer frame 4.1 ms + eco de primera tecla 0.9 ms ≈ 5.0 ms (2.ª corrida 4.4 + 1.0 ms; V50 4.5 + 1.2 ms; V45 3.4 + 0.9 ms); jcode publicado 48.7 ms usa time-to-first-input, no directamente comparable.",
+  "tiempo_primer_frame_nota": "V54 PTY (Linux colab-1, release V53 con perfil release panic=abort+strip+codegen-units=1, mediana de 5): primer byte/frame 4.1 ms (2.ª corrida 4.4 ms; V50 4.5 ms; V45 3.4 ms); jcode medido en el mismo PTY 9.1 ms (publicado 14.0 ms).",
   "daemon_v29": {
     "fecha": "2026-12-26",
     "metodo": "PSS/RSS de /proc/<pid> con 0, 1 y 10 sesiones `sesion_abrir` en `glory-harness daemon` (Linux colab-1, release)",
@@ -328,5 +328,25 @@
     "pss_10_kb": 6328,
     "pss_por_sesion_1_10_mib": 0.02,
     "pss_por_sesion_0_10_mib": 0.14
+  },
+  "pty_v54": {
+    "fecha": "2026-12-28",
+    "metodo": "PTY 120x40, mediana de 5 en Linux colab-1, release V53 con perfil release panic=abort+strip+codegen-units=1 (binario 12 921 272 bytes vs 21 601 752); primer byte/frame, eco de primera tecla `x` y PSS de /proc/<pid>/smaps_rollup; 2 corridas (4.4/1.0/5.4 y 4.1/0.9/5.4)",
+    "glory_harness": {
+      "primer_frame_ms": 4.1,
+      "primera_entrada_ms": 0.9,
+      "frames_ok": 5,
+      "ecos_ok": 5,
+      "pss_mib": 5.4
+    }
+  },
+  "daemon_v54": {
+    "fecha": "2026-12-28",
+    "metodo": "PSS/RSS de /proc/<pid> con 0, 1 y 10 sesiones `sesion_abrir` en `glory-harness daemon` (Linux colab-1, release V53 con perfil release panic=abort+strip+codegen-units=1)",
+    "pss_0_kb": 4051,
+    "pss_1_kb": 5215,
+    "pss_10_kb": 5367,
+    "pss_por_sesion_1_10_mib": 0.02,
+    "pss_por_sesion_0_10_mib": 0.13
   }
 }
