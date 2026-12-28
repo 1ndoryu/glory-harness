@@ -36,14 +36,14 @@
 
 ## Siguiente bloque
 
-El CLI avanza por vueltas del bucle (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), bajo la skill `bucle-mejora`); detalle en §5 de la bitácora. `V42` sincronizó `sentinela-core` a V57 (`894db34`) en `8775ade`, midió PTY/RAM daemon, canario-v2 **3/6**, A/B sentinela (ON 2/6 vs OFF 3/6) y `jcode-bench` utf16 **+0,1291**; `V43` hizo perezoso el harness durable de `chat --tui` en `7f10ea7`; `V44` añadió la guarda de cierre sin edición en `7fe5953`; `V45` sustituyó `chrono-tz` por `jiff` (TUI **6,1 MiB**; jcode 6,95 ✓) en `2dab0bd`/`049a859`; `V46` añadió `session list --todas` en `62410a8`; `V47` mostró la caché en la barra de estado en `f3be9bc`; `V48` pintó `/ayuda` como bloque completo en `817f1a9`; `V49` limpió la conversación con `/nuevo` en `7c29a91`. `V50` (hito) verificó `sentinela-core` = V57, PTY 4,5 ms/1,2 ms/6,1 MiB, daemon 0,02/0,14 MiB, referencia `bench-v2` **16/30**, `jcode-bench` utf16 **+0,2644** y regeneró la página; `V51` midió `glory-harness` en `bench-v2`: **18/30** vs 16/30 de referencia; `V52` añadió el indicador de filas abajo en la TUI (`f344ea0`); `V53` hizo observable y verificó con el modelo real la guarda de cierre sin edición (`f8e06ec`/`a7e4707`/`f0ab78d`).
+El CLI avanza por vueltas (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), skill `bucle-mejora`); detalle en §5. `V42` sincronizó `sentinela-core` a V57 (`894db34`) en `8775ade`, midió PTY/RAM daemon, canario-v2 **3/6**, A/B sentinela (ON 2/6 vs OFF 3/6) y `jcode-bench` utf16 **+0,1291**; `V43` hizo perezoso el harness durable de `chat --tui` (`7f10ea7`); `V44` añadió la guarda de cierre sin edición (`7fe5953`); `V45` sustituyó `chrono-tz` por `jiff` (TUI **6,1 MiB**; jcode 6,95 ✓) (`2dab0bd`/`049a859`); `V46` añadió `session list --todas` (`62410a8`); `V47` mostró la caché en la barra de estado (`f3be9bc`); `V48` pintó `/ayuda` como bloque completo (`817f1a9`); `V49` limpió la conversación con `/nuevo` (`7c29a91`). `V50` (hito) verificó `sentinela-core` = V57, PTY 4,5 ms/1,2 ms/6,1 MiB, daemon 0,02/0,14 MiB, referencia `bench-v2` **16/30**, `jcode-bench` utf16 **+0,2644** y regeneró la página; `V51` midió `glory-harness` en `bench-v2`: **18/30** vs 16/30 de referencia; `V52` añadió el indicador de filas abajo en la TUI (`f344ea0`); `V53` hizo observable y verificó con el modelo real la guarda de cierre sin edición (`f8e06ec`/`a7e4707`/`f0ab78d`); `V54` bajó la TUI a **5,4 MiB** y el binario a 12,9 MB (`3e3c455`).
 
-Siguiente bloque (`V54`):
-1. **`paridad-tui` (2 vueltas cada 6):** siguiente brecha visual real en PTY/fixtures.
+Siguiente bloque (`V55`):
+1. **`paridad-tui` (2/6):** siguiente brecha visual real en PTY/fixtures.
 2. **`bench-v2`:** subir de 18/30 (12 fallos); `--n 3` y 2.º modelo (Groq).
-3. **Cola viva §4:** `jcode-bench` `float-print`/`json-unescape` con timeout mayor; `coste`/`rendimiento`/`ejecucion` según balance.
+3. **Cola viva §4:** `jcode-bench` `float-print`/`json-unescape` con timeout mayor; `coste`/`ejecucion` según balance.
 
-Siguiente: `V54`.
+Siguiente: `V55`.
 
 ## Pendientes
 
