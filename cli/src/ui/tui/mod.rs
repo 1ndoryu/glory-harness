@@ -53,8 +53,9 @@ pub(crate) use uuid::Uuid;
 pub(crate) use glory_harness_core::evento::AgenteEvento;
 pub(crate) use glory_harness_core::runtime::AgentRuntime;
 
-pub(crate) use crate::run::{construir_harness_durable, OpcionesRun};
-pub(crate) use crate::turno::{historial_desde_persistencia, procesar_turno, UsoTurno};
+pub(crate) use crate::run::{construir_harness_durable, workspace_de_opciones, HarnessCli, OpcionesRun};
+pub(crate) use crate::turno::{historial_desde_persistencia, procesar_turno, TurnoResultado, UsoTurno};
+pub(crate) use crate::ui::exportar::{guardar_export, render_markdown, ItemExport};
 
 mod bloques;
 mod bucle;
@@ -65,6 +66,54 @@ mod render;
 mod texto;
 pub use bucle::tui;
 use texto::byte_index;
+
+/* [318A-17 B3-F5] Helpers de transcripción para `/export`: mantienen el
+ * bucle worker corto (el cuerpo de `spawn_worker` ya está al límite). */
+
+/// Anota el mensaje de usuario solo si es nuevo (los reenvíos tras aprobar
+/// repiten el mismo texto y no deben duplicar la transcripción).
+fn anotar_usuario(transcripcion: &mut Vec<ItemExport>, texto: &str, es_reenvio: bool) {
+    if !es_reenvio {
+        transcripcion.push(ItemExport::usuario(texto.to_string()));
+    }
+}
+
+/// Anota la respuesta del asistente con sus tools; se omite solo si no hubo
+/// ni texto ni herramientas (p. ej. turnos sin contenido).
+fn anotar_asistente(transcripcion: &mut Vec<ItemExport>, respuesta: &TurnoResultado) {
+    if !respuesta.texto.is_empty() || !respuesta.herramientas.is_empty() {
+        transcripcion.push(ItemExport::asistente(
+            respuesta.texto.clone(),
+            respuesta.herramientas.clone(),
+        ));
+    }
+}
+
+/// [318A-17 B3-F5] `/export [archivo]` en la TUI: escribe el Markdown a
+/// archivo (ruta dada o nombre por defecto `export-<fecha>.md`) y avisa por
+/// `EventoTui::Estado`/`Error`. La TUI no vuelca a consola (pantalla raw).
+fn exportar_en_tui(
+    tx_eventos: &tokio::sync::mpsc::UnboundedSender<EventoTui>,
+    transcripcion: &[ItemExport],
+    conversacion_id: Uuid,
+    ruta: Option<&str>,
+) {
+    let markdown = render_markdown(conversacion_id, transcripcion, chrono::Utc::now());
+    let destino = match ruta {
+        Some(ruta) if !ruta.trim().is_empty() => ruta.trim().to_string(),
+        _ => crate::ui::exportar::ruta_predeterminada(),
+    };
+    match guardar_export(&destino, &markdown) {
+        Ok(()) => {
+            let _ = tx_eventos.send(EventoTui::Estado(format!(
+                "conversación exportada a {destino}"
+            )));
+        }
+        Err(e) => {
+            let _ = tx_eventos.send(EventoTui::Error(e));
+        }
+    }
+}
 
 /// Rol de un bloque del historial visible.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

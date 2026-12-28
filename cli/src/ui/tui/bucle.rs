@@ -5,72 +5,19 @@ use super::gate::resolver_gate_aprobaciones;
 use super::render::dibujar;
 use super::teclado::{manejar_raton, manejar_tecla};
 use super::*;
-use crate::turno::TurnoResultado;
-use crate::ui::exportar::{guardar_export, render_markdown, ItemExport};
-
-/* [318A-17 B3-F5] Helpers de transcripción para `/export`: mantienen el
- * bucle worker corto (el cuerpo de `spawn_worker` ya está al límite). */
-
-/// Anota el mensaje de usuario solo si es nuevo (los reenvíos tras aprobar
-/// repiten el mismo texto y no deben duplicar la transcripción).
-fn anotar_usuario(transcripcion: &mut Vec<ItemExport>, texto: &str, es_reenvio: bool) {
-    if !es_reenvio {
-        transcripcion.push(ItemExport::usuario(texto.to_string()));
-    }
-}
-
-/// Anota la respuesta del asistente con sus tools; se omite solo si no hubo
-/// ni texto ni herramientas (p. ej. turnos sin contenido).
-fn anotar_asistente(transcripcion: &mut Vec<ItemExport>, respuesta: &TurnoResultado) {
-    if !respuesta.texto.is_empty() || !respuesta.herramientas.is_empty() {
-        transcripcion.push(ItemExport::asistente(
-            respuesta.texto.clone(),
-            respuesta.herramientas.clone(),
-        ));
-    }
-}
-
-/// [318A-17 B3-F5] `/export [archivo]` en la TUI: escribe el Markdown a
-/// archivo (ruta dada o nombre por defecto `export-<fecha>.md`) y avisa por
-/// `EventoTui::Estado`/`Error`. La TUI no vuelca a consola (pantalla raw).
-fn exportar_en_tui(
-    tx_eventos: &tokio::sync::mpsc::UnboundedSender<EventoTui>,
-    transcripcion: &[ItemExport],
-    conversacion_id: Uuid,
-    ruta: Option<&str>,
-) {
-    let markdown = render_markdown(conversacion_id, transcripcion, chrono::Utc::now());
-    let destino = match ruta {
-        Some(ruta) if !ruta.trim().is_empty() => ruta.trim().to_string(),
-        _ => crate::ui::exportar::ruta_predeterminada(),
-    };
-    match guardar_export(&destino, &markdown) {
-        Ok(()) => {
-            let _ = tx_eventos.send(EventoTui::Estado(format!(
-                "conversación exportada a {destino}"
-            )));
-        }
-        Err(e) => {
-            let _ = tx_eventos.send(EventoTui::Error(e));
-        }
-    }
-}
+use crate::ui::exportar::ItemExport;
 
 /// Ejecuta `chat --tui`: pantalla completa (modo raw + alternate screen).
 /// Devuelve `Err` solo si la terminal no admite la TUI; Ctrl+C/Esc/`/salir`
 /// salen con `Ok(())`.
 pub async fn tui(opciones: OpcionesRun) -> Result<(), String> {
-    /* [069A-2] Harness durable como el REPL: los turnos y mensajes de la TUI
-     * comparten la BD (ver `session list`); la TUI no crea fila de
-     * conversación (límite documentado: `session resume` abre el REPL). */
-    let harness = construir_harness_durable(&opciones).await?;
-    // [069A-3] Avisos de escritorio solo si el operador los pidió.
-    crate::notificar::aplicar_notificacion(&harness.runtime, opciones.notificar);
-
+    /* [V43] El harness durable (BD sqlite, runtime, tools) se construye en el
+     * worker al primer mensaje: la TUI arranca y queda en reposo sin abrirlo
+     * (menor PSS interactivo). La cabecera sale de las opciones/workspace. */
+    let workspace = workspace_de_opciones(opciones.dir.as_ref());
     /* [Bloque 3, F3] Comandos slash personalizados del workspace: las
      * plantillas se expanden en el worker ANTES de enviar el mensaje al
      * turno; los built-ins mandan (fail-closed). */
-    let workspace = harness.workspace.clone();
     let comandos = workspace
         .as_deref()
         .map(|ws| {
@@ -81,22 +28,23 @@ pub async fn tui(opciones: OpcionesRun) -> Result<(), String> {
         .as_deref()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| "<desconocido>".to_string());
-    let cabecera = format!(
-        "glory-harness · {}/{} · {raiz}",
-        harness.config.provider, harness.config.modelo
-    );
+    let provider = opciones
+        .provider
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .unwrap_or("opencode-go");
+    let modelo = opciones
+        .modelo
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .unwrap_or("hy4-flash");
+    let cabecera = format!("glory-harness · {provider}/{modelo} · {raiz}");
 
     let (tx_entrada, rx_entrada) = tokio::sync::mpsc::channel::<String>(16);
     let (tx_eventos, rx_eventos) = tokio::sync::mpsc::unbounded_channel::<EventoTui>();
-    spawn_worker(
-        harness.persistencia,
-        harness.runtime,
-        harness.user_id,
-        rx_entrada,
-        tx_eventos,
-        comandos,
-        workspace,
-    );
+    spawn_worker(opciones, rx_entrada, tx_eventos, comandos, workspace);
 
     /* Bucle de UI en modo raw. Si la terminal no lo soporta (p. ej. salida
      * redirigida), fallamos pronto con la causa, sin pantallas a medias. */
@@ -230,12 +178,34 @@ fn texto_tras_comando(
     }
 }
 
+/// [V43] Construye el harness durable la primera vez que hace falta (primer
+/// mensaje real). Devuelve `false` si falló (ya avisó por `tx_eventos`).
+async fn asegurar_harness(
+    harness: &mut Option<HarnessCli>,
+    opciones: &OpcionesRun,
+    tx_eventos: &tokio::sync::mpsc::UnboundedSender<EventoTui>,
+) -> bool {
+    if harness.is_some() {
+        return true;
+    }
+    match construir_harness_durable(opciones).await {
+        Ok(h) => {
+            // [069A-3] Avisos de escritorio solo si el operador los pidió.
+            crate::notificar::aplicar_notificacion(&h.runtime, opciones.notificar);
+            *harness = Some(h);
+            true
+        }
+        Err(e) => {
+            let _ = tx_eventos.send(EventoTui::Error(e));
+            false
+        }
+    }
+}
+
 /// a la UI. El historial sale de la persistencia real (misma fuente que el
 /// REPL); los errores se muestran en vivo vía `EventoTui`.
 pub(crate) fn spawn_worker(
-    persistencia: Arc<dyn glory_harness_core::AgentPersistence>,
-    runtime: Arc<AgentRuntime>,
-    user_id: Uuid,
+    opciones: OpcionesRun,
     mut rx_entrada: tokio::sync::mpsc::Receiver<String>,
     tx_eventos: tokio::sync::mpsc::UnboundedSender<EventoTui>,
     comandos: Vec<glory_harness_core::skill::ComandoSlash>,
@@ -243,6 +213,10 @@ pub(crate) fn spawn_worker(
 ) {
     tokio::spawn(async move {
         let mut conversacion_id = Uuid::new_v4();
+        /* [V43] Harness perezoso: se construye al primer mensaje real (no en
+         * los comandos slash ni en el arranque); si falla, se avisa en la UI
+         * y el worker sigue vivo para reintentar. */
+        let mut harness: Option<HarnessCli> = None;
         /* [318A-16 F2] Mensaje a reintentar tras resolver aprobaciones con
          * palabras clave (misma semántica que el REPL): el agente re-propone
          * la tool y esta vez ejecuta. El texto libre rompe el gate y se
@@ -273,10 +247,14 @@ pub(crate) fn spawn_worker(
                 break;
             };
             let Some(texto) = tras else { continue };
+            if !asegurar_harness(&mut harness, &opciones, &tx_eventos).await {
+                continue;
+            }
+            let Some(h) = harness.as_ref() else { continue };
             ejecutar_turno_tui(CtxTurnoTui {
-                persistencia: &persistencia,
-                runtime: &runtime,
-                user_id,
+                persistencia: &h.persistencia,
+                runtime: &h.runtime,
+                user_id: h.user_id,
                 conversacion_id,
                 tx_eventos: &tx_eventos,
                 texto: &texto,
@@ -286,7 +264,7 @@ pub(crate) fn spawn_worker(
             .await;
 
             let todo_resuelto = match resolver_gate_aprobaciones(
-                &runtime,
+                &h.runtime,
                 &mut rx_entrada,
                 &tx_eventos,
                 &mut reintento,
