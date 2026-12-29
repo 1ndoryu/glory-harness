@@ -218,11 +218,11 @@ fn schema_tarea() -> Value {
             "accion": {
                 "type": "string",
                 "enum": ["crear", "listar", "cancelar", "logs"],
-                "description": "Operación: crear, listar, cancelar o logs"
+                "description": "Operación"
             },
             "nombre": {
                 "type": "string",
-                "description": "Nombre corto de la tarea (crear), p. ej. 'revisar-repo'"
+                "description": "Nombre corto (crear)"
             },
             "prompt": {
                 "type": "string",
@@ -230,11 +230,11 @@ fn schema_tarea() -> Value {
             },
             "cuando": {
                 "type": "string",
-                "description": "Programación natural (crear): 'cada lunes a las 9', 'diario a las 9:30', 'cada hora'"
+                "description": "Programación natural (crear): 'cada lunes a las 9', 'diario a las 9:30'"
             },
             "zona": {
                 "type": "string",
-                "description": "Zona horaria IANA (crear; opcional, defecto 'UTC'), p. ej. 'Europe/Madrid'"
+                "description": "Zona horaria IANA (crear; defecto UTC)"
             },
             "id": {
                 "type": "string",
@@ -262,11 +262,7 @@ impl AgentTool for ToolProgramarTarea {
         "programar_tarea"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Programa una tarea del agente para que se ejecute sola en el futuro.
-QUÉ HACE: crea, lista, cancela o consulta tareas programadas.
-CUÁNDO USARLA: si el usuario pide algo recurrente o diferido en lenguaje natural, p. ej. 'revisa el repo cada lunes a las 9' (se traduce a cron).
-FORMATO DE SALIDA: al crear devuelve id y próxima ejecución; al listar, una línea por tarea.
-ERRORES: frase no entendida (indica patrones válidos), tarea inexistente."#
+        "Programa una tarea del agente para que se ejecute sola en el futuro (crear, listar, cancelar o logs). Úsala si el usuario pide algo recurrente o diferido."
     }
     fn schema(&self) -> Value {
         schema_tarea()

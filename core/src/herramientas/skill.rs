@@ -277,18 +277,16 @@ impl AgentTool for ToolSkill {
     }
 
     fn descripcion(&self) -> &str {
-        "Carga el contenido completo de una skill listada en el índice (usa su nombre exacto)."
+        "Carga una skill del índice de skills (usa su nombre exacto)."
     }
 
     fn schema(&self) -> Value {
+        /* [V62] `nombre` en una línea: el objeto dentro de `properties` dentro
+         * del `json!` pasaba de 4 niveles de llaves. */
         json!({
             "type": "object",
             "properties": {
-                "nombre": {
-                    "type": "string",
-                    "description": "Nombre de la skill (ver índice de skills en las reglas).",
-                    "enum": self.skills.iter().map(|s| s.nombre.clone()).collect::<Vec<_>>(),
-                }
+                "nombre": {"type": "string", "description": "Nombre de la skill (ver índice de skills en las reglas).", "enum": self.skills.iter().map(|s| s.nombre.clone()).collect::<Vec<_>>()}
             },
             "required": ["nombre"],
         })

@@ -433,19 +433,15 @@ impl AgentTool for ToolRepoMap {
         "repo_map"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Mapa de símbolos del workspace (funciones, structs, clases, módulos) por relevancia.
-FORMATO DE SALIDA: conteos + una línea `ruta:linea:tipo nombre` por símbolo (máx `limite`); `[truncado]` si hay más.
-LÍMITES: rs/ts/js/py (máx 200 KB/archivo); ignora dependencias, build, .git y secretos; profundidad 8, máx 2000 archivos; `limite` 1-200 (defecto 80); salida ~12 KB.
-CUÁNDO USARLA: orientarse en código desconocido antes de file_read/file_search; `ruta` acota a un subdirectorio.
-ERRORES: alcance fuera del workspace, sin símbolos ('mapa vacío'), solo en modo local."#
+        "Mapa de símbolos del workspace (funciones, structs, clases) por relevancia: `ruta:linea:tipo nombre`. Úsalo para orientarte en código desconocido antes de leer archivos."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "consulta": {"type": "string", "description": "Texto para ordenar por relevancia (ej. 'vault restaurar'). Opcional."},
-                "ruta": {"type": "string", "description": "Subdirectorio del workspace (ej. 'src'). Opcional."},
-                "limite": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Máximo de símbolos (defecto 80)."}
+                "consulta": {"type": "string", "description": "Texto para ordenar por relevancia"},
+                "ruta": {"type": "string", "description": "Subdirectorio del workspace"},
+                "limite": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Máx. símbolos (defecto 80)"}
             },
             "required": []
         })

@@ -164,19 +164,14 @@ impl AgentTool for ToolComando {
         "comando"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Ejecuta un comando del sistema con revisión previa de riesgo (seguro/bajo/medio/alto/crítico).
-FORMATO DE SALIDA: 'código de salida N' + stdout+stderr, con marcador si supera 8 KB.
-LÍMITES: timeout 120 s; se clasifica y puede requerir aprobación.
-CUÁNDO USARLA: compilar/testear, git, scripts; para archivos usa file_write/file_patch.
-ERRORES: timeout, código ≠ 0 o salida truncada se reportan, nunca éxito falso.
-VARIANTES: fondo=true lanza en background y devuelve id; comando_status lo consulta y comando_matar lo termina."#
+        "Ejecuta un comando del sistema en el workspace (tests, build, git, scripts) con timeout de 120 s; devuelve el código de salida y la salida. Con `fondo=true` lo lanza en segundo plano y devuelve un id."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
                 "comando": {"type": "string", "description": "Comando a ejecutar"},
-                "fondo": {"type": "boolean", "description": "Ejecutar en background (devuelve id; consultar con comando_status)"}
+                "fondo": {"type": "boolean", "description": "true → segundo plano (devuelve id para comando_status)"}
             },
             "required": ["comando"]
         })
@@ -275,9 +270,7 @@ impl AgentTool for ToolComandoStatus {
         "comando_status"
     }
     fn descripcion(&self) -> &'static str {
-        "Consulta el estado de una tarea de fondo lanzada con comando (fondo=true).\n\
-         FORMATO DE SALIDA: 'en ejecución' o el código de salida + salida capturada.\n\
-         ERRORES: id desconocido → error claro."
+        "Consulta una tarea de fondo lanzada con `comando` (fondo=true): estado o código de salida y salida capturada."
     }
     fn schema(&self) -> Value {
         json!({
@@ -317,9 +310,7 @@ impl AgentTool for ToolComandoMatar {
         "comando_matar"
     }
     fn descripcion(&self) -> &'static str {
-        "Termina una tarea de fondo lanzada con comando (fondo=true).\n\
-         FORMATO DE SALIDA: confirmación del id terminado.\n\
-         ERRORES: id desconocido o proceso ya finalizado → error claro."
+        "Termina una tarea de fondo lanzada con `comando` (fondo=true)."
     }
     fn schema(&self) -> Value {
         json!({
@@ -361,9 +352,7 @@ impl AgentTool for ToolComandoLista {
         "comando_lista"
     }
     fn descripcion(&self) -> &'static str {
-        "Lista las ejecuciones de comando en segundo plano (vivas y recientes).\n\
-         FORMATO DE SALIDA: una línea por consola 'VIVA id=comando…' o 'hecha id=… código=N'.\n\
-         Úsala tras un rechazo por tope de consolas o para reanudar el seguimiento con comando_status."
+        "Lista las tareas de fondo del comando (vivas y recientes)."
     }
     fn schema(&self) -> Value {
         json!({

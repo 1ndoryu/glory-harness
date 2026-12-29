@@ -74,19 +74,15 @@ impl AgentTool for ToolFileRead {
         "file_read"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Lee un archivo del workspace y devuelve su contenido.
-FORMATO DE SALIDA: contenido numerado por líneas (`1| ...`, como `cat -n`; con rango empieza en `offset_linea`) en bloque ```; cita `archivo:línea` con ese número.
-LÍMITES: máx 1 MB; `offset_linea`/`limite_lineas` (1-based, juntos) leen hasta 400 líneas; solo rutas del workspace; secretos bloqueados.
-CUÁNDO USARLA: antes de editar o para responder sobre código; archivos grandes por rangos. Para localizar archivos usa file_search.
-ERRORES: ruta inexistente, fuera del workspace, secreto bloqueado o rango fuera de límites."#
+        "Lee un archivo del workspace con líneas numeradas (`N| texto`). Sin rango lo lee completo (máx 1 MB); con `offset_linea` y `limite_lineas` lee una ventana (máx 400 líneas). Úsala antes de editar o citar código."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "ruta": {"type": "string", "description": "Ruta relativa al workspace (ej. src/main.rs)"},
-                "offset_linea": {"type": "integer", "minimum": 1, "description": "Primera línea a leer (1-based). Opcional: sin él se lee desde el inicio."},
-                "limite_lineas": {"type": "integer", "minimum": 1, "maximum": 400, "description": "Máximo de líneas de la ventana (hasta 400). Opcional: sin él se lee el archivo completo hasta 1 MB."}
+                "ruta": {"type": "string", "description": "Ruta relativa al workspace"},
+                "offset_linea": {"type": "integer", "minimum": 1, "description": "Primera línea (1-based); va con limite_lineas"},
+                "limite_lineas": {"type": "integer", "minimum": 1, "maximum": 400, "description": "Líneas de la ventana (1-400); va con offset_linea"}
             },
             "required": ["ruta"]
         })
@@ -155,11 +151,7 @@ impl AgentTool for ToolFileWrite {
         "file_write"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Escribe un archivo COMPLETO en el workspace (crea o sobrescribe). Requiere aprobación en modo predeterminado.
-REGLAS DE USO: archivo nuevo o reescritura de casi todo (~>= 80%) → file_write; cambio puntual de < ~20% → file_patch.
-FORMATO DE SALIDA: confirmación con ruta y bytes escritos.
-LÍMITES: contenido no vacío, máx 1 MB; solo rutas del workspace.
-ERRORES: ruta fuera del workspace o bloqueada por el sandbox."#
+        "Crea o sobrescribe un archivo COMPLETO del workspace. Para cambios puntuales usa file_patch."
     }
     fn efecto(&self) -> bool {
         true
@@ -169,7 +161,7 @@ ERRORES: ruta fuera del workspace o bloqueada por el sandbox."#
             "type": "object",
             "properties": {
                 "ruta": {"type": "string", "description": "Ruta relativa al workspace"},
-                "contenido": {"type": "string", "description": "Contenido COMPLETO del archivo (reescribe todo; para cambios puntuales usa file_patch)"}
+                "contenido": {"type": "string", "description": "Contenido completo del archivo"}
             },
             "required": ["ruta", "contenido"]
         })
@@ -229,11 +221,7 @@ impl AgentTool for ToolFilePatch {
         "file_patch"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Aplica un reemplazo puntual (buscar → reemplazar) en un archivo. Requiere aprobación en modo predeterminado.
-REGLAS DE USO: cambio puntual de < ~20% → file_patch; crear o reescribir casi todo → file_write.
-REQUISITOS: 'buscar' debe ser texto EXACTO y ÚNICO (respeta indentación); si aparece N veces falla: amplía el fragmento o usa file_write.
-FORMATO DE SALIDA: confirmación con la ruta parcheada.
-ERRORES: buscar vacío, no encontrado o ambiguo (N ocurrencias)."#
+        "Reemplaza en un archivo un fragmento EXACTO y ÚNICO (`buscar` → `reemplazar`). Si `buscar` aparece 0 o varias veces falla: amplía el fragmento o usa file_write."
     }
     fn efecto(&self) -> bool {
         true
@@ -243,8 +231,8 @@ ERRORES: buscar vacío, no encontrado o ambiguo (N ocurrencias)."#
             "type": "object",
             "properties": {
                 "ruta": {"type": "string", "description": "Ruta relativa al workspace"},
-                "buscar": {"type": "string", "description": "Texto EXACTO y ÚNICO a reemplazar (incluye indentación; si aparece varias veces, amplía el fragmento)"},
-                "reemplazar": {"type": "string", "description": "Texto nuevo que sustituye a 'buscar'"}
+                "buscar": {"type": "string", "description": "Texto exacto y único a reemplazar (con su indentación)"},
+                "reemplazar": {"type": "string", "description": "Texto nuevo que sustituye a buscar"}
             },
             "required": ["ruta", "buscar", "reemplazar"]
         })
@@ -317,17 +305,13 @@ impl AgentTool for ToolFileSearch {
         "file_search"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Busca archivos por nombre o patrón en el workspace y devuelve rutas relativas.
-FORMATO DE SALIDA: una ruta relativa por línea (máx 50).
-LÍMITES: profundidad 6, 2 MB; ignora node_modules, target, .git, .next y dist. Patrones: subcadena ('main'), '*.rs' (termina en) o 'main*' (empieza por).
-CUÁNDO USARLA: localizar archivos antes de leer/editarlos; NO devuelve contenido.
-ERRORES: sin resultados → 'Sin resultados.'"#
+        "Busca archivos por nombre o patrón en el workspace y devuelve rutas relativas (máx 50). Patrón: subcadena (`main`), `*.rs` o `main*`; ignora node_modules, target, .git y dist."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "patron": {"type": "string", "description": "Subcadena o patrón del nombre (ej. 'main', '*.rs')"}
+                "patron": {"type": "string", "description": "Subcadena o patrón del nombre (ej. main, *.rs)"}
             },
             "required": ["patron"]
         })
@@ -448,9 +432,12 @@ pub(crate) fn obtener_sandbox<'a>(ctx: &'a AgentToolContext<'a>) -> Result<&'a S
 
 /// Registra las tools de archivo SOLO si hay sandbox (local). Devuelve false
 /// en producción (fail-closed: no se registran, ni siquiera admin).
+/// [V62] `incluir_mostrar_archivo`: `mostrar_archivo` solo la usa el panel
+/// Files del escritorio; en el CLI de código no se registra (ahorra schema).
 pub fn registrar_tools_archivo(
     registry: &mut crate::tool::AgentToolRegistry,
     sandbox: Option<Arc<SandboxArchivos>>,
+    incluir_mostrar_archivo: bool,
 ) -> bool {
     let Some(sandbox) = sandbox else {
         return false;
@@ -460,7 +447,9 @@ pub fn registrar_tools_archivo(
     registry.registrar_sandbox(sandbox);
     registry.registrar(Box::new(ToolFileRead));
     /* [129A-10 F2] Vista de archivos en el panel Files (lectura libre). */
-    registry.registrar(Box::new(ToolMostrarArchivo));
+    if incluir_mostrar_archivo {
+        registry.registrar(Box::new(ToolMostrarArchivo));
+    }
     registry.registrar(Box::new(ToolFileWrite));
     registry.registrar(Box::new(ToolFilePatch));
     registry.registrar(Box::new(ToolFileSearch));

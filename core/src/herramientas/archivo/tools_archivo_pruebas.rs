@@ -5,14 +5,14 @@ fn registry_con_sandbox() -> (crate::tool::AgentToolRegistry, std::path::PathBuf
     let _ = std::fs::remove_dir_all(&dir);
     let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
     let mut registry = crate::tool::AgentToolRegistry::new();
-    registrar_tools_archivo(&mut registry, Some(Arc::new(sandbox)));
+    registrar_tools_archivo(&mut registry, Some(Arc::new(sandbox)), true);
     (registry, dir)
 }
 
 #[test]
 fn fail_closed_sin_sandbox() {
     let mut registry = crate::tool::AgentToolRegistry::new();
-    assert!(!registrar_tools_archivo(&mut registry, None));
+    assert!(!registrar_tools_archivo(&mut registry, None, true));
     assert!(registry.ids().is_empty());
 }
 
@@ -215,7 +215,8 @@ async fn e2e_fixture_todo_patch_y_cierre_de_plan() {
     let mut registry = crate::tool::AgentToolRegistry::new();
     assert!(registrar_tools_archivo(
         &mut registry,
-        Some(sandbox.clone())
+        Some(sandbox.clone()),
+        true
     ));
     crate::todo::registrar_tool_todo(&mut registry);
     assert!(registry.ids().contains(&"file_patch"));

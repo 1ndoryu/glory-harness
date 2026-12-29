@@ -56,22 +56,17 @@ impl AgentTool for ToolAskUser {
     }
 
     fn descripcion(&self) -> &'static str {
-        "Haz una pregunta con opciones al usuario en medio del turno cuando necesites una decisión que solo él puede tomar. Devuelve la pregunta enviada; el turno termina y la respuesta del usuario llegará como su siguiente mensaje. No la uses para información que puedas buscar o inferir."
+        "Pregunta al usuario en medio del turno cuando necesites una decisión que solo él puede tomar; el turno termina y su respuesta llega como siguiente mensaje. No la uses para datos que puedas averiguar."
     }
 
     fn schema(&self) -> Value {
+        /* [V62] Propiedades en una línea: el objeto dentro de `properties`
+         * dentro del `json!` pasaba de 4 niveles de llaves. */
         json!({
             "type": "object",
             "properties": {
-                "texto": {
-                    "type": "string",
-                    "description": "La pregunta concreta, con contexto mínimo y opciones de decisión claras."
-                },
-                "opciones": {
-                    "type": "array",
-                    "items": { "type": "string" },
-                    "description": "(opcional) Opciones sugeridas de respuesta; vacío = respuesta libre."
-                }
+                "texto": {"type": "string", "description": "Pregunta concreta con contexto mínimo"},
+                "opciones": {"type": "array", "items": {"type": "string"}, "description": "Opciones sugeridas de respuesta"}
             },
             "required": ["texto"]
         })

@@ -17,11 +17,7 @@ impl AgentTool for ToolWebSearch {
         "web_search"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Busca información ACTUAL en internet y devuelve resultados resumidos (título + URL).
-FORMATO DE SALIDA: hasta 5 resultados '- título: url'.
-LÍMITES: solo texto (sin descargar páginas; eso es web_fetch); depende del proveedor.
-CUÁNDO USARLA: datos recientes (noticias, docs, precios) o verificar supuestos; para fechas o decisiones del workspace NO.
-ERRORES: sin proveedor o sin resultados → mensaje claro, nunca éxito falso."#
+        "Busca en internet y devuelve hasta 5 resultados (título + URL). Para leer una página concreta usa web_fetch."
     }
     fn schema(&self) -> Value {
         json!({
@@ -76,18 +72,14 @@ impl AgentTool for ToolWebFetch {
         "web_fetch"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Descarga UNA página web (URL) y devuelve su texto legible acotado.
-FORMATO DE SALIDA: título + texto limpio (sin HTML/scripts), hasta ~20 KB por defecto.
-DIFERENCIA CON web_search: web_search devuelve resultados; web_fetch lee el CONTENIDO de una url concreta.
-CUÁNDO USARLA: necesitas el detalle de una página específica citada en resultados o contexto.
-ERRORES: url inválida, sin proveedor o página no legible → mensaje claro, nunca éxito falso."#
+        "Descarga una URL y devuelve su texto legible (título + texto, ~20 KB por defecto)."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "url": {"type": "string", "description": "URL absoluta a descargar"},
-                "limite_bytes": {"type": "integer", "description": "Límite de texto devuelto (opcional, default 20000)"}
+                "url": {"type": "string", "description": "URL absoluta"},
+                "limite_bytes": {"type": "integer", "description": "Tope de bytes devueltos (defecto 20000)"}
             },
             "required": ["url"]
         })

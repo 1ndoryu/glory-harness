@@ -378,7 +378,7 @@ fn schema_todo() -> Value {
             "accion": {
                 "type": "string",
                 "enum": ["crear", "actualizar", "en_curso", "completar", "bloquear", "desbloquear"],
-                "description": "Operación: crear, actualizar, en_curso, completar, bloquear (exige motivo) o desbloquear"
+                "description": "Operación del plan"
             },
             "texto": {
                 "type": "string",
@@ -386,11 +386,11 @@ fn schema_todo() -> Value {
             },
             "id": {
                 "type": "integer",
-                "description": "ID del ítem (actualizar/en_curso/completar)"
+                "description": "ID del ítem"
             },
             "motivo": {
                 "type": "string",
-                "description": "Causa concreta del bloqueo (bloquear); no vale 'difícil' ni 'incompleto'"
+                "description": "Causa concreta del bloqueo (bloquear)"
             }
         },
         "required": ["accion"]
@@ -405,11 +405,7 @@ impl AgentTool for ToolTodo {
         "todo"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Plan visible de la tarea actual (lista de pasos).
-FORMATO DE SALIDA: plan completo actualizado; 'ID. [ ] texto' pendiente, 'ID. [/] texto' en curso, 'ID. [x] texto' completada.
-CUÁNDO USARLA: tareas de 2+ pasos o con meta activa; crea el plan antes de tocar archivos, marca 'en_curso' un solo paso y 'completar' al terminarlo.
-BLOQUEO: 'bloquear' exige motivo concreto (dato, credencial o permiso que falta); 'difícil' no vale. 3 turnos pausa la meta; 'desbloquear' o avanzar lo levanta.
-ERRORES: acción desconocida, texto o motivo vacíos o id inexistente."#
+        "Plan visible de la tarea actual (lista de pasos): crea el plan en tareas de 2+ pasos, marca `en_curso` un solo paso y `completar` al terminarlo. `bloquear` exige un motivo concreto."
     }
     fn schema(&self) -> Value {
         schema_todo()

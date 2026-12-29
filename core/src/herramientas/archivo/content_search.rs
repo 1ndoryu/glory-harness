@@ -81,22 +81,16 @@ impl AgentTool for ToolContentSearch {
         "content_search"
     }
     fn descripcion(&self) -> &'static str {
-        r#"Busca texto en los archivos del workspace y devuelve coincidencias con número de línea.
-FORMATO DE SALIDA: `ruta:linea:contenido` por coincidencia; con `solo_archivos`, solo rutas; el resumen declara el motor.
-MOTOR: índice de trigramas (tgrep) persistente; si falla, recorrido local acotado.
-SINTAXIS: expresión regular (p. ej. `TODO|FIXME`); smart-case sin mayúsculas.
-LÍMITES: máx 50 coincidencias (`limite` 1-50, defecto 20); salida ~12 KB; omite binarios, ficheros >200 KB y secretos.
-CUÁNDO USARLA: localizar símbolos o textos; para nombres usa file_search.
-ERRORES: patrón vacío o inválido; ruta fuera del workspace."#
+        "Busca texto o regex en el contenido de los archivos del workspace y devuelve `ruta:linea:contenido` (máx 50 coincidencias). Para buscar nombres de archivo usa file_search."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "patron": {"type": "string", "description": "Texto o regex a buscar (p. ej. TODO|FIXME). Obligatorio."},
-                "glob": {"type": "string", "description": "Filtro de nombre: *.rs (extensión) o prefijo*. Opcional."},
-                "limite": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Máximo de coincidencias (defecto 20)."},
-                "solo_archivos": {"type": "boolean", "description": "true → solo rutas con coincidencia (defecto false)."}
+                "patron": {"type": "string", "description": "Texto o regex a buscar (ej. TODO|FIXME)"},
+                "glob": {"type": "string", "description": "Filtro de nombre: *.rs o prefijo*"},
+                "limite": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Máx. coincidencias (defecto 20)"},
+                "solo_archivos": {"type": "boolean", "description": "true → solo rutas con coincidencia"}
             },
             "required": ["patron"]
         })

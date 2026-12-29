@@ -30,7 +30,7 @@ fn runtime_con_sentinela(workspace: &std::path::Path, sentinela: SentinelaConfig
         SandboxArchivos::nuevo(workspace.to_str().expect("ruta utf8")).expect("sandbox"),
     );
     let mut registry = AgentToolRegistry::new();
-    crate::tools_archivo::registrar_tools_archivo(&mut registry, Some(sandbox));
+    crate::tools_archivo::registrar_tools_archivo(&mut registry, Some(sandbox), true);
     AgentRuntime::nuevo(
         registry,
         PuertosHarness {

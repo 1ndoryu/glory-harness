@@ -24,7 +24,6 @@ use crate::telemetria::TelemetriaTurno;
 use crate::todo::registrar_tool_todo;
 use crate::tool::AgentToolRegistry;
 use crate::tools_archivo::registrar_tools_archivo;
-use crate::tools_web::registrar_tools_red;
 
 use super::{AgentRuntime, PlanesConversacion};
 
@@ -70,6 +69,16 @@ pub struct TurnoConfig {
     /// (low|medium|high). None = proveedor usa su default. Se envía como
     /// `reasoning_effort` a los proveedores que lo aceptan.
     pub nivel_razonamiento: Option<String>,
+    /// [V62] Perfil de tools de producto: `true` (default) registra
+    /// `memoria_*` y `programar_tarea` (persistencia durable). El `run`
+    /// efímero del CLI lo apaga: sin BD durable esas tools no pueden
+    /// funcionar y su schema solo encarece cada petición.
+    pub tools_producto: bool,
+    /// [V62] Panel Files del escritorio: `true` (default) registra
+    /// `mostrar_archivo`; el CLI (run/chat/tui/session) no tiene panel y lo
+    /// apaga. Solo el escritorio inyecta el puerto `navegador`, así que el
+    /// constructor del CLI lo deriva de ahí.
+    pub ui_escritorio: bool,
 }
 
 impl Default for TurnoConfig {
@@ -104,6 +113,8 @@ impl Default for TurnoConfig {
             preferencias: String::new(),
             workspace: None,
             nivel_razonamiento: None,
+            tools_producto: true,
+            ui_escritorio: true,
         }
     }
 }
@@ -144,14 +155,23 @@ pub struct PuertosHarness {
 impl AgentRuntime {
     /// Construye el runtime con los puertos del consumidor. El `registry`
     /// puede traer ya las tools de dominio; aquí se añaden las agnósticas
-    /// (web_search siempre; file_* solo con sandbox local, fail-closed).
+    /// (web_* solo con su puerto; file_* solo con sandbox local; memoria,
+    /// tareas y `mostrar_archivo` solo con `tools_producto`; fail-closed).
     #[must_use]
     pub fn nuevo(
         mut registry: AgentToolRegistry,
         puertos: PuertosHarness,
         turno_config: TurnoConfig,
     ) -> Self {
-        registrar_tools_red(&mut registry);
+        /* [V62] Cada tool de red se registra SOLO si su puerto existe: sin
+         * proveedor no puede funcionar y su schema cuesta tokens en cada
+         * petición (antes se registraban ambas siempre). */
+        if puertos.web_search.is_some() {
+            registry.registrar(Box::new(crate::tools_web::ToolWebSearch));
+        }
+        if puertos.web_fetch.is_some() {
+            registry.registrar(Box::new(crate::tools_web::ToolWebFetch));
+        }
         /* [318A-15 F5] Tool `ListaTodo` (plan visible) siempre disponible: es
          * agnóstica y efímera (la store vive en este runtime, nunca en BD). */
         registrar_tool_todo(&mut registry);
@@ -159,11 +179,13 @@ impl AgentRuntime {
          * runtime la intercepta en el bucle y ejecuta la sesión hija
          * (`ejecutar_subagente`). */
         registrar_tool_task(&mut registry);
-        /* [069A-4] Tools `memoria_*` (guardar/recordar/borrar): siempre
-         * disponibles; la persistencia es puerto obligatorio y la escritura
-         * pasa por el sanitizado (los secretos se rechazan, nunca se
-         * guardan). */
-        registrar_tools_memoria(&mut registry);
+        /* [069A-4] Tools `memoria_*` (guardar/recordar/borrar): con
+         * `tools_producto` (persistencia durable); la escritura pasa por el
+         * sanitizado (los secretos se rechazan, nunca se guardan). [V62] El
+         * `run` efímero no las registra: su memoria muere con el proceso. */
+        if turno_config.tools_producto {
+            registrar_tools_memoria(&mut registry);
+        }
         /* [Bloque 3, F1] Tool `ask_user`: siempre disponible; el runtime la
          * intercepta en el bucle (patrón `task`) y termina el turno tras
          * emitir el evento `Pregunta`. */
@@ -175,8 +197,13 @@ impl AgentRuntime {
         }
         /* [318A-16 F6] Tool `programar_tarea` SOLO con puerto de gestión
          * inyectado (fail-closed: sin ProgramadorTareas el modelo no la ve).
-         * Solo el agente principal: los perfiles de subagente no la incluyen. */
-        if let Some(programador) = puertos.programador_tareas.clone() {
+         * Solo el agente principal: los perfiles de subagente no la incluyen.
+         * [V62] Además exige `tools_producto`: sin BD durable no hay dónde
+         * programar tareas. */
+        if let (true, Some(programador)) = (
+            turno_config.tools_producto,
+            puertos.programador_tareas.clone(),
+        ) {
             crate::tareas::registrar_tool_programar_tarea(&mut registry, programador);
         }
         /* [069A-1 F5] Tool `navegador_reflejo` SOLO con puerto inyectado.
@@ -186,9 +213,11 @@ impl AgentRuntime {
         }
         /* [29-08-2026] Fase 2: tools de archivo SOLO en AGENTE_MODO=local.
          * Fail-closed: si el sandbox no se puede construir (raíz inválida o
-         * modo no-local), no se registran y el contexto va sin sandbox. */
+         * modo no-local), no se registran y el contexto va sin sandbox.
+         * [V62] `mostrar_archivo` (panel Files del escritorio) viaja solo con
+         * `ui_escritorio`: en el CLI no hay panel que lo muestre. */
         if let Some(sandbox) = sandbox_desde_entorno(turno_config.workspace.as_deref()) {
-            registrar_tools_archivo(&mut registry, Some(sandbox));
+            registrar_tools_archivo(&mut registry, Some(sandbox), turno_config.ui_escritorio);
         }
         Self {
             registry,

@@ -166,6 +166,10 @@ pub async fn construir_harness(opciones: &OpcionesRun) -> Result<HarnessCli, Str
          * el ámbito global (el camino de chat/tui sí lo resuelve). */
         AmbitoMemoria::Global,
         registry,
+        /* [V62] `run` es efímero: sin BD durable ni panel Files, no registra
+         * `memoria_*`, `programar_tarea` ni `mostrar_archivo` (~1 200 tok
+         * menos de schema por llamada). */
+        false,
     );
     harness.sqlite = None;
     Ok(harness)
@@ -216,6 +220,10 @@ pub async fn construir_harness_durable(opciones: &OpcionesRun) -> Result<Harness
         user_id,
         ambito_memoria,
         registry,
+        /* [V62] chat/tui tienen BD durable: memoria y tareas programadas
+         * funcionan; el panel Files no existe aquí, pero se conserva el
+         * perfil completo para no cambiar su contrato. */
+        true,
     );
     harness.sqlite = Some(tiendas);
     Ok(harness)
@@ -269,6 +277,10 @@ pub fn construir_harness_con(
          * El resto (session/schedule) trabaja en el ámbito global. */
         AmbitoMemoria::Global,
         AgentToolRegistry::new(),
+        /* [V62] Persistencia durable (SQLite/escritorio): memoria y tareas
+         * programadas sí funcionan; `mostrar_archivo` depende del puerto
+         * `navegador` que solo inyecta el escritorio. */
+        true,
     )
 }
 
@@ -326,6 +338,7 @@ pub fn construir_harness_con_impl(
     user_id: Uuid,
     ambito_memoria: AmbitoMemoria,
     registry: AgentToolRegistry,
+    tools_producto: bool,
 ) -> HarnessCli {
     /* La raíz del workspace: `--dir`, o el cwd donde se invocó el comando.
      * Así el agente "trabaja en esa carpeta" con sus tools de archivo. */
@@ -346,6 +359,11 @@ pub fn construir_harness_con_impl(
     // [109A-2] El ámbito viaja en el config del turno: las tools de memoria
     // (`memoria_guardar/recordar/borrar`) lo reciben por `AgentToolContext`.
     config.ambito_memoria = ambito_memoria;
+    /* [V62] Perfil de tools: el `run` efímero apaga memoria y tareas
+     * programadas; `mostrar_archivo` (panel Files) solo con UI de escritorio
+     * (el único consumidor que inyecta el puerto `navegador`). */
+    config.tools_producto = tools_producto;
+    config.ui_escritorio = opciones.navegador.is_some();
     aplicar_opciones_al_config(&mut config, opciones);
 
     /* [Bloque 3, F3] Skills del workspace (carpeta `.glory/skills`, archivos

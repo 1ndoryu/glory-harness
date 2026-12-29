@@ -19,17 +19,13 @@ impl AgentTool for ToolMemoriaGuardar {
         "memoria_guardar"
     }
     fn descripcion(&self) -> &str {
-        r#"Guarda un recuerdo persistente del usuario para futuros turnos.
-QUÉ HACE: alta (o sustitución) de una entrada clave → contenido con fecha y origen.
-CUÁNDO USARLA: si el usuario pide recordar algo ('recuerda que...') o hay un dato reutilizable (preferencias, rutas, nombres).
-FORMATO DE SALIDA: confirma la clave guardada.
-ERRORES: clave o contenido vacíos; credenciales no se guardan."#
+        "Guarda un recuerdo persistente del usuario (preferencias, rutas, nombres) para futuros turnos."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "clave": { "type": "string", "description": "Identificador corto (p. ej. 'color-favorito')" },
+                "clave": { "type": "string", "description": "Identificador corto (ej. color-favorito)" },
                 "contenido": { "type": "string", "description": "Lo que hay que recordar (sin secretos)" }
             },
             "required": ["clave", "contenido"]
@@ -81,17 +77,14 @@ impl AgentTool for ToolMemoriaRecordar {
         "memoria_recordar"
     }
     fn descripcion(&self) -> &str {
-        "Busca en los recuerdos persistentes del usuario.\
-        \nQUÉ HACE: devuelve las entradas que solapan con la consulta (hasta el límite).\
-        \nCUÁNDO USARLA: cuando necesitas un dato del usuario que el contexto automático no trajo.\
-        \nFORMATO DE SALIDA: una línea por recuerdo ('- clave: contenido'); vacío si no hay coincidencias."
+        "Busca en los recuerdos persistentes del usuario y devuelve las entradas que coinciden con la consulta."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "consulta": { "type": "string", "description": "Qué buscar (p. ej. 'color favorito')" },
-                "limite": { "type": "integer", "description": "Tope de caracteres (default 2000, máx 8000)" }
+                "consulta": { "type": "string", "description": "Qué buscar (ej. color favorito)" },
+                "limite": { "type": "integer", "description": "Tope de caracteres (defecto 2000, máx 8000)" }
             },
             "required": ["consulta"]
         })
@@ -140,10 +133,7 @@ impl AgentTool for ToolMemoriaBorrar {
         "memoria_borrar"
     }
     fn descripcion(&self) -> &str {
-        "Borra un recuerdo persistente por su clave.\
-        \nQUÉ HACE: elimina la entrada (el curador nunca la recuperará).\
-        \nCUÁNDO USARLA: cuando el usuario pide olvidar algo explícitamente.\
-        \nFORMATO DE SALIDA: confirma la clave borrada (aunque no existiera, para no filtrar qué hay guardado)."
+        "Borra un recuerdo persistente por su clave."
     }
     fn schema(&self) -> Value {
         json!({
