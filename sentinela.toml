@@ -9,3 +9,13 @@ regla = "tauri-seguridad"
 motivo = "Deuda heredada del desktop legacy: withGlobalTauri y CSP nula se corrigen con el front nuevo (24CA-1)."
 duenio = "Wan"
 hasta = "2027-01-31"
+
+# Archivo histórico de la bitácora (V21..V50), enlazado desde
+# Agente/documentacion/bucle-cli-2026-12-24.md (que queda <= 18 000 chars).
+# Se conserva completo por trazabilidad; no se edita ni se compacta más.
+[[excepcion]]
+ruta = "Agente/documentacion/bucle-cli-historico-2026-12-28-V21-V50.md"
+regla = "md-largo"
+motivo = "Archivo histórico V21..V50 enlazado desde la bitácora vigente; se conserva completo por trazabilidad."
+duenio = "Wan"
+hasta = "2027-01-31"
