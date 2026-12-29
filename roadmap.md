@@ -36,14 +36,14 @@
 
 ## Siguiente bloque
 
-El CLI avanza por vueltas (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), skill `bucle-mejora`); detalle en §5. `V42` hito (canario-v2 3/6, `jcode-bench` +0,1291); `V43` harness perezoso; `V44` guarda sin edición; `V45` `jiff` (6,1 MiB); `V46` `session list --todas`; `V47` caché en barra; `V48` `/ayuda` bloque; `V49` `/nuevo` limpia. `V50` hito: PTY 4,5 ms/6,1 MiB, daemon 0,02/0,14 MiB, referencia 16/30, `jcode-bench` +0,2644, página; `V51` `glory-harness` **18/30** vs 16/30; `V52` scroll en la TUI; `V53` guarda de cierre observable y verificada; `V54` TUI **5,4 MiB** y binario 12,9 MB; `V55` cabecera/barra adaptativas, errores como bloque, `Delete` y pegado; `V56` guarda de revisión opt-in `--revision`; `V57` `--revision` sobre 12 fallos de `V51`: 1/12 (b2-03), 12/12 disparos, +57 % prompt; `V58` hito: vendor `sentinela-core` `690d94b` (V104), PTY 4,1 ms/**5,1 MiB**, daemon 0,02/0,13 MiB, `bench-v2` **18/30** (92,5 % caché, 617 llamadas), `jcode-bench` inestable (+0,2644 de V50) y página; `V59` entrada multilínea en la TUI (Shift+Enter/Ctrl+J, prompt de hasta 6 filas, pegado con saltos, ↑↓ entre filas).
+El CLI avanza por vueltas (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), skill `bucle-mejora`); detalle en §5. `V42` hito (canario-v2 3/6, `jcode-bench` +0,1291); `V43` harness perezoso; `V44` guarda sin edición; `V46` `session list --todas`; `V48` `/ayuda` bloque; `V49` `/nuevo` limpia. `V50` hito: PTY 4,5 ms/6,1 MiB, daemon 0,02/0,14 MiB, referencia 16/30, `jcode-bench` +0,2644, página; `V51` `glory-harness` **18/30** vs 16/30; `V52` scroll en la TUI; `V53` guarda de cierre observable y verificada; `V54` TUI **5,4 MiB** y binario 12,9 MB; `V55` cabecera/barra adaptativas, errores como bloque, `Delete` y pegado; `V56` guarda de revisión opt-in `--revision`; `V57` `--revision` sobre 12 fallos de `V51`: 1/12 (b2-03), 12/12 disparos, +57 % prompt; `V58` hito: vendor `sentinela-core` `690d94b` (V104), PTY 4,1 ms/**5,1 MiB**, daemon 0,02/0,13 MiB, `bench-v2` **18/30** (92,5 % caché, 617 llamadas), `jcode-bench` inestable (+0,2644 de V50) y página; `V59` entrada multilínea en la TUI (Shift+Enter/Ctrl+J, prompt de hasta 6 filas, pegado con saltos, ↑↓ entre filas); `V60` Esc interrumpe el turno en curso (aviso `turno interrumpido por el usuario (Esc)`, sin salir).
 
-Siguiente bloque (`V60`):
-1. **`paridad-tui`:** validación visual de la usuaria en terminal real (V47–V59) y siguiente mejora (p. ej. Esc interrumpe el turno).
-2. **`coste`/`rendimiento`:** la 6.ª V61 (mayor brecha de §4).
+Siguiente bloque (`V61`):
+1. **`coste`/`rendimiento`:** la 6.ª V61 (mayor brecha de §4).
+2. **`paridad-tui`:** validación visual de la usuaria en terminal real (V47–V60) y siguiente mejora.
 3. **Cola viva §4:** `jcode-bench` `float-print`/`json-unescape` con timeout mayor; `--n 3` y 2.º modelo de `bench-v2`.
 
-Siguiente: `V60`.
+Siguiente: `V61`.
 
 ## Pendientes
 
