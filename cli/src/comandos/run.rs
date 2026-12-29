@@ -103,8 +103,6 @@ pub struct SalidaTurno {
     pub uso: UsoTurno,
     /// [V53] Reintentos de la guarda de cierre sin edición (V44) en el turno.
     pub reintentos_sin_edicion: u32,
-    /// [V56] Pasadas de revisión final (opt-in `--revision`) en el turno.
-    pub reintentos_revision: u32,
 }
 
 /// Harness compartido del CLI (run/chat/tui): runtime del núcleo con la misma
@@ -396,13 +394,6 @@ pub fn construir_harness_con_impl(
         },
         config.clone(),
     ));
-    /* [V56] `--revision` (por `GLORY_REVISION`): guarda de revisión final
-     * opt-in; sin la variable las guardas quedan como su default. */
-    if std::env::var("GLORY_REVISION").map(|v| v == "1").unwrap_or(false) {
-        let mut guardas = runtime.guardas();
-        guardas.revision_final = true;
-        runtime.set_guardas(guardas);
-    }
     if let Some(comando) = config.contexto.gancho_pre_compact.as_ref() {
         if let Some(hook) = comando.a_hook() {
             let mut dispatcher = glory_harness_core::hooks::DispatcherHooks::vacia();
@@ -512,7 +503,6 @@ pub async fn ejecutar_turno_run(
     let mut ok = true;
     let mut uso = UsoTurno::default();
     let mut reintentos_sin_edicion = 0u32;
-    let mut reintentos_revision = 0u32;
     while let Some(evento) = rx.recv().await {
         match evento {
             AgenteEvento::Token { texto: t } => texto.push_str(&t),
@@ -528,12 +518,8 @@ pub async fn ejecutar_turno_run(
             AgenteEvento::UsageCache { tokens_cache } => uso.sumar_cache(tokens_cache),
             AgenteEvento::Telemetria {
                 reintentos_sin_edicion: n,
-                reintentos_revision: r,
                 ..
-            } => {
-                reintentos_sin_edicion = n;
-                reintentos_revision = r;
-            }
+            } => reintentos_sin_edicion = n,
             AgenteEvento::Error { mensaje: m, .. } => {
                 eprintln!("[glory-harness] error: {m}");
                 ok = false;
@@ -568,7 +554,6 @@ pub async fn ejecutar_turno_run(
                 ok,
                 uso,
                 reintentos_sin_edicion,
-                reintentos_revision,
             })
         }
         // El runtime propaga errores de proveedor/red con `?`; sean o no
@@ -618,12 +603,6 @@ pub async fn run(prompt: Option<String>, opciones: OpcionesRun, json: bool) -> s
                 eprintln!(
                     "[glory-harness] guarda: {} reintento(s) por cierre sin edición",
                     salida.reintentos_sin_edicion
-                );
-            }
-            if salida.reintentos_revision > 0 {
-                eprintln!(
-                    "[glory-harness] guarda: {} pasada(s) de revisión final",
-                    salida.reintentos_revision
                 );
             }
             if json {

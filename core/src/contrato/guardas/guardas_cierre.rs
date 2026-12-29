@@ -7,7 +7,7 @@
  * Módulo puro y determinista (sin I/O): el runtime lo aplica al cerrar el
  * turno y los tests no necesitan proveedor ni red. */
 
-use super::{normalizar, texto_vacio, GuardasTurno};
+use super::{normalizar, GuardasTurno};
 
 /// [V44] Normaliza para comparar frases: minúsculas, sin acentos y con
 /// blancos colapsados. El modelo alterna "próximo" y "proximo" según el
@@ -370,41 +370,4 @@ pub fn decidir_reintento_sin_edicion(
         return Some(aviso_sin_edicion());
     }
     None
-}
-
-/// [V56] Aviso de sistema para la revisión final (opt-in `--revision`): tras
-/// editar y antes de cerrar, el modelo repasa el enunciado y los casos límite.
-#[must_use]
-pub fn aviso_revision_final() -> &'static str {
-    "Antes de cerrar: revisa el enunciado y la documentación del proyecto y \
-     comprueba los casos límite (entradas vacías, tipos, excepciones y valores \
-     por defecto). Ejecuta las pruebas visibles y corrige lo que falte; si ya \
-     está todo, responde confirmando qué verificaste."
-}
-
-/// [V56] Decide si el turno debe hacer una pasada de revisión final (opt-in
-/// `guardas.revision_final`): el modelo editó, la petición pedía cambios y ya
-/// dio su respuesta final. Un solo reintento por turno. Pura y determinista.
-#[must_use]
-pub fn decidir_revision_final(
-    guardas: &GuardasTurno,
-    ya_revisado: bool,
-    hubo_edicion: bool,
-    permite_edicion: bool,
-    texto_final: &str,
-    peticion_usuario: &str,
-) -> Option<&'static str> {
-    if !guardas.habilitadas
-        || !guardas.revision_final
-        || ya_revisado
-        || !hubo_edicion
-        || !permite_edicion
-        || texto_vacio(texto_final)
-    {
-        return None;
-    }
-    if !peticion_pide_edicion(peticion_usuario) {
-        return None;
-    }
-    Some(aviso_revision_final())
 }

@@ -34,10 +34,6 @@ pub struct GuardasTurno {
     /// [V44] Cierre sin edición: si el modelo termina aplazando el trabajo o
     /// afirmando cambios sin haber editado, permitir un reintento con aviso.
     pub reintento_sin_edicion: bool,
-    /// [V56] Revisión final (opt-in `--revision`): tras editar y antes de
-    /// cerrar, una pasada única con aviso para repasar el enunciado, los casos
-    /// límite y las pruebas visibles. Apagada por defecto.
-    pub revision_final: bool,
     /// Máximo de respuestas casi idénticas consecutivas toleradas (0 = off).
     pub umbral_repeticion: usize,
     /// Repeticiones consecutivas de la misma tool+args con el mismo resultado
@@ -52,7 +48,6 @@ impl Default for GuardasTurno {
             habilitadas: true,
             reintento_vacio: true,
             reintento_sin_edicion: true,
-            revision_final: false,
             umbral_repeticion: 2,
             doom_loop_repeticiones: 4,
         }
@@ -340,9 +335,8 @@ impl GuardaChanting {
 
 mod guardas_cierre;
 pub use guardas_cierre::{
-    aviso_edicion_no_aplicada, aviso_revision_final, aviso_sin_edicion,
-    decidir_reintento_sin_edicion, decidir_revision_final, peticion_pide_edicion,
-    texto_afirma_edicion, texto_aplaza_trabajo,
+    aviso_edicion_no_aplicada, aviso_sin_edicion, decidir_reintento_sin_edicion,
+    peticion_pide_edicion, texto_afirma_edicion, texto_aplaza_trabajo,
 };
 
 #[cfg(test)]

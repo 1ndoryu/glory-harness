@@ -34,7 +34,6 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     aplicar_max_steps(&args);
     aplicar_sentinela(&args);
-    aplicar_revision(&args);
     despachar(args)
 }
 
@@ -72,14 +71,6 @@ fn aplicar_sentinela(args: &[String]) {
     }
     if let Some(v) = valor {
         std::env::set_var("GLORY_SENTINELA", v);
-    }
-}
-
-/// [V56] `--revision` activa la guarda de revisión final opt-in por
-/// `GLORY_REVISION` (una pasada tras editar antes de cerrar el turno).
-fn aplicar_revision(args: &[String]) {
-    if args.iter().any(|arg| arg == "--revision") {
-        std::env::set_var("GLORY_REVISION", "1");
     }
 }
 
@@ -251,9 +242,9 @@ fn imprimir_ayuda() {
     );
     println!();
     println!(
-        "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--razonamiento/--max-steps/--sentinela/--sin-sentinela/--revision/--gancho-pre-compact/--notificar/--json)"
+        "  run       turno único (--prompt/--stdin/--dir/--provider/--modelo/--modo/--razonamiento/--max-steps/--sentinela/--sin-sentinela/--gancho-pre-compact/--notificar/--json)"
     );
-    println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --razonamiento none|low|medium|high; --max-steps N; --sentinela/--sin-sentinela; --revision; --gancho-pre-compact para hook; --notificar para toast de Windows");
+    println!("  chat      sesión interactiva; --tui para la interfaz enriquecida; --razonamiento none|low|medium|high; --max-steps N; --sentinela/--sin-sentinela; --gancho-pre-compact para hook; --notificar para toast de Windows");
     println!("  daemon    servicio de fondo por NDJSON (consumidor-daemon.mjs)");
     println!("  web       servidor HTTP local (--puerto/--dir-ui/--fixture/--secreto-sesion)");
     println!("  schedule  tareas programadas: <list|create|remove|logs|run>");
