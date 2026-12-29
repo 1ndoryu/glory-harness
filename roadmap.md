@@ -36,14 +36,14 @@
 
 ## Siguiente bloque
 
-El CLI avanza por vueltas (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), skill `bucle-mejora`); detalle en §5. `V42` hito (canario-v2 3/6, A/B 2/6 vs 3/6, `jcode-bench` +0,1291); `V43` harness perezoso; `V44` guarda sin edición; `V45` `jiff` (6,1 MiB); `V46` `session list --todas`; `V47` caché en barra; `V48` `/ayuda` bloque; `V49` `/nuevo` limpia. `V50` hito: PTY 4,5 ms/1,2 ms/6,1 MiB, daemon 0,02/0,14 MiB, referencia 16/30, `jcode-bench` +0,2644, página; `V51` `glory-harness` **18/30** vs 16/30; `V52` scroll en la TUI (`f344ea0`); `V53` guarda de cierre observable y verificada (`f8e06ec`); `V54` TUI **5,4 MiB** y binario 12,9 MB (`3e3c455`); `V55` cabecera/barra adaptativas, errores como bloque, `Delete` y pegado (`642253a`); `V56` guarda de revisión opt-in `--revision` (`d6c33b2`); `V57` `--revision` sobre 12 fallos de `V51`: 1/12 (b2-03), 12/12 disparos, +57 % prompt; `V58` hito: vendor `sentinela-core` `690d94b` (V104), PTY 4,1 ms/0,9 ms/**5,1 MiB**, daemon 0,02/0,13 MiB, `bench-v2` **18/30** (5 180 670 prompt, 92,5 % caché, 617 llamadas), `jcode-bench` inestable (+0,2644 de V50 se mantiene) y página regenerada.
+El CLI avanza por vueltas (`V0`..`V<N>` en [`Agente/documentacion/bucle-cli-2026-12-24.md`](Agente/documentacion/bucle-cli-2026-12-24.md), skill `bucle-mejora`); detalle en §5. `V42` hito (canario-v2 3/6, `jcode-bench` +0,1291); `V43` harness perezoso; `V44` guarda sin edición; `V45` `jiff` (6,1 MiB); `V46` `session list --todas`; `V47` caché en barra; `V48` `/ayuda` bloque; `V49` `/nuevo` limpia. `V50` hito: PTY 4,5 ms/6,1 MiB, daemon 0,02/0,14 MiB, referencia 16/30, `jcode-bench` +0,2644, página; `V51` `glory-harness` **18/30** vs 16/30; `V52` scroll en la TUI; `V53` guarda de cierre observable y verificada; `V54` TUI **5,4 MiB** y binario 12,9 MB; `V55` cabecera/barra adaptativas, errores como bloque, `Delete` y pegado; `V56` guarda de revisión opt-in `--revision`; `V57` `--revision` sobre 12 fallos de `V51`: 1/12 (b2-03), 12/12 disparos, +57 % prompt; `V58` hito: vendor `sentinela-core` `690d94b` (V104), PTY 4,1 ms/**5,1 MiB**, daemon 0,02/0,13 MiB, `bench-v2` **18/30** (92,5 % caché, 617 llamadas), `jcode-bench` inestable (+0,2644 de V50) y página; `V59` entrada multilínea en la TUI (Shift+Enter/Ctrl+J, prompt de hasta 6 filas, pegado con saltos, ↑↓ entre filas).
 
-Siguiente bloque (`V59`):
-1. **`paridad-tui`:** validación visual de la usuaria en terminal real (V47–V55).
-2. **`coste`/`rendimiento`:** según balance (V56..V61: 1 `ejecucion`, 1 `bench-v2`, 1 hito; faltan `paridad-tui`, `coste`/`rendimiento` y la 6.ª V61).
+Siguiente bloque (`V60`):
+1. **`paridad-tui`:** validación visual de la usuaria en terminal real (V47–V59) y siguiente mejora (p. ej. Esc interrumpe el turno).
+2. **`coste`/`rendimiento`:** la 6.ª V61 (mayor brecha de §4).
 3. **Cola viva §4:** `jcode-bench` `float-print`/`json-unescape` con timeout mayor; `--n 3` y 2.º modelo de `bench-v2`.
 
-Siguiente: `V59`.
+Siguiente: `V60`.
 
 ## Pendientes
 
