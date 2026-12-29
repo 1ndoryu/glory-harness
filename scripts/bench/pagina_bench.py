@@ -169,6 +169,7 @@ def generar_html():
     jcode = cargar("jcode_referencia.json")
     gh = cargar("glory_harness.json")
     curvas = cargar("jcode_curvas.json")
+    cpu = gh.get("cpu_v60b")
 
     ram = jcode["ram_sesion_adicional_mib"]
     headless = [dict(x) for x in ram["headless"]]
@@ -270,7 +271,8 @@ def generar_html():
         chip("win", "Caché canario-v2 91.4% (V42)"),
         chip("win", f"bench-v2 {bv2['tareas_construidas']}/{bv2['total']} tareas" if bv2 else "bench-v2 pendiente"),
         chip("win", f"bench-v2 glory-harness {bv2['glory_harness_v58']['pasan']}/{bv2['glory_harness_v58']['medidas']} vs opencode-go {bv2['calibracion_opencode_go']['pasan']}/{bv2['calibracion_opencode_go']['medidas']} (V58)") if bv2 and bv2.get("glory_harness_v58") else "",
-        chip("win", f"bench-v2 --revision {bv2['revision_v57']['pasan']}/{bv2['revision_v57']['medidas']} fallos V51 (V57)") if bv2 and bv2.get("revision_v57") else "",
+        chip("pending", f"bench-v2 --revision retirada en V61 ({bv2['revision_v57']['pasan']}/{bv2['revision_v57']['medidas']} en V57)") if bv2 and bv2.get("revision_v57") else "",
+        chip("pending", f"bench-v2 V61: {bv2['autopsia_v61']['estables']} fallos estables ({bv2['autopsia_v61']['error_modelo']} modelo, {bv2['autopsia_v61']['brecha_spec']} spec)") if bv2 and bv2.get("autopsia_v61") else "",
         chip("win", f"A/B sentinela ON {bv2['ab_sentinela']['on']['pasan']}/{bv2['ab_sentinela']['tareas']} vs OFF {bv2['ab_sentinela']['off']['pasan']}/{bv2['ab_sentinela']['tareas']}" if bv2 else "A/B sentinela pendiente"),
         chip("loss", f"A/B sentinela hy4-flash ON {bv2['ab_sentinela_v42']['on']['pasan']}/{bv2['ab_sentinela_v42']['tareas']} vs OFF {bv2['ab_sentinela_v42']['off']['pasan']}/{bv2['ab_sentinela_v42']['tareas']} (V42)") if bv2 and bv2.get("ab_sentinela_v42") else "",
         chip("win", "jcode-bench hy4-flash: 3/3 con score positivo"),
@@ -307,12 +309,14 @@ def generar_html():
         gh51 = bv2.get("glory_harness_v58") or bv2.get("glory_harness_v51")
         gh_ver = "V58" if bv2.get("glory_harness_v58") else "V51"
         rev57 = bv2.get("revision_v57")
+        autopsia = bv2.get("autopsia_v61")
         bench_v2_html = (
             '<h2 style="font-size:18px;margin:28px 0 12px">Bench propio · bench-v2</h2>'
             f'<p class="sub">Modelo común: {esc(bv2["modelo"])}; {bv2["tareas_construidas"]}/{bv2["total"]} tareas construidas; {esc(bv2["fecha"])}. '
             f'Calibración opencode-go: {cal["pasan"]}/{cal["medidas"]} medidas.'
             + (f' glory-harness: {gh51["pasan"]}/{gh51["medidas"]} ({gh_ver}).' if gh51 else "")
-            + (f' --revision (V57): {rev57["pasan"]}/{rev57["medidas"]} fallos de V51 resueltos (b2-03), 12/12 disparos de la guarda, +57 % prompt.' if rev57 else "")
+            + (f' --revision (V57): {rev57["pasan"]}/{rev57["medidas"]} fallos de V51 resueltos (b2-03), 12/12 disparos de la guarda, +57 % prompt; retirada en V61.' if rev57 else "")
+            + (f' V61: autopsia de los 12 fallos de V58 — {autopsia["pasan"]}/{autopsia["reejecutados"]} pasan por varianza y {autopsia["estables"]} son estables ({autopsia["error_modelo"]} error del modelo, {autopsia["brecha_spec"]} brecha de spec).' if autopsia else "")
             + "</p>"
             + '<div class="grid2">'
             + tarjeta("Tareas construidas", "bench-v2 · 30 tareas", barras([
@@ -416,6 +420,7 @@ code {{ font-size: 12px; }}
 {tarjeta("Arranque CLI (`--version`)", "ms; mediana de 3 en Linux (V0)", barras(arranque, unidad="ms", decimales=1))}
 {tarjeta("Tiempo a primera entrada", "ms; 10 lanzamientos interactivos en PTY", barras(primera_entrada, unidad="ms", decimales=1))}
 {tarjeta("Tiempo a primer frame", "ms; 10 lanzamientos interactivos en PTY", barras(primer_frame, unidad="ms", decimales=1))}
+{tarjeta("CPU de la TUI en reposo", "% de un core; utime+stime de /proc/<pid>/stat (PTY con mock SSE)", barras([{"nombre": "glory-harness antes (V60)", "valor": cpu["reposo_antes_pct"], "nota": cpu["nota"]}, {"nombre": "glory-harness ahora (V60b)", "valor": cpu["reposo_pct"], "nota": cpu["nota"]}], unidad="%", max_val=1.0, decimales=1, ordenar=False)) if cpu else ""}
 </div>
 
 <h2 style="font-size:18px;margin:28px 0 12px">Inteligencia · jcode bench v1 (optimización)</h2>
