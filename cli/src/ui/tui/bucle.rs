@@ -157,7 +157,9 @@ pub(crate) async fn atender_evento(
 }
 
 /// Bucle de UI: drena eventos del worker, lee teclado con `poll(50ms)` y
-/// redibuja. Sale con `Ok(())` en `/salir` del worker, Esc sin turno o Ctrl+C.
+/// redibuja solo cuando algo cambió (evento del worker, tecla/ratón/pegado o
+/// redimensionado). En reposo no se repinta: CPU ~0 % (V61). Sale con
+/// `Ok(())` en `/salir` del worker, Esc sin turno o Ctrl+C.
 pub(crate) async fn bucle_ui(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     mut rx_eventos: tokio::sync::mpsc::UnboundedReceiver<EventoTui>,
@@ -168,10 +170,15 @@ pub(crate) async fn bucle_ui(
     let mut ui = UiEstado::nuevo();
     let mut historial: Vec<String> = Vec::new();
     let mut historial_idx: usize = 0;
+    /* Primer frame y repintado solo bajo cambio: antes el bucle redibujaba
+     * en cada iteración (~20 fps) aunque nada hubiera cambiado, gastando
+     * ~0,6 % de un core en reposo. */
+    let mut sucio = true;
     loop {
         /* 1) Drenar eventos del worker (pueden llegar durante el poll). */
         while let Ok(ev) = rx_eventos.try_recv() {
             aplicar_evento_tui(&mut ui, &mut historial, &mut historial_idx, ev);
+            sucio = true;
             if ui.salir {
                 break;
             }
@@ -179,10 +186,21 @@ pub(crate) async fn bucle_ui(
         if ui.salir {
             return Ok(());
         }
+        if sucio {
+            let estado_txt = ui.estado.clone();
+            terminal
+                .draw(|f| dibujar(f, &mut ui, cabecera, &estado_txt))
+                .map_err(|e| format!("error de dibujo: {e}"))?;
+            sucio = false;
+        }
 
-        /* 2) Teclado y ratón (con timeout para que el repintado siga vivo). */
+        /* 2) Teclado y ratón (con timeout para que el drenado siga vivo). */
         if event::poll(Duration::from_millis(50)).map_err(|e| format!("error de terminal: {e}"))? {
             let ev = event::read().map_err(|e| format!("error de terminal: {e}"))?;
+            /* Un Release de tecla no cambia nada: no gasta repintado. */
+            if !matches!(&ev, Event::Key(k) if k.kind == KeyEventKind::Release) {
+                sucio = true;
+            }
             if !atender_evento(
                 ev,
                 &mut ui,
@@ -196,11 +214,5 @@ pub(crate) async fn bucle_ui(
                 return Ok(());
             }
         }
-
-        /* 3) Redibujar (cada iteración: barato a ~20 fps). */
-        let estado_txt = ui.estado.clone();
-        terminal
-            .draw(|f| dibujar(f, &mut ui, cabecera, &estado_txt))
-            .map_err(|e| format!("error de dibujo: {e}"))?;
     }
 }
