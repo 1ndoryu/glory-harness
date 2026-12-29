@@ -34,7 +34,9 @@ fn numerar_lineas(texto: &str, inicio: u64) -> String {
 
 /// Archivo completo (truncado a 1 MB) y aviso si se truncó.
 fn leer_completo(sandbox: &SandboxArchivos, ruta: &str) -> Result<(String, String)> {
-    let (contenido, truncado) = sandbox.leer(ruta, FileSystemPolicy::MAX_LECTURA_BYTES)?;
+    let (contenido, truncado) = sandbox
+        .leer(ruta, FileSystemPolicy::MAX_LECTURA_BYTES)
+        .map_err(|error| super::pistas::con_rutas(sandbox, ruta, error))?;
     let aviso = if truncado {
         "\n[AVISO: archivo truncado a 1MB]".to_string()
     } else {
@@ -50,7 +52,9 @@ fn leer_ventana(
     off: u64,
     lim: u64,
 ) -> Result<(String, String)> {
-    let (texto, total, hay_mas) = sandbox.leer_rango_lineas(ruta, off as usize, lim as usize)?;
+    let (texto, total, hay_mas) = sandbox
+        .leer_rango_lineas(ruta, off as usize, lim as usize)
+        .map_err(|error| super::pistas::con_rutas(sandbox, ruta, error))?;
     // Línea final real de la ventana: el archivo pudo acabar antes de `lim`,
     // así que se deriva del texto devuelto (unidas con `\n`: saltos + 1).
     let fin = if texto.is_empty() {
@@ -259,17 +263,15 @@ impl AgentTool for ToolFilePatch {
         if buscar.is_empty() {
             return Err(Error::Argumentos("buscar no puede estar vacío".into()));
         }
-        let (original, _) = sandbox.leer(ruta, FileSystemPolicy::MAX_LECTURA_BYTES)?;
+        let (original, _) = sandbox
+            .leer(ruta, FileSystemPolicy::MAX_LECTURA_BYTES)
+            .map_err(|error| super::pistas::con_rutas(sandbox, ruta, error))?;
         let ocurrencias = original.matches(buscar).count();
         if ocurrencias == 0 {
-            return Err(Error::NoEncontrado(format!(
-                "No se encontró '{buscar}' en '{ruta}'"
-            )));
+            return Err(Error::NoEncontrado(super::pistas::patch_sin_coincidencia(ruta, &original, buscar)));
         }
         if ocurrencias > 1 {
-            return Err(Error::Argumentos(format!(
-                "'{buscar}' aparece {ocurrencias} veces; usa file_write o un patrón más específico"
-            )));
+            return Err(Error::Argumentos(super::pistas::patch_ambiguo(ruta, &original, buscar, ocurrencias)));
         }
         let nuevo = original.replacen(buscar, &reemplazar, 1);
         /* [318A-16 F5] Modo plan: mismo desvío que file_write — se registra

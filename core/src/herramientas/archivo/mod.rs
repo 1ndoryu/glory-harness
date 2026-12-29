@@ -6,4 +6,5 @@
 
 pub mod content_search;
 pub mod mostrar_archivo;
+pub mod pistas;
 pub mod tools_archivo;

@@ -414,3 +414,76 @@ async fn file_read_rango_numera_desde_offset() {
     assert!(!resultado.contenido.contains("   1| línea 1"));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/* [V65] edit-mismatch / missing-path: el error trae contexto real y acotado
+ * para que el modelo corrija en la misma llamada. */
+
+#[tokio::test]
+async fn v65_file_patch_ausente_sugiere_ventana_real() {
+    let dir = dir_aislada("v65-patch-pista");
+    let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
+    sandbox
+        .escribir("src/a.rs", "fn uno() { 1 }\nfn dos() -> i32 { 2 }\nfn tres() { 3 }\n")
+        .expect("escribir");
+    let persistencia = crate::contrato_tests::PersistenciaMock::default();
+    let ctx = ctx_con_sandbox(Arc::new(sandbox), &persistencia);
+
+    let error = ToolFilePatch
+        .ejecutar(
+            &ctx,
+            json!({"ruta": "src/a.rs", "buscar": "fn dos() -> i32 { 9 }", "reemplazar": "x"}),
+        )
+        .await
+        .expect_err("sin coincidencias → falla con pista");
+    let mensaje = error.to_string();
+    assert!(mensaje.contains("No se encontró"), "{mensaje}");
+    assert!(mensaje.contains("2| fn dos() -> i32 { 2 }"), "{mensaje}");
+    assert!(mensaje.len() <= 4096, "pista acotada: {} bytes", mensaje.len());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
+async fn v65_file_patch_ambiguo_lista_lineas() {
+    let dir = dir_aislada("v65-patch-ambiguo");
+    let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
+    sandbox.escribir("a.txt", "uno x\ndos\ntres x\n").expect("escribir");
+    let persistencia = crate::contrato_tests::PersistenciaMock::default();
+    let ctx = ctx_con_sandbox(Arc::new(sandbox), &persistencia);
+
+    let error = ToolFilePatch
+        .ejecutar(&ctx, json!({"ruta": "a.txt", "buscar": "x", "reemplazar": "z"}))
+        .await
+        .expect_err("ambiguo → falla");
+    let mensaje = error.to_string();
+    assert!(mensaje.contains("2 veces") && mensaje.contains("líneas 1, 3"), "{mensaje}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
+async fn v65_ruta_ausente_sugiere_hermanas_reales() {
+    let dir = dir_aislada("v65-missing-path");
+    let sandbox = SandboxArchivos::nuevo(&dir).expect("sandbox");
+    sandbox.escribir("src/utilidades/helpers_archivo.rs", "").expect("escribir");
+    sandbox.escribir("src/utilidades/util.rs", "").expect("escribir");
+    let persistencia = crate::contrato_tests::PersistenciaMock::default();
+    let ctx = ctx_con_sandbox(Arc::new(sandbox), &persistencia);
+
+    let error = ToolFileRead
+        .ejecutar(&ctx, json!({"ruta": "src/utilidades/helpers.rs"}))
+        .await
+        .expect_err("ruta ausente → falla con sugerencia");
+    let mensaje = error.to_string();
+    assert!(mensaje.contains("no existe"), "{mensaje}");
+    assert!(mensaje.contains("helpers_archivo.rs"), "{mensaje}");
+    assert!(mensaje.contains("util.rs"), "{mensaje}");
+
+    let error = ToolFilePatch
+        .ejecutar(
+            &ctx,
+            json!({"ruta": "src/utilidades/helpers.rs", "buscar": "a", "reemplazar": "b"}),
+        )
+        .await
+        .expect_err("ruta ausente en patch → falla con sugerencia");
+    assert!(error.to_string().contains("helpers_archivo.rs"), "{error}");
+    std::fs::remove_dir_all(&dir).ok();
+}

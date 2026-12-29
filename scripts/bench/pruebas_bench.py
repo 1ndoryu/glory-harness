@@ -96,10 +96,18 @@ class InterpretarHarnessJson(unittest.TestCase):
         self.assertEqual(leido["uso"], {})
 
     def test_referencia_opencode_go_usa_el_proveedor_correcto(self):
-        ref = bench_v1.REFERENCIAS["opencode-go"]
+        ref = bench_v1.REFERENCIAS["harness-opencode-go"]
         self.assertEqual(ref["formato"], "harness-json")
         self.assertIn("opencode-go", ref["programa"])
         self.assertIn("OPENCODE_GO_API_KEY", ref["entorno"])
+
+    def test_referencia_opencode_es_el_cli_real_con_el_mismo_modelo(self):
+        ref = bench_v1.REFERENCIAS["opencode"]
+        self.assertEqual(ref["formato"], "opencode-json")
+        self.assertIn("opencode-go/{modelo}", ref["programa"])
+        self.assertIn("opencode-go.json", ref["entorno"]["OPENCODE_CONFIG"])
+        self.assertIn("OPENCODE_GO_API_KEY", ref["entorno"])
+        self.assertIn("1.19.6", ref["nota"])
 
 
 class RatioCache(unittest.TestCase):

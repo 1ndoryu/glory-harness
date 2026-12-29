@@ -149,6 +149,21 @@ def chip(estado, texto):
     return f'<span class="chip {estado}">{esc(texto)}</span>'
 
 
+def prompt_efectivo(datos):
+    """[V65] Prompt que el proveedor cobra sin descuento de caché: total - caché."""
+    return (datos.get("tokens_prompt") or 0) - (datos.get("tokens_cache") or 0)
+
+
+def tarjeta_coste(nombres):
+    """[V65] Coste estimado: se muestra cuando exista tarifa pública verificada."""
+    return tarjeta(
+        "Coste estimado ($)",
+        "USD; (prompt − caché)·tarifa_in + caché·tarifa_cache + completion·tarifa_out · "
+        "pendiente: falta tarifa pública verificada",
+        barras([{"nombre": n, "valor": None} for n in nombres], decimales=2, ordenar=False),
+    )
+
+
 def seccion_optimizacion(jcode, gh, curvas):
     tareas = jcode["optimizacion"]["tareas"]
     tarjetas = []
@@ -241,6 +256,11 @@ def generar_html():
             {"nombre": "glory-harness", "valor": h["llamadas"]},
             {"nombre": "opencode 1.19.6", "valor": o["llamadas"]},
         ], decimales=0, ordenar=False))
+        + tarjeta("Prompt efectivo no-cacheado", "prompt total − caché (lo que se cobra sin descuento)", barras([
+            {"nombre": "glory-harness", "valor": prompt_efectivo(h)},
+            {"nombre": "opencode 1.19.6", "valor": prompt_efectivo(o)},
+        ], unidad="tok", decimales=0, ordenar=False))
+        + tarjeta_coste(["glory-harness", "opencode 1.19.6"])
         + "</div>"
     )
 
@@ -290,7 +310,8 @@ def generar_html():
         chip("loss", "bench-v1 9/10 vs opencode 10/10"),
         chip("loss", "Caché bench-v1 75.8% vs 82.4%"),
         chip("win", "Caché canario-v2 91.4% (V42)"),
-        chip("win", f"bench-v2 glory-harness {bv2['glory_harness_v58']['pasan']}/{bv2['glory_harness_v58']['medidas']} vs opencode-go {bv2['calibracion_opencode_go']['pasan']}/{bv2['calibracion_opencode_go']['medidas']} (V58)") if bv2 and bv2.get("glory_harness_v58") else "",
+        chip("win", f"bench-v2 glory-harness {bv2['glory_harness_v58']['pasan']}/{bv2['glory_harness_v58']['medidas']} vs glory-harness V49 (ref. interna) {bv2['calibracion_opencode_go']['pasan']}/{bv2['calibracion_opencode_go']['medidas']} (V58, n=1)") if bv2 and bv2.get("glory_harness_v58") else "",
+        chip("pending", f"bench-v2 CLI real opencode: {bv2['opencode_cli']['pasan']}/{bv2['opencode_cli']['medidas']} en canario-v2 (n=1)") if bv2 and bv2.get("opencode_cli") else "",
         chip("pending", f"bench-v2 --revision retirada en V61 ({bv2['revision_v57']['pasan']}/{bv2['revision_v57']['medidas']} en V57)") if bv2 and bv2.get("revision_v57") else "",
         chip("pending", f"bench-v2 V61: {bv2['autopsia_v61']['estables']} fallos estables ({bv2['autopsia_v61']['error_modelo']} modelo, {bv2['autopsia_v61']['brecha_spec']} spec)") if bv2 and bv2.get("autopsia_v61") else "",
         chip("pending", ab_balance) if ab_balance else "",
@@ -304,13 +325,17 @@ def generar_html():
         return (
             f'<h3 style="font-size:14px;margin:20px 0 8px">{esc(titulo)}</h3>'
             '<div class="grid2">'
-            + tarjeta("Tareas resueltas", f'{n} tareas · 1 repetición · {esc(datos["modelo"])}', barras_ab([
+            + tarjeta("Tareas resueltas", f'{n} tareas · n=1 (diagnóstico) · {esc(datos["modelo"])}', barras_ab([
                 {"nombre": "sentinela OFF", "valor": off["pasan"], "nota": datos["nota"]},
                 {"nombre": "sentinela ON", "valor": on["pasan"], "nota": datos["nota"]},
             ], unidad=f'/{n}', max_val=n, decimales=0))
             + tarjeta("Tokens de prompt", "prompt total (incluye caché)", barras_ab([
                 {"nombre": "sentinela OFF", "valor": off["tokens_prompt"]},
                 {"nombre": "sentinela ON", "valor": on["tokens_prompt"]},
+            ], decimales=0, mayor_es_mejor=False))
+            + tarjeta("Prompt efectivo no-cacheado", "prompt total − caché", barras_ab([
+                {"nombre": "sentinela OFF", "valor": prompt_efectivo(off)},
+                {"nombre": "sentinela ON", "valor": prompt_efectivo(on)},
             ], decimales=0, mayor_es_mejor=False))
             + tarjeta("Llamadas al LLM", "total", barras_ab([
                 {"nombre": "sentinela OFF", "valor": off["llamadas"]},
@@ -328,9 +353,9 @@ def generar_html():
         ab = bv2["ab_sentinela"]
         ab42 = bv2.get("ab_sentinela_v42")
         filas_ab, ganados, perdidos = [], 0, 0
-        experimentos = [("A/B V34 · b2-13..b2-18 · deepseek", ab)]
+        experimentos = [("A/B V34 (histórico pre-Python) · b2-13..b2-18 · deepseek", ab)]
         if ab42:
-            experimentos.append(("A/B V42 · canario-v2 · hy4-flash", ab42))
+            experimentos.append(("A/B V42 (histórico pre-Python) · canario-v2 · hy4-flash", ab42))
         for titulo, datos in experimentos:
             off, on = datos["off"], datos["on"]
             if on["pasan"] > off["pasan"]:
@@ -354,11 +379,11 @@ def generar_html():
         )
         ab_html = (
             '<h2 style="font-size:18px;margin:28px 0 12px">A/B sentinela (opt-in)</h2>'
-            '<p class="sub">Mismo modelo y tareas con sentinela encendida (GLORY_SENTINELA=1) y apagada; 1 repetición por lado. '
-            'En azul, el lado que gana cada métrica.</p>'
+            '<p class="sub">Mismo modelo y tareas con sentinela encendida (GLORY_SENTINELA=1) y apagada; n=1 por lado (diagnóstico). '
+            'Históricos pre-Python: sentinela-core aún no analizaba .py (V64). En azul, el lado que gana cada métrica.</p>'
             + cuadro
-            + ab_bloque("A/B V34 · b2-13..b2-18 · deepseek-v4-flash", ab)
-            + (ab_bloque("A/B V42 · canario-v2 · hy4-flash", ab42) if ab42 else "")
+            + ab_bloque("A/B V34 (histórico pre-Python) · b2-13..b2-18 · deepseek-v4-flash", ab)
+            + (ab_bloque("A/B V42 (histórico pre-Python) · canario-v2 · hy4-flash", ab42) if ab42 else "")
         )
 
     bench_v2_html = ""
@@ -372,25 +397,55 @@ def generar_html():
         def card_vs(titulo, subtitulo, a, b, unidad="", max_val=None, decimales=None):
             return tarjeta(titulo, subtitulo, barras([
                 {"nombre": "glory-harness", "valor": a, "nota": gh51["nota"]},
-                {"nombre": "opencode-go", "valor": b, "nota": cal["nota"]},
+                {"nombre": "glory-harness V49 (ref. interna)", "valor": b, "nota": cal["nota"]},
             ], unidad=unidad, max_val=max_val, decimales=decimales, ordenar=False))
+
+        opencode_html = ""
+        if bv2.get("opencode_cli") and bv2.get("canario_v2"):
+            oc, can = bv2["opencode_cli"], bv2["canario_v2"]
+            can_tiempo = (bv2.get("ab_sentinela_v42") or {}).get("off", {}).get("tiempo_s")
+
+            def vs_oc(titulo, subtitulo, a, b, unidad="", max_val=None, decimales=None):
+                return tarjeta(titulo, subtitulo, barras([
+                    {"nombre": "glory-harness V42", "valor": a, "nota": can.get("nota", "")},
+                    {"nombre": "opencode CLI 1.19.6", "valor": b, "nota": oc.get("nota", "")},
+                ], unidad=unidad, max_val=max_val, decimales=decimales, ordenar=False))
+
+            opencode_html = (
+                '<h3 style="font-size:14px;margin:20px 0 8px">CLI real opencode 1.19.6 vs glory-harness · canario-v2 (n=1, hy4-flash)</h3>'
+                '<p class="sub">Mismo modelo hy4-flash vía proveedor opencode-go; 6 tareas del canario, n=1 (diagnóstico). '
+                'glory-harness V42 con --razonamiento none y sentinela OFF; CLI con --pure --auto --format json y --timeout 300.</p>'
+                '<div class="grid2">'
+                + vs_oc("Tareas resueltas", "6 tareas · n=1 (diagnóstico)", can["pasan"], oc["pasan"], unidad="/6", max_val=6, decimales=0)
+                + vs_oc("Tokens de prompt", "prompt total (incluye caché)", can["tokens_prompt"], oc["tokens_prompt"], decimales=0)
+                + vs_oc("Prompt efectivo no-cacheado", "prompt total − caché", prompt_efectivo(can), prompt_efectivo(oc), decimales=0)
+                + vs_oc("Ratio de caché", "tokens de prompt servidos desde caché", can["cache_ratio"] * 100, oc["cache_ratio"] * 100, unidad="%", max_val=100, decimales=1)
+                + vs_oc("Llamadas al LLM", "total", can["llamadas"], oc["llamadas"], decimales=0)
+                + vs_oc("Tiempo total", "suma de las 6 tareas (s)", can_tiempo, oc.get("tiempo_s"), unidad="s", decimales=1)
+                + tarjeta_coste(["glory-harness V42", "opencode CLI 1.19.6"])
+                + "</div>"
+            )
 
         bench_v2_html = (
             '<h2 style="font-size:18px;margin:28px 0 12px">Bench propio · bench-v2</h2>'
             f'<p class="sub">Modelo común: {esc(bv2["modelo"])}; {esc(bv2["fecha"])}. '
-            f'Calibración opencode-go: {cal["pasan"]}/{cal["medidas"]} medidas.'
+            'n=1 en todas las mediciones (diagnóstico; publicable exige n ≥ 3). '
+            f'Referencia interna glory-harness V49: {cal["pasan"]}/{cal["medidas"]} (n=1, no es el CLI de opencode).'
             + (f' glory-harness: {gh51["pasan"]}/{gh51["medidas"]} ({gh_ver}).' if gh51 else "")
             + (f' --revision (V57): {rev57["pasan"]}/{rev57["medidas"]} fallos de V51 resueltos (b2-03), 12/12 disparos de la guarda, +57 % prompt; retirada en V61.' if rev57 else "")
             + (f' V61: autopsia de los 12 fallos de V58 — {autopsia["pasan"]}/{autopsia["reejecutados"]} pasan por varianza y {autopsia["estables"]} son estables ({autopsia["error_modelo"]} error del modelo, {autopsia["brecha_spec"]} brecha de spec).' if autopsia else "")
             + "</p>"
             + '<div class="grid2">'
-            + (card_vs("Tareas resueltas", f'30 tareas · 1 repetición · glory-harness {gh_ver} vs opencode-go (V50)', gh51["pasan"], cal["pasan"], unidad="/30", max_val=30, decimales=0) if gh51 else "")
+            + (card_vs("Tareas resueltas", f'30 tareas · n=1 (diagnóstico) · glory-harness {gh_ver} vs glory-harness V49 (ref. interna, V50)', gh51["pasan"], cal["pasan"], unidad="/30", max_val=30, decimales=0) if gh51 else "")
             + (card_vs("Tokens de prompt", "prompt total (incluye caché)", gh51["tokens_prompt"], cal["tokens_prompt"], decimales=0) if gh51 else "")
+            + (card_vs("Prompt efectivo no-cacheado", "prompt total − caché", prompt_efectivo(gh51), prompt_efectivo(cal), decimales=0) if gh51 else "")
             + (card_vs("Tokens de completion", "salida + reasoning", gh51["tokens_complecion"], cal["tokens_complecion"], decimales=0) if gh51 else "")
             + (card_vs("Ratio de caché", "tokens de prompt servidos desde caché", gh51["cache_ratio"] * 100, cal["cache_ratio"] * 100, unidad="%", max_val=100, decimales=1) if gh51 else "")
             + (card_vs("Llamadas al LLM", "total", gh51["llamadas"], cal["llamadas"], decimales=0) if gh51 else "")
             + (card_vs("Tiempo total", "suma de las 30 tareas (s)", gh51.get("tiempo_s"), cal.get("tiempo_s"), unidad="s", decimales=1) if gh51 else "")
+            + (tarjeta_coste(["glory-harness", "glory-harness V49 (ref. interna)"]) if gh51 else "")
             + "</div>"
+            + opencode_html
         )
 
     html_doc = f"""<!doctype html>
@@ -460,7 +515,7 @@ code {{ font-size: 12px; }}
 <body>
 <main>
 <h1>glory-harness vs jcode</h1>
-<p class="lead">Todos los benches de <a href="https://jcode.sh/#open-source">jcode.sh</a> anotados y comparados con glory-harness, más el bench propio. Datos de jcode consultados el {esc(jcode["fecha_consulta"])}; mediciones propias del {esc(gh["fecha"])}. Se actualiza en cada vuelta de bench (cada 19 rondas).</p>
+<p class="lead">Todos los benches de <a href="https://jcode.sh/#open-source">jcode.sh</a> anotados y comparados con glory-harness, más el bench propio. Datos de jcode consultados el {esc(jcode["fecha_consulta"])}; mediciones propias del {esc(gh["fecha"])}. Se actualiza en cada vuelta de bench (cada 8 vueltas). n=1 = diagnóstico; publicable exige n ≥ 3 con dispersión. Prompt efectivo no-cacheado = prompt total − caché.</p>
 <div class="chips">{resumen}</div>
 
 <h2 style="font-size:18px;margin:28px 0 12px">Rendimiento (jcode.sh)</h2>
@@ -487,7 +542,7 @@ code {{ font-size: 12px; }}
 </div>
 
 <h2 style="font-size:18px;margin:28px 0 12px">Bench propio · bench-v1</h2>
-<p class="sub">Modelo común: {esc(bv["modelo"])}; 10 tareas; {esc(bv["fecha"])}. glory-harness: {h["pasan"]}/{h["total"]} ({esc(h["nota"])}).</p>
+<p class="sub">Modelo común: {esc(bv["modelo"])}; 10 tareas; n=1 (diagnóstico); {esc(bv["fecha"])}. glory-harness: {h["pasan"]}/{h["total"]} ({esc(h["nota"])}).</p>
 {bench_barras}
 
 {bench_v2_html}

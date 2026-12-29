@@ -290,6 +290,35 @@
       "tokens_complecion": 25477,
       "llamadas": 306,
       "nota": "V61 (binario V60b, opencode-go/hy4-flash, --razonamiento none, n=1, 3 trozos): re-ejecución de los 12 fallos de V58 con --evidencia (workspace final del modelo). 2/12 pasan (b2-13, b2-15: varianza); 10 estables: 5 error del modelo (b2-04, b2-05, b2-06, b2-16, b2-21-puerto) y 6 brecha de spec (b2-11, b2-17, b2-19, b2-20, b2-21-host, b2-29). Decisión: --revision retirada (revert beac47d) porque V57 dio 1/12 a cambio de +57 % prompt y +38 % llamadas."
+    },
+    "n_por_medicion": 1,
+    "nota_n": "Todas las mediciones de bench-v2 son n=1 (diagnóstico); publicable exige n>=3 con dispersión.",
+    "opencode_cli": {
+      "fecha": "2026-12-29",
+      "referencia": "opencode CLI 1.19.6 (opencode-go/hy4-flash, --pure --auto --format json)",
+      "n": 1,
+      "tareas": 6,
+      "pasan": 4,
+      "medidas": 6,
+      "pass_at_1": 0.6667,
+      "tokens_prompt": 1051013,
+      "tokens_complecion": 37466,
+      "tokens_cache": 924928,
+      "cache_ratio": 0.88,
+      "llamadas": 66,
+      "tools": 113,
+      "tiempo_s": 379.6,
+      "pasan_ids": [
+        "b2-13-facturacion-duplicada",
+        "b2-15-cupones-descuento",
+        "b2-16-cli-tareas-roto",
+        "b2-18-cache-higiene"
+      ],
+      "fallan_ids": [
+        "b2-17-exportar-reportes",
+        "b2-21-config-dataclass"
+      ],
+      "nota": "V65: CLI real opencode 1.19.6 sobre canario-v2 (6 tareas, n=1 diagnóstico, --timeout 300, proveedor opencode-go vía adaptadores/opencode-go.json, mismo modelo hy4-flash que bench-v2). Pasan b2-13, b2-15, b2-16 y b2-18; fallan b2-17 y b2-21. La barra opencode-go de V50 era glory-harness V49, no este CLI."
     }
   },
   "pty_v38": {

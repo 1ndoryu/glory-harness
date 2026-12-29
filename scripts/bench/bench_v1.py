@@ -64,22 +64,22 @@ REFERENCIAS = {
     },
     "opencode": {
         "programa": [OPENCODE_BIN, "run", "--pure", "--auto", "--format", "json",
-                     "--dir", "{dir}", "-m", "sybil/{modelo}", "{prompt}"],
+                     "--dir", "{dir}", "-m", "opencode-go/{modelo}", "{prompt}"],
         "formato": "opencode-json",
-        "entorno": {"SYBIL_API_KEY": "{SYBIL_API_KEY}",
-                    "OPENCODE_CONFIG": str(RAIZ / "adaptadores" / "opencode-sybil.json"),
+        "entorno": {"OPENCODE_GO_API_KEY": "{OPENCODE_GO_API_KEY}",
+                    "OPENCODE_CONFIG": str(RAIZ / "adaptadores" / "opencode-go.json"),
                     "XDG_DATA_HOME": "{dir}/.xdg-data",
                     "XDG_STATE_HOME": "{dir}/.xdg-state",
                     "XDG_CACHE_HOME": "{dir}/.xdg-cache"},
-        "nota": "1.19.6 en C:/tmp/oc-latest (OPENCODE_BIN para cambiarlo); usa el proveedor sybil del config versionado",
+        "nota": "CLI real opencode 1.19.6 (OPENCODE_BIN) con proveedor opencode-go (mismo modelo hy4-flash que bench-v2); config versionada adaptadores/opencode-go.json. La medición histórica de bench-v1 (2026-12-25) usó el proveedor sybil",
     },
-    "opencode-go": {
+    "harness-opencode-go": {
         "programa": ["{bin}", "run", "--provider", "opencode-go", "--modelo", "{modelo}",
                      "--dir", "{dir}", "--prompt", "{prompt}", "--json",
                      "--modo", "autonomo", "--razonamiento", "{razonamiento}"],
         "formato": "harness-json",
         "entorno": {"OPENCODE_GO_API_KEY": "{OPENCODE_GO_API_KEY}"},
-        "nota": "usa glory-harness con el proveedor opencode-go (hy4-flash); sin sybil",
+        "nota": "usa glory-harness (no el CLI opencode) con el proveedor opencode-go (hy4-flash); sin sybil",
     },
     "jcode": {"bloqueado": "auth-test 401 y run se queda en 'sending request' (V15)"},
 }
