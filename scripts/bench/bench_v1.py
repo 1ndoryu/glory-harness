@@ -235,7 +235,7 @@ def correr(cmd, **kw):
                           errors="replace", **kw)
 
 
-def evaluar_check(check, ws, fixture, salida):
+def evaluar_check(check, ws, fixture, salida, detalle_max=200):
     tipo = check["tipo"]
     if tipo == "comando":
         cmd = comando_python(list(check["cmd"]), ws)
@@ -246,7 +246,7 @@ def evaluar_check(check, ws, fixture, salida):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(ws) + os.pathsep + env.get("PYTHONPATH", "")
         r = correr(cmd, cwd=ws, timeout=120, env=env)
-        detalle = (r.stdout + r.stderr).strip()[-200:]
+        detalle = (r.stdout + r.stderr).strip()[-detalle_max:]
         return r.returncode == 0, ("" if r.returncode == 0 else detalle)
     if tipo == "salida_contiene":
         faltan = [t for t in check["texto"] if not _menciona_linea(salida, t)]

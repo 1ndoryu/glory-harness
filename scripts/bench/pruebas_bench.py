@@ -204,6 +204,28 @@ class BenchV2(unittest.TestCase):
             self.assertEqual(len(fila['corridas']), 2)
             self.assertTrue((Path(tmp) / 'b2-01-cache-invalida-r1.json').is_file())
 
+    def test_evidencia_copia_workspace_sin_oculto(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = argparse.Namespace(falso=True, n=1, trayectorias='', evidencia=tmp)
+            tarea = bench_v2.cargar_tareas(solo='b2-01-cache-invalida')[0]
+            fila = bench_v2.correr_tarea(args, tarea)
+            self.assertTrue(fila['paso'])
+            copia = Path(tmp) / 'b2-01-cache-invalida-r1'
+            self.assertTrue(copia.is_dir())
+            self.assertTrue(any(copia.iterdir()))
+            self.assertFalse(list(copia.rglob('test_oculto*')))
+
+    def test_detalle_largo_con_evidencia(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            check = {"tipo": "comando", "cmd": ["python3", "-c", "print('x' * 500); raise SystemExit(1)"]}
+            ok, corto = bench_v1.evaluar_check(check, ws, ws, "")
+            ok2, largo = bench_v1.evaluar_check(check, ws, ws, "", detalle_max=6000)
+            self.assertFalse(ok)
+            self.assertFalse(ok2)
+            self.assertLessEqual(len(corto), 200)
+            self.assertGreater(len(largo), 400)
+
 
 class JcodeBench(unittest.TestCase):
     def test_parsea_score_y_resumen(self):

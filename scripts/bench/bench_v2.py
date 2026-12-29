@@ -15,6 +15,7 @@ Uso:
   python3 scripts/bench/bench_v2.py --familia depuracion --n 3 --json salida.json
   python3 scripts/bench/bench_v2.py --canario --falso
   python3 scripts/bench/bench_v2.py --trayectorias C:/tmp/trayectorias --json salida.json
+  python3 scripts/bench/bench_v2.py --evidencia C:/tmp/evidencia --tarea b2-04-build-roto
 
 Checks: los mismos de bench-v1 (comando, salida_contiene, archivo_contiene,
 archivo_no_contiene, archivo_igual). `archivo_igual` compara contra fixture/.
@@ -97,18 +98,36 @@ def guardar_trayectoria(destino, tarea, repeticion, datos, dt):
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def guardar_evidencia(destino, tarea, repeticion, ws):
+    """Copia el workspace tal como lo dejo el agente, antes de inyectar oculto/.
+
+    Sirve para la autopsia de fallos: conserva el codigo final del modelo y
+    permite reproducir los tests ocultos sin volver a gastar tokens.
+    """
+    if not destino:
+        return
+    carpeta = Path(destino) / f"{tarea['id']}-r{repeticion}"
+    if carpeta.exists():
+        shutil.rmtree(carpeta)
+    shutil.copytree(ws, carpeta)
+
+
 def correr_una(args, tarea, repeticion):
     ws = Path(tempfile.mkdtemp(prefix=f"bench-v2-{tarea['id']}-"))
     fixture = tarea["_carpeta"] / "fixture"
     shutil.copytree(fixture, ws, dirs_exist_ok=True)
+    evidencia = getattr(args, "evidencia", "")
     try:
         if args.falso:
             datos, dt = {"texto": bench_v1.aplicar_solucion(tarea, ws), "tools": [], "ok": True, "uso": {}}, 0.0
         else:
             datos, dt = bench_v1.correr_harness(args, tarea, ws)
         guardar_trayectoria(args.trayectorias, tarea, repeticion, datos, dt)
+        guardar_evidencia(evidencia, tarea, repeticion, ws)
         copiar_oculto(tarea, ws)
-        checks = [bench_v1.evaluar_check(c, ws, fixture, datos.get("texto", "")) for c in tarea["evaluar"]]
+        detalle_max = 6000 if evidencia else 200
+        checks = [bench_v1.evaluar_check(c, ws, fixture, datos.get("texto", ""), detalle_max=detalle_max)
+                  for c in tarea["evaluar"]]
     finally:
         shutil.rmtree(ws, ignore_errors=True)
     uso = datos.get("uso") or {}
@@ -185,6 +204,8 @@ def main():
     ap.add_argument("--n", type=int, default=1, help="repeticiones por tarea (n>=3 en corridas publicables)")
     ap.add_argument("--json", default="")
     ap.add_argument("--trayectorias", default="", help="carpeta donde exportar la salida cruda por corrida")
+    ap.add_argument("--evidencia", default="",
+                    help="carpeta donde copiar el workspace final del agente (antes de oculto/) y detalle largo de fallos")
     ap.add_argument("--listar", action="store_true")
     ap.add_argument("--falso", action="store_true", help="autoprueba: aplica la solucion y los tests ocultos sin LLM")
     args = ap.parse_args()
