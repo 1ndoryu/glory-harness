@@ -3,6 +3,7 @@
 //! visuales viven en `bloques.rs` y la paleta en `paleta.rs`.
 
 use super::bloques::filas_de_bloque;
+use super::entrada::{cursor_en_filas, filas_de_entrada};
 use super::paleta::*;
 use super::texto::{recortar_ancho, texto_cabecera};
 use super::*;
@@ -180,9 +181,23 @@ pub(crate) fn titulo_conversacion(ui: &UiEstado, total: usize, visibles: usize) 
     }
 }
 
-/// Prompt (entrada): borde, prefijo `> `, texto con desplazamiento horizontal
-/// y posición del cursor.
-fn pintar_prompt(f: &mut Frame, area: Rect, ui: &UiEstado) {
+/// Máximo de filas visibles del prompt multilínea (más allá se desplaza en
+/// vertical siguiendo al cursor).
+const MAX_PROMPT_FILAS: usize = 6;
+
+/// Alto del bloque del prompt para la entrada actual: borde + filas visibles
+/// (1..=MAX_PROMPT_FILAS) + borde. `ancho_area` es el ancho total del área.
+pub(crate) fn alto_prompt(entrada: &str, ancho_area: u16) -> u16 {
+    let ancho_texto = ancho_area.saturating_sub(4).max(1) as usize;
+    let filas = filas_de_entrada(entrada, ancho_texto).len();
+    2 + filas.clamp(1, MAX_PROMPT_FILAS) as u16
+}
+
+/// Prompt (entrada multilínea): borde, prefijo `> ` en la primera fila y dos
+/// espacios de sangría en las continuaciones, texto envuelto por ancho visual
+/// (corte duro) con desplazamiento vertical si supera `MAX_PROMPT_FILAS` y
+/// cursor en la fila/columna del carácter.
+fn pintar_prompt(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
     let bloque_prompt = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(if ui.ocupado {
@@ -192,68 +207,51 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &UiEstado) {
         }))
         .style(Style::default().bg(PANEL));
     f.render_widget(bloque_prompt, area);
-    let area_prompt = Rect {
+    let ancho_texto = area.width.saturating_sub(4).max(1) as usize;
+    ui.ancho_entrada = ancho_texto;
+    let filas = filas_de_entrada(&ui.entrada, ancho_texto);
+    let (fila_cursor, col_cursor) = cursor_en_filas(&filas, ui.cursor);
+    let visibles = MAX_PROMPT_FILAS.min(filas.len().max(1));
+    let scroll = if filas.len() > visibles {
+        fila_cursor
+            .saturating_sub(visibles - 1)
+            .min(filas.len() - visibles)
+    } else {
+        0
+    };
+    let mut lineas: Vec<Line<'static>> = Vec::with_capacity(visibles);
+    for (i, (texto, _)) in filas.iter().enumerate().skip(scroll).take(visibles) {
+        let prefijo = if i == 0 {
+            Span::styled(
+                "> ",
+                Style::default()
+                    .fg(PRIMARIO)
+                    .add_modifier(Modifier::BOLD),
+            )
+        } else {
+            Span::raw("  ")
+        };
+        lineas.push(Line::from(vec![
+            prefijo,
+            Span::styled(texto.clone(), Style::default().fg(TEXTO)),
+        ]));
+    }
+    let interior = Rect {
         x: area.x + 1,
         y: area.y + 1,
         width: area.width.saturating_sub(2),
         height: area.height.saturating_sub(2),
     };
-
-    // Prefijo `> ` + texto con desplazamiento horizontal si excede el ancho.
-    let ancho_entrada = area_prompt.width.saturating_sub(2) as usize;
-    let (hscroll, col_rel) = prompt_scroll_y_cursor(&ui.entrada, ui.cursor, ancho_entrada);
-
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            "> ",
-            Style::default()
-                .fg(PRIMARIO)
-                .add_modifier(Modifier::BOLD),
-        ))),
-        Rect {
-            x: area_prompt.x,
-            y: area_prompt.y,
-            width: 2,
-            height: 1,
-        },
-    );
-    let area_entrada = Rect {
-        x: area_prompt.x + 2,
-        y: area_prompt.y,
-        width: ancho_entrada as u16,
-        height: area_prompt.height,
-    };
-    f.render_widget(
-        Paragraph::new(ui.entrada.as_str())
-            .style(Style::default().fg(TEXTO).bg(PANEL))
-            .scroll((0, hscroll)),
-        area_entrada,
-    );
-    // Cursor: columna relativa dentro del área de texto (sin sumar otra vez
-    // el prefijo `> `, que ya está en `area_entrada.x`). Con la paleta
-    // abierta no se sitúa (ratatui lo oculta): el foco está en el popup.
+    f.render_widget(Paragraph::new(lineas), interior);
+    // Cursor en la fila/columna del carácter (sin sumar otra vez el prefijo
+    // `> `, que ya ocupa 2 columnas del área interior). Con la paleta abierta
+    // no se sitúa (ratatui lo oculta): el foco está en el popup.
     if !ui.paleta_abierta {
-        let max_x = area.x + area.width.saturating_sub(1);
-        let col_cursor = (area_entrada.x + col_rel).min(max_x);
-        f.set_cursor_position((col_cursor, area_prompt.y));
+        let max_x = area.x + area.width.saturating_sub(2);
+        let x = (area.x + 3 + col_cursor as u16).min(max_x);
+        let y = area.y + 1 + (fila_cursor - scroll) as u16;
+        f.set_cursor_position((x, y));
     }
-}
-
-/// Calcula `(hscroll, columna_relativa)` del cursor dentro del área de texto
-/// del prompt (sin el prefijo `> `). `ancho` es el ancho en columnas del área
-/// de texto. Mantiene el cursor dentro de `[0, ancho - 1]` cuando hay texto.
-pub(crate) fn prompt_scroll_y_cursor(entrada: &str, cursor: usize, ancho: usize) -> (u16, u16) {
-    let antes: String = entrada.chars().take(cursor).collect();
-    let col = UnicodeWidthStr::width(antes.as_str());
-    if ancho == 0 {
-        return (col.min(u16::MAX as usize) as u16, 0);
-    }
-    let hscroll = col.saturating_sub(ancho.saturating_sub(1));
-    let visible = col.saturating_sub(hscroll).min(ancho - 1);
-    (
-        hscroll.min(u16::MAX as usize) as u16,
-        visible as u16,
-    )
 }
 
 /// Texto de uso de la sesión para la barra: tokens ↑/↓, caché del proveedor
@@ -273,17 +271,20 @@ pub(crate) fn texto_uso_barra(uso: &UsoTurno) -> Option<String> {
     ))
 }
 
-/// Ayuda de teclas de la barra inferior: versión completa cuando cabe y
-/// versión corta (≤ 80 columnas) cuando no; por debajo de la corta se recorta
+/// Ayuda de teclas de la barra inferior: versión completa cuando cabe, media
+/// (≤ 120 columnas) y corta (≤ 80 columnas); por debajo de la corta se recorta
 /// con `…` para no cortar una palabra a medias en el borde.
-const AYUDA_BARRA: &str = "Enter enviar · Ctrl+P comandos · /ayuda · ↑↓ historial · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale";
+const AYUDA_BARRA: &str = "Enter enviar · Shift+Enter o Ctrl+J: nueva línea · Ctrl+P comandos · /ayuda · ↑↓ historial · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale";
+const AYUDA_BARRA_MEDIA: &str = "Enter enviar · Shift+Enter/Ctrl+J: línea · Ctrl+P comandos · /ayuda · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale";
 const AYUDA_BARRA_CORTA: &str =
-    "Enter enviar · Ctrl+P comandos · /ayuda · PgUp/PgDn scroll · Esc sale";
+    "Enter enviar · Ctrl+J línea · Ctrl+P comandos · /ayuda · PgUp/PgDn · Esc sale";
 
 /// Texto de ayuda de la barra para un ancho dado.
 pub(crate) fn ayuda_barra(ancho: usize) -> String {
     if UnicodeWidthStr::width(AYUDA_BARRA) <= ancho {
         AYUDA_BARRA.to_string()
+    } else if UnicodeWidthStr::width(AYUDA_BARRA_MEDIA) <= ancho {
+        AYUDA_BARRA_MEDIA.to_string()
     } else if UnicodeWidthStr::width(AYUDA_BARRA_CORTA) <= ancho {
         AYUDA_BARRA_CORTA.to_string()
     } else {
@@ -381,13 +382,14 @@ pub(crate) fn dibujar(f: &mut Frame, ui: &mut UiEstado, cabecera: &str, estado: 
         area,
     );
 
+    let alto_prompt = alto_prompt(&ui.entrada, area.width);
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(1), // cabecera
-            Constraint::Min(3),    // mensajes
-            Constraint::Length(3), // prompt (borde + 1 fila)
-            Constraint::Length(1), // barra de estado
+            Constraint::Length(1),           // cabecera
+            Constraint::Min(3),              // mensajes
+            Constraint::Length(alto_prompt), // prompt (borde + filas + borde)
+            Constraint::Length(1),           // barra de estado
         ])
         .split(area);
 

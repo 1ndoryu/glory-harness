@@ -39,7 +39,8 @@ comandos:
   /export [archivo]  vuelca la conversación a Markdown
   /ayuda   muestra esta ayuda
 atajos:
-  Enter envía · ↑↓ historial · Ctrl+P paleta de comandos
+  Enter envía · Shift+Enter o Ctrl+J: nueva línea
+  ↑↓ historial o moverse entre líneas · Ctrl+P paleta de comandos
   PgUp/PgDn, Ctrl+Alt+U/D o rueda: scroll · Ctrl+Alt+Y/E: 1 línea
   Ctrl+G inicio · Ctrl+Alt+G final · Esc/Ctrl+C sale";
 

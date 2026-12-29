@@ -2,6 +2,7 @@
 //! dejar el bucle de UI por debajo del tope de líneas efectivas.
 
 use super::*;
+use super::entrada::{fin_de_linea, inicio_de_linea, mover_cursor_fila};
 
 /// [059A-S3] Rueda del ratón: scroll manual (3 líneas por paso). Devuelve
 /// `false` si el ratón no aportó nada (para no repintar en vano).
@@ -35,32 +36,20 @@ pub(crate) async fn manejar_tecla(
         return manejar_tecla_paleta(ui, tx_entrada, k).await;
     }
     match k.code {
-        KeyCode::Enter => {
-            let texto = std::mem::take(&mut ui.entrada);
-            ui.cursor = 0;
-            if !texto.trim().is_empty() {
-                let _ = tx_entrada.send(texto).await;
-            }
-        }
+        KeyCode::Enter => manejar_enter(ui, tx_entrada, k).await,
         KeyCode::Backspace => ui.retroceder(),
         KeyCode::Delete => ui.borrar_adelante(),
         KeyCode::Left => ui.cursor = ui.cursor.saturating_sub(1),
         KeyCode::Right => ui.cursor = (ui.cursor + 1).min(ui.entrada.chars().count()),
-        KeyCode::Home => ui.cursor = 0,
-        KeyCode::End => ui.cursor = ui.entrada.chars().count(),
+        KeyCode::Home => ui.cursor = inicio_de_linea(&ui.entrada, ui.cursor),
+        KeyCode::End => ui.cursor = fin_de_linea(&ui.entrada, ui.cursor),
         KeyCode::Esc => return false,
-        KeyCode::Up => {
-            // Si el historial está vacío, `get` devuelve None y no ocurre
-            // nada (el check externo era redundante).
-            *historial_idx = historial_idx.saturating_sub(1);
-            if let Some(prev) = historial.get(*historial_idx) {
-                ui.entrada = prev.clone();
-                ui.cursor = ui.entrada.chars().count();
-            }
-        }
-        KeyCode::Down => historial_abajo(ui, historial, historial_idx),
+        KeyCode::Up => subir(ui, historial, historial_idx),
+        KeyCode::Down => bajar(ui, historial, historial_idx),
         KeyCode::PageUp => ui.scroll_arriba(ui.alto_visible.max(1)),
         KeyCode::PageDown => ui.scroll_abajo(ui.alto_visible.max(1)),
+        // Ctrl+J (el `\n` que llega en modo raw) inserta un salto de línea.
+        KeyCode::Char('j') if k.modifiers.contains(KeyModifiers::CONTROL) => ui.insertar('\n'),
         KeyCode::Char(c) if k.modifiers.contains(KeyModifiers::CONTROL) => {
             return manejar_ctrl(ui, c, k.modifiers.contains(KeyModifiers::ALT));
         }
@@ -68,6 +57,53 @@ pub(crate) async fn manejar_tecla(
         _ => {}
     }
     true
+}
+
+/// Enter: envía la entrada (si no está vacía) salvo que venga con Shift, Alt
+/// o Ctrl, que insertan un salto de línea (entrada multilínea, como opencode).
+async fn manejar_enter(
+    ui: &mut UiEstado,
+    tx_entrada: &tokio::sync::mpsc::Sender<String>,
+    k: crossterm::event::KeyEvent,
+) {
+    if k.modifiers
+        .intersects(KeyModifiers::SHIFT | KeyModifiers::ALT | KeyModifiers::CONTROL)
+    {
+        ui.insertar('\n');
+        return;
+    }
+    let texto = std::mem::take(&mut ui.entrada);
+    ui.cursor = 0;
+    if !texto.trim().is_empty() {
+        let _ = tx_entrada.send(texto).await;
+    }
+}
+
+/// ↑: mueve el cursor una fila visual arriba (o una línea envuelta); en la
+/// primera fila pasa al historial. Si el historial está vacío, `get` devuelve
+/// `None` y no ocurre nada.
+fn subir(ui: &mut UiEstado, historial: &[String], historial_idx: &mut usize) {
+    let ancho = ui.ancho_entrada.max(1);
+    if let Some(nuevo) = mover_cursor_fila(&ui.entrada, ui.cursor, ancho, -1) {
+        ui.cursor = nuevo;
+        return;
+    }
+    *historial_idx = historial_idx.saturating_sub(1);
+    if let Some(prev) = historial.get(*historial_idx) {
+        ui.entrada = prev.clone();
+        ui.cursor = ui.entrada.chars().count();
+    }
+}
+
+/// ↓: mueve el cursor una fila visual abajo; en la última fila pasa al
+/// historial.
+fn bajar(ui: &mut UiEstado, historial: &[String], historial_idx: &mut usize) {
+    let ancho = ui.ancho_entrada.max(1);
+    if let Some(nuevo) = mover_cursor_fila(&ui.entrada, ui.cursor, ancho, 1) {
+        ui.cursor = nuevo;
+        return;
+    }
+    historial_abajo(ui, historial, historial_idx);
 }
 
 /// Atajos con `Ctrl` (y `Ctrl+Alt`): salir, paleta, inicio/final y scroll

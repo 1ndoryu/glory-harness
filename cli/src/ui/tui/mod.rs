@@ -59,6 +59,7 @@ pub(crate) use crate::ui::exportar::{guardar_export, render_markdown, ItemExport
 
 mod bloques;
 mod bucle;
+mod entrada;
 mod teclado;
 mod gate;
 mod paleta;
@@ -194,7 +195,8 @@ struct Bloque {
 #[derive(Debug)]
 struct UiEstado {
     mensajes: Vec<Bloque>,
-    /// Entrada actual del usuario (búfer editable de una línea).
+    /// Entrada actual del usuario (búfer editable multilínea: `\n` separa
+    /// líneas; Shift+Enter/Ctrl+J insertan un salto y Enter envía).
     entrada: String,
     /// Cursor de edición en **índice de caracteres** (no de bytes): con
     /// `byte_index` nunca paniqueamos por UTF-8 (bug real 02-09-2026: se usaba
@@ -218,6 +220,9 @@ struct UiEstado {
     /// Alto de la ventana de mensajes en el último render (para PgUp/PgDn y
     /// media página proporcionales).
     alto_visible: u16,
+    /// Ancho útil del prompt en el último render (para mover el cursor entre
+    /// filas visuales con ↑↓). Se fija en `pintar_prompt`.
+    ancho_entrada: usize,
     /// Paleta de comandos (`Ctrl+P`): abierta y elemento seleccionado.
     paleta_abierta: bool,
     paleta_idx: usize,
@@ -257,6 +262,7 @@ impl UiEstado {
             scroll_manual: 0,
             max_scroll: 0,
             alto_visible: 0,
+            ancho_entrada: 80,
             paleta_abierta: false,
             paleta_idx: 0,
             cache_filas: CacheFilas {
@@ -291,14 +297,14 @@ impl UiEstado {
         }
     }
 
-    /// Pega texto en la entrada (bracketed paste): la entrada es de una línea,
-    /// así que saltos de línea y tabuladores se colapsan a un espacio y el
-    /// texto se inserta en la posición del cursor.
+    /// Pega texto en la entrada (bracketed paste): normaliza los saltos a
+    /// `\n`, cambia tabuladores por espacio y conserva los saltos (la entrada
+    /// es multilínea) insertando en la posición del cursor.
     fn pegar(&mut self, texto: &str) {
         let normalizado = texto.replace("\r\n", "\n").replace('\r', "\n");
         let limpio: String = normalizado
             .chars()
-            .map(|c| if c == '\n' || c == '\t' { ' ' } else { c })
+            .map(|c| if c == '\t' { ' ' } else { c })
             .collect();
         if limpio.is_empty() {
             return;

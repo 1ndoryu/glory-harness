@@ -4,8 +4,12 @@ use super::*;
 use crate::tui::render::a_lineas;
 use crate::tui::bloques::filas_de_tools;
 use crate::tui::render::filas_visibles;
-use crate::tui::render::prompt_scroll_y_cursor;
+use crate::tui::render::alto_prompt;
 use crate::tui::teclado::manejar_raton;
+use crate::tui::entrada::cursor_en_filas;
+use crate::tui::entrada::filas_de_entrada;
+use crate::tui::entrada::fin_de_linea;
+use crate::tui::entrada::inicio_de_linea;
 use crate::tui::texto::envolver_con_prefijo;
 use crate::tui::texto::envolver_linea;
 
@@ -411,13 +415,60 @@ use crate::tui::texto::envolver_linea;
     }
 
     #[test]
-    fn prompt_cursor_y_hscroll_correctos() {
-        assert_eq!(prompt_scroll_y_cursor("", 0, 10), (0, 0));
-        assert_eq!(prompt_scroll_y_cursor("hola", 4, 10), (0, 4));
-        assert_eq!(prompt_scroll_y_cursor("hola", 2, 10), (0, 2));
-        assert_eq!(prompt_scroll_y_cursor("0123456789", 10, 10), (1, 9));
-        assert_eq!(prompt_scroll_y_cursor("0123456789abcde", 15, 10), (6, 9));
-        assert_eq!(prompt_scroll_y_cursor("0123456789abcde", 5, 10), (0, 5));
+    fn filas_de_entrada_parte_por_salto_y_envuelve_por_ancho() {
+        let filas = filas_de_entrada("uno\ndos", 10);
+        assert_eq!(
+            filas,
+            vec![("uno".to_string(), 0), ("dos".to_string(), 4)]
+        );
+        let filas = filas_de_entrada("0123456789abc", 10);
+        assert_eq!(
+            filas,
+            vec![("0123456789".to_string(), 0), ("abc".to_string(), 10)]
+        );
+        // Fila llena al final: deja una fila vacía para el cursor.
+        let filas = filas_de_entrada("0123456789", 10);
+        assert_eq!(
+            filas,
+            vec![("0123456789".to_string(), 0), (String::new(), 10)]
+        );
+        // Línea vacía intermedia.
+        let filas = filas_de_entrada("a\n\nb", 10);
+        assert_eq!(
+            filas,
+            vec![
+                ("a".to_string(), 0),
+                (String::new(), 2),
+                ("b".to_string(), 3)
+            ]
+        );
+        // Entrada vacía: una fila vacía.
+        assert_eq!(filas_de_entrada("", 10), vec![(String::new(), 0)]);
+    }
+
+    #[test]
+    fn cursor_en_filas_mapea_fin_de_linea_y_continuacion() {
+        let filas = filas_de_entrada("uno\ndos", 10);
+        assert_eq!(cursor_en_filas(&filas, 0), (0, 0));
+        assert_eq!(cursor_en_filas(&filas, 3), (0, 3));
+        assert_eq!(cursor_en_filas(&filas, 4), (1, 0));
+        assert_eq!(cursor_en_filas(&filas, 7), (1, 3));
+        let filas = filas_de_entrada("0123456789abc", 10);
+        assert_eq!(cursor_en_filas(&filas, 10), (1, 0));
+        assert_eq!(cursor_en_filas(&filas, 13), (1, 3));
+        let filas = filas_de_entrada("0123456789", 10);
+        assert_eq!(cursor_en_filas(&filas, 10), (1, 0));
+    }
+
+    #[test]
+    fn inicio_y_fin_de_linea_con_saltos() {
+        assert_eq!(inicio_de_linea("uno\ndos", 6), 4);
+        assert_eq!(inicio_de_linea("uno\ndos", 2), 0);
+        assert_eq!(fin_de_linea("uno\ndos", 1), 3);
+        assert_eq!(fin_de_linea("uno\ndos", 4), 7);
+        assert_eq!(fin_de_linea("uno\ndos", 3), 3);
+        assert_eq!(inicio_de_linea("hola", 2), 0);
+        assert_eq!(fin_de_linea("hola", 2), 4);
     }
 
     #[test]
@@ -458,6 +509,67 @@ use crate::tui::texto::envolver_linea;
         // debe quedar dentro del borde derecho (x <= 18).
         assert!(pos.x <= 18, "cursor fuera del área: {}", pos.x);
         assert!(pos.x >= 3, "cursor antes del texto: {}", pos.x);
+    }
+
+    #[test]
+    fn prompt_multilinea_crece_y_pinta_dos_filas() {
+        use ratatui::backend::TestBackend;
+        use ratatui::Terminal;
+        let backend = TestBackend::new(40, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut ui = UiEstado::nuevo();
+        ui.entrada = "uno\ndos".into();
+        ui.cursor = 7;
+        terminal
+            .draw(|f| crate::tui::render::dibujar(f, &mut ui, "cabecera", ""))
+            .unwrap();
+        let pos = terminal.get_cursor_position().unwrap();
+        // Prompt de 4 filas (borde + 2 + borde): ocupa y=7..10; cursor en la
+        // segunda fila (y=9), columna 3 tras "> " → x = 1 + 2 + 3 = 6.
+        assert_eq!((pos.x, pos.y), (6, 9), "cursor multilínea inesperado");
+        let buf = terminal.backend().buffer();
+        let fila = |y: u16| -> String {
+            (0u16..40u16)
+                .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
+                .collect()
+        };
+        assert!(fila(8).contains("> uno"), "fila 1: {:?}", fila(8));
+        assert!(fila(9).contains("  dos"), "fila 2: {:?}", fila(9));
+        assert_eq!(alto_prompt("uno\ndos", 40), 4);
+        assert_eq!(alto_prompt("", 40), 3);
+        assert_eq!(alto_prompt(&"x\n".repeat(10), 40), 2 + 6);
+    }
+
+    #[test]
+    fn prompt_multilinea_larga_se_desplaza_con_el_cursor() {
+        use ratatui::backend::TestBackend;
+        use ratatui::Terminal;
+        let backend = TestBackend::new(40, 16);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut ui = UiEstado::nuevo();
+        ui.entrada = (1..=8)
+            .map(|i| format!("l{i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        ui.cursor = ui.entrada.chars().count();
+        terminal
+            .draw(|f| crate::tui::render::dibujar(f, &mut ui, "cabecera", ""))
+            .unwrap();
+        let pos = terminal.get_cursor_position().unwrap();
+        let buf = terminal.backend().buffer();
+        let pantalla: String = (0u16..16u16)
+            .map(|y| {
+                (0u16..40u16)
+                    .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        // 8 filas > 6 visibles: se muestran l3..l8 y el cursor queda en la
+        // última fila visible (y = 16 - 1 barra - 1 borde - 1 = 13).
+        assert_eq!(pos.y, 13, "cursor fuera de la ventana del prompt");
+        assert!(pantalla.contains("l8"), "pantalla: {pantalla}");
+        assert!(!pantalla.contains("l1"), "l1 no debe verse: {pantalla}");
     }
 
     #[test]
@@ -1005,7 +1117,7 @@ fn barra_ayuda_cabe_en_80() {
     let pantalla = pantalla_80x24(&mut ui, "");
     let barra = pantalla.lines().last().unwrap_or("");
     assert!(
-        barra.trim_end().ends_with("PgUp/PgDn scroll · Esc sale"),
+        barra.trim_end().ends_with("PgUp/PgDn · Esc sale"),
         "barra: {barra:?}"
     );
     let larga = crate::tui::render::ayuda_barra(120);
@@ -1014,6 +1126,12 @@ fn barra_ayuda_cabe_en_80() {
         "larga: {larga}"
     );
     assert!(UnicodeWidthStr::width(larga.as_str()) <= 120);
+    let completa = crate::tui::render::ayuda_barra(140);
+    assert!(
+        completa.contains("nueva línea") && completa.contains("↑↓ historial"),
+        "completa: {completa}"
+    );
+    assert!(UnicodeWidthStr::width(completa.as_str()) <= 140);
 }
 
 #[test]
@@ -1118,17 +1236,17 @@ async fn tecla_delete_borra_adelante() {
 }
 
 #[test]
-fn pegar_multilinea_colapsa_saltos_y_respeta_cursor() {
+fn pegar_multilinea_conserva_saltos_y_respeta_cursor() {
     let mut ui = UiEstado::nuevo();
     for c in "hola mundo".chars() {
         ui.insertar(c);
     }
     ui.cursor = 5;
     ui.pegar("uno\r\ndos\ttres");
-    assert_eq!(ui.entrada, "hola uno dos tresmundo");
-    assert_eq!(ui.cursor, 5 + "uno dos tres".chars().count());
+    assert_eq!(ui.entrada, "hola uno\ndos tresmundo");
+    assert_eq!(ui.cursor, 5 + "uno\ndos tres".chars().count());
     ui.pegar("");
-    assert_eq!(ui.entrada, "hola uno dos tresmundo");
+    assert_eq!(ui.entrada, "hola uno\ndos tresmundo");
 }
 
 #[tokio::test]
@@ -1146,7 +1264,99 @@ async fn evento_paste_inserta_en_la_entrada() {
     )
     .await;
     assert!(sigue);
-    assert_eq!(ui.entrada, "linea uno linea dos");
+    assert_eq!(ui.entrada, "linea uno\nlinea dos");
+}
+
+#[tokio::test]
+async fn ctrl_j_inserta_salto_de_linea() {
+    let mut ui = UiEstado::nuevo();
+    for c in "uno".chars() {
+        ui.insertar(c);
+    }
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0;
+    let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let k = crossterm::event::KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL);
+    let sigue =
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, k).await;
+    assert!(sigue);
+    assert_eq!(ui.entrada, "uno\n");
+    assert_eq!(ui.cursor, 4);
+    for c in "dos".chars() {
+        ui.insertar(c);
+    }
+    assert_eq!(ui.entrada, "uno\ndos");
+}
+
+#[tokio::test]
+async fn shift_enter_inserta_salto_y_enter_envia() {
+    let mut ui = UiEstado::nuevo();
+    for c in "uno".chars() {
+        ui.insertar(c);
+    }
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0;
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(2);
+    let k = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT);
+    assert!(
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, k).await
+    );
+    assert_eq!(ui.entrada, "uno\n");
+    for c in "dos".chars() {
+        ui.insertar(c);
+    }
+    let k = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    assert!(
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, k).await
+    );
+    assert_eq!(ui.entrada, "");
+    assert_eq!(rx.recv().await.as_deref(), Some("uno\ndos"));
+}
+
+#[tokio::test]
+async fn up_down_mueven_entre_lineas_y_luego_historial() {
+    let mut ui = UiEstado::nuevo();
+    ui.ancho_entrada = 40;
+    ui.entrada = "uno\ndos".into();
+    ui.cursor = 6; // dentro de "dos" (columna 2)
+    let mut historial: Vec<String> = vec!["previo".into()];
+    let mut idx = 1;
+    let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let up = crossterm::event::KeyEvent::new(KeyCode::Up, KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, up).await);
+    assert_eq!(ui.cursor, 2, "↑ debe bajar a la fila anterior en la misma columna");
+    assert_eq!(ui.entrada, "uno\ndos");
+    // Otra vez arriba: ya en la primera fila → historial.
+    let up = crossterm::event::KeyEvent::new(KeyCode::Up, KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, up).await);
+    assert_eq!(ui.entrada, "previo");
+    // Abajo en una sola línea: historial abajo (vuelve a vacío).
+    let down = crossterm::event::KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, down).await);
+    assert_eq!(ui.entrada, "");
+}
+
+#[tokio::test]
+async fn home_end_van_al_inicio_y_fin_de_la_linea() {
+    let mut ui = UiEstado::nuevo();
+    ui.entrada = "uno\ndos".into();
+    ui.cursor = 6;
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0;
+    let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let home = crossterm::event::KeyEvent::new(KeyCode::Home, KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, home).await);
+    assert_eq!(ui.cursor, 4);
+    let end = crossterm::event::KeyEvent::new(KeyCode::End, KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, end).await);
+    assert_eq!(ui.cursor, 7);
+    ui.cursor = 1;
+    let home = crossterm::event::KeyEvent::new(KeyCode::Home, KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, home).await);
+    assert_eq!(ui.cursor, 0);
+    let end = crossterm::event::KeyEvent::new(KeyCode::End, KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, end).await);
+    assert_eq!(ui.cursor, 3);
 }
 
 #[test]
