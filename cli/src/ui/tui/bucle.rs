@@ -39,7 +39,19 @@ pub async fn tui(opciones: OpcionesRun) -> Result<(), String> {
         .map(str::trim)
         .filter(|m| !m.is_empty())
         .unwrap_or("hy4-flash");
-    let cabecera = format!("glory-harness · {provider}/{modelo} · {raiz}");
+    /* [V63] Cabecera: `modelo · ruta` (el logo `gh` y el badge del modo los
+     * pinta `cabecera.rs`), más la rama git del workspace si es repo. */
+    let cabecera = format!("{provider}/{modelo} · {raiz}");
+    let modo_inicial = opciones
+        .modo
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .unwrap_or("predeterminado")
+        .to_string();
+    let git = workspace
+        .as_deref()
+        .and_then(|ws| glory_harness_core::prompt::info_git(&ws.to_string_lossy()));
 
     let (tx_entrada, rx_entrada) = tokio::sync::mpsc::channel::<String>(16);
     let (tx_eventos, rx_eventos) = tokio::sync::mpsc::unbounded_channel::<EventoTui>();
@@ -65,7 +77,16 @@ pub async fn tui(opciones: OpcionesRun) -> Result<(), String> {
         EnableBracketedPaste
     );
 
-    let resultado = bucle_ui(&mut terminal, rx_eventos, tx_entrada, tx_cancelar, &cabecera).await;
+    let resultado = bucle_ui(
+        &mut terminal,
+        rx_eventos,
+        tx_entrada,
+        tx_cancelar,
+        &cabecera,
+        &modo_inicial,
+        git,
+    )
+    .await;
 
     /* Restaurar terminal pase lo que pase. */
     let _ = crossterm::execute!(
@@ -113,6 +134,8 @@ pub(crate) fn aplicar_evento_tui(
         EventoTui::Estado(e) => ui.estado = e,
         EventoTui::Uso(prompt, complet) => ui.uso.sumar(prompt, complet),
         EventoTui::UsoCache(cache) => ui.uso.sumar_cache(cache),
+        EventoTui::Modo(modo) => ui.modo = modo,
+        EventoTui::Contexto(pct) => ui.contexto_pct = Some(pct),
         EventoTui::Aviso(t) => ui.push_aviso(t),
         EventoTui::NuevaConversacion => ui.reiniciar_conversacion(),
         EventoTui::FinTurno => {
@@ -166,8 +189,12 @@ pub(crate) async fn bucle_ui(
     tx_entrada: tokio::sync::mpsc::Sender<String>,
     tx_cancelar: tokio::sync::mpsc::Sender<()>,
     cabecera: &str,
+    modo_inicial: &str,
+    git: Option<String>,
 ) -> Result<(), String> {
     let mut ui = UiEstado::nuevo();
+    ui.modo = modo_inicial.to_string();
+    ui.git = git;
     let mut historial: Vec<String> = Vec::new();
     let mut historial_idx: usize = 0;
     /* Primer frame y repintado solo bajo cambio: antes el bucle redibujaba

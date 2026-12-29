@@ -22,6 +22,60 @@ pub(crate) const DIFF_CONTEXTO: Color = Color::Rgb(0x82, 0x8b, 0xb8);
 pub(crate) const DIFF_FONDO_AGREGADO: Color = Color::Rgb(0x20, 0x30, 0x3b);
 pub(crate) const DIFF_FONDO_ELIMINADO: Color = Color::Rgb(0x37, 0x22, 0x2c);
 
+/// [V63] Modos de sesión que la TUI ofrece en `/modo` y en el ciclo de `Tab`
+/// (mismo orden del ciclo). `meta` no entra: es un modo de un solo turno.
+pub(crate) const MODOS_TUI: &[&str] = &["predeterminado", "plan", "autonomo"];
+
+/// [V63] Etiqueta corta del badge de modo (4 letras para que quepa en 80
+/// columnas junto al modelo, la rama y el `%` de contexto).
+#[must_use]
+pub(crate) fn etiqueta_modo(modo: &str) -> &'static str {
+    match modo {
+        "plan" => "PLAN",
+        "autonomo" => "AUTO",
+        "meta" => "META",
+        _ => "PRED",
+    }
+}
+
+/// [V63] Color del badge y del prompt por modo: `plan` cian (propone sin
+/// aplicar), `autonomo` verde (no pregunta), `predeterminado` naranja del
+/// tema (pide aprobación en acciones sensibles) y `meta` amarillo.
+#[must_use]
+pub(crate) fn color_modo(modo: &str) -> Color {
+    match modo {
+        "plan" => INFO,
+        "autonomo" => EXITO,
+        "meta" => AVISO,
+        _ => PRIMARIO,
+    }
+}
+
+/// [V63] Color del indicador `ctx N%`: tenue mientras sobra ventana, aviso
+/// pasada la mitad y error cerca del límite de compactación.
+#[must_use]
+pub(crate) fn color_contexto(pct: f32) -> Color {
+    if pct >= 85.0 {
+        ERROR
+    } else if pct >= 60.0 {
+        AVISO
+    } else {
+        TENUE
+    }
+}
+
+/// [V63] Descripción de un modo para el aviso de `/modo` y `/ayuda`.
+#[must_use]
+pub(crate) fn descripcion_modo(modo: &str) -> &'static str {
+    match modo {
+        "plan" => "propone cambios sin aplicarlos hasta /plan aprobar",
+        "autonomo" => "ejecuta sin pedir aprobación",
+        "predeterminado" => "pide aprobación en acciones sensibles",
+        "meta" => "solo lectura en un turno",
+        _ => "modo desconocido (se trata como predeterminado)",
+    }
+}
+
 /// Entrada de la paleta de comandos (`Ctrl+P`).
 pub(crate) struct ComandoPaleta {
     pub etiqueta: &'static str,
@@ -34,22 +88,54 @@ pub(crate) struct ComandoPaleta {
 /// barra de estado.
 pub(crate) const AYUDA_TUI: &str = "\
 comandos:
-  /salir   termina la sesión (también Esc sin turno o Ctrl+C)
+  /salir   termina la sesión (Esc sin turno o Ctrl+C)
   /nuevo   reinicia la conversación (historial limpio)
+  /modo [plan|predeterminado|autonomo]  ver o cambiar el modo (Tab alterna)
+  /plan    muestra la propuesta del modo plan (aprobar|descartar)
+  /plan aprobar    aplica la propuesta (checkpoint para /undo)
+  /plan descartar  descarta la propuesta sin aplicar
+  /undo    revierte el último plan aprobado (checkpoint)
   /export [archivo]  vuelca la conversación a Markdown
   /ayuda   muestra esta ayuda
+modos (badge y color del prompt; Tab alterna):
+  PRED predeterminado · PLAN propone · AUTO ejecuta sin preguntar
 atajos:
-  Enter envía · Shift+Enter o Ctrl+J: nueva línea
-  ↑↓ historial o moverse entre líneas · Ctrl+P paleta de comandos
-  PgUp/PgDn, Ctrl+Alt+U/D o rueda: scroll · Ctrl+Alt+Y/E: 1 línea
-  Ctrl+G inicio · Ctrl+Alt+G final · Esc interrumpe el turno (o sale) · Ctrl+C sale";
+  Tab alterna el modo · Enter envía · Shift+Enter o Ctrl+J: nueva línea
+  ↑↓ historial/líneas · Ctrl+P paleta · PgUp/PgDn o rueda: scroll
+  Ctrl+G inicio · Ctrl+Alt+G final · Esc interrumpe (o sale) · Ctrl+C sale";
 
-/// Comandos slash que entiende el worker de la TUI (`bucle.rs`).
+/// Comandos slash que entiende el worker de la TUI (`worker.rs`), en el orden
+/// de la paleta (`Ctrl+P`): los de modo y plan primero, luego el resto.
 pub(crate) const COMANDOS_PALETA: &[ComandoPaleta] = &[
     ComandoPaleta {
         etiqueta: "/ayuda",
         comando: "/ayuda",
         descripcion: "mostrar comandos y atajos",
+    },
+    ComandoPaleta {
+        etiqueta: "/modo",
+        comando: "/modo",
+        descripcion: "ver o cambiar el modo (Tab alterna)",
+    },
+    ComandoPaleta {
+        etiqueta: "/plan",
+        comando: "/plan",
+        descripcion: "ver la propuesta del modo plan",
+    },
+    ComandoPaleta {
+        etiqueta: "/plan aprobar",
+        comando: "/plan aprobar",
+        descripcion: "aplicar la propuesta (deja checkpoint)",
+    },
+    ComandoPaleta {
+        etiqueta: "/plan descartar",
+        comando: "/plan descartar",
+        descripcion: "descartar la propuesta sin aplicar",
+    },
+    ComandoPaleta {
+        etiqueta: "/undo",
+        comando: "/undo",
+        descripcion: "revertir el último plan aprobado",
     },
     ComandoPaleta {
         etiqueta: "/nuevo",

@@ -13,7 +13,7 @@ use uuid::Uuid;
 use glory_harness_core::evento::AgenteEvento;
 use glory_harness_core::llm::AiMessage;
 use glory_harness_core::ports::MensajePersistido;
-use glory_harness_core::runtime::AgentRuntime;
+use glory_harness_core::runtime::{AgentRuntime, PeticionTurno};
 
 use crate::ui::exportar::HerramientaEjecutada;
 
@@ -69,6 +69,7 @@ pub async fn procesar_turno(
         historial,
         texto,
         None,
+        None,
         on_evento,
     )
     .await
@@ -88,24 +89,57 @@ pub async fn procesar_turno_cancelable(
     cancelar: &mut tokio::sync::mpsc::Receiver<()>,
     on_evento: impl FnMut(AgenteEvento),
 ) -> Result<TurnoResultado, String> {
+    procesar_turno_cancelable_con_modo(
+        runtime,
+        user_id,
+        conversacion_id,
+        historial,
+        texto,
+        None,
+        cancelar,
+        on_evento,
+    )
+    .await
+}
+
+/// [V63] Igual que `procesar_turno_cancelable` con un modo explícito para el
+/// turno (`/modo` y `Tab` de la TUI cambian el modo de la sesión sin
+/// reconstruir el runtime). `None` = modo configurado del runtime; el override
+/// dura solo este turno (`PeticionTurno::modo_forzado`), así que el consumidor
+/// lo pasa en cada turno con el modo vigente de la sesión.
+#[allow(clippy::too_many_arguments)]
+pub async fn procesar_turno_cancelable_con_modo(
+    runtime: Arc<AgentRuntime>,
+    user_id: Uuid,
+    conversacion_id: Uuid,
+    historial: Vec<AiMessage>,
+    texto: String,
+    modo: Option<&str>,
+    cancelar: &mut tokio::sync::mpsc::Receiver<()>,
+    on_evento: impl FnMut(AgenteEvento),
+) -> Result<TurnoResultado, String> {
     procesar_turno_con_cancelacion(
         runtime,
         user_id,
         conversacion_id,
         historial,
         texto,
+        modo,
         Some(cancelar),
         on_evento,
     )
     .await
 }
 
+// Interna: arrastra los mismos 8 parámetros que la variante pública.
+#[allow(clippy::too_many_arguments)]
 async fn procesar_turno_con_cancelacion(
     runtime: Arc<AgentRuntime>,
     user_id: Uuid,
     conversacion_id: Uuid,
     historial: Vec<AiMessage>,
     texto: String,
+    modo: Option<&str>,
     mut cancelar: Option<&mut tokio::sync::mpsc::Receiver<()>>,
     mut on_evento: impl FnMut(AgenteEvento),
 ) -> Result<TurnoResultado, String> {
@@ -124,12 +158,19 @@ async fn procesar_turno_con_cancelacion(
 
     let turno_id = Uuid::new_v4();
     let (tx, mut rx) = tokio::sync::mpsc::channel::<AgenteEvento>(64);
+    let modo_forzado = modo.map(str::to_owned);
     let handle = tokio::spawn({
         let runtime = Arc::clone(&runtime);
         async move {
-            runtime
-                .ejecutar_turno(user_id, turno_id, conversacion_id, historial, texto, &tx)
-                .await
+            let peticion = PeticionTurno {
+                user_id,
+                turno_id,
+                conversacion_id,
+                historial,
+                mensaje_usuario: texto,
+                modo_forzado: modo_forzado.as_deref(),
+            };
+            runtime.ejecutar_turno_con_modo(peticion, &tx).await
         }
     });
 

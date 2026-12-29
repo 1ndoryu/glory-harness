@@ -739,7 +739,10 @@ fn paleta_abre_navega_y_cierra() {
     assert!(ui.paleta_abierta);
     assert_eq!(ui.comando_paleta_actual(), Some("/ayuda"));
     ui.paleta_abajo();
-    assert_eq!(ui.comando_paleta_actual(), Some("/nuevo"));
+    assert_eq!(ui.comando_paleta_actual(), Some("/modo"));
+    ui.paleta_abajo();
+    assert_eq!(ui.comando_paleta_actual(), Some("/plan"));
+    ui.paleta_arriba();
     ui.paleta_arriba();
     assert_eq!(ui.comando_paleta_actual(), Some("/ayuda"));
     ui.paleta_arriba();
@@ -945,12 +948,31 @@ fn fin_turno_limpia_pensando_pero_no_el_error() {
     assert_eq!(ui.estado, "✗ fallo");
 }
 
+/// [V63] Contexto mínimo de comandos `/` para los tests: sin harness ni
+/// comandos personalizados, con la sesión y las opciones que pase el test.
+fn ctx_comando<'a>(
+    tx: &'a tokio::sync::mpsc::UnboundedSender<EventoTui>,
+    sesion: &'a mut crate::tui::comandos::SesionTui,
+    opciones: &'a mut OpcionesRun,
+    workspace: &'a Option<std::path::PathBuf>,
+) -> crate::tui::comandos::CtxComando<'a> {
+    crate::tui::comandos::CtxComando {
+        tx,
+        sesion,
+        comandos: &[],
+        workspace,
+        harness: None,
+        opciones,
+    }
+}
+
 #[test]
 fn manejar_comando_ayuda_envia_aviso() {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let mut conv = Uuid::new_v4();
-    let mut trans = Vec::new();
-    let r = crate::tui::worker::manejar_comando_tui("/ayuda", &tx, &mut conv, &mut trans, &[], &None);
+    let mut sesion = crate::tui::comandos::SesionTui::nueva("predeterminado".into());
+    let mut opciones = OpcionesRun::default();
+    let mut ctx = ctx_comando(&tx, &mut sesion, &mut opciones, &None);
+    let r = crate::tui::worker::manejar_comando_tui("/ayuda", &mut ctx);
     assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
     match rx.try_recv() {
         Ok(EventoTui::Aviso(t)) => {
@@ -958,6 +980,9 @@ fn manejar_comando_ayuda_envia_aviso() {
             assert!(t.contains("/export [archivo]"), "ayuda: {t}");
             assert!(t.contains("Ctrl+P paleta"), "ayuda: {t}");
             assert!(t.contains("Ctrl+G inicio"), "ayuda: {t}");
+            assert!(t.contains("/modo"), "ayuda: {t}");
+            assert!(t.contains("/plan aprobar"), "ayuda: {t}");
+            assert!(t.contains("/undo"), "ayuda: {t}");
         }
         _ => panic!("no llegó EventoTui::Aviso"),
     }
@@ -974,7 +999,7 @@ fn ayuda_se_pinta_como_bloque_completo_en_80() {
     assert!(pantalla.contains("Ctrl+P paleta"), "pantalla: {pantalla}");
     assert!(pantalla.contains("Ctrl+G inicio"), "pantalla: {pantalla}");
     assert!(
-        pantalla.contains("Esc interrumpe el turno (o sale)"),
+        pantalla.contains("Esc interrumpe (o sale)"),
         "pantalla: {pantalla}"
     );
     assert!(pantalla.contains("Ctrl+C sale"), "pantalla: {pantalla}");
@@ -1005,13 +1030,15 @@ fn aplicar_evento_aviso_lo_agrega_al_historial() {
 #[test]
 fn manejar_comando_nuevo_limpia_y_avisa() {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let mut conv = Uuid::new_v4();
-    let antes = conv;
-    let mut trans = vec![ItemExport::usuario("hola".into())];
-    let r = crate::tui::worker::manejar_comando_tui("/nuevo", &tx, &mut conv, &mut trans, &[], &None);
+    let mut sesion = crate::tui::comandos::SesionTui::nueva("predeterminado".into());
+    let antes = sesion.conversacion_id;
+    sesion.transcripcion = vec![ItemExport::usuario("hola".into())];
+    let mut opciones = OpcionesRun::default();
+    let mut ctx = ctx_comando(&tx, &mut sesion, &mut opciones, &None);
+    let r = crate::tui::worker::manejar_comando_tui("/nuevo", &mut ctx);
     assert!(matches!(r, crate::tui::worker::ComandoTui::NuevaConversacion));
-    assert_ne!(conv, antes);
-    assert!(trans.is_empty());
+    assert_ne!(sesion.conversacion_id, antes);
+    assert!(sesion.transcripcion.is_empty());
     assert!(matches!(rx.try_recv(), Ok(EventoTui::NuevaConversacion)));
     match rx.try_recv() {
         Ok(EventoTui::Aviso(t)) => assert!(t.contains("conversación nueva"), "aviso: {t}"),
@@ -1099,7 +1126,9 @@ fn dibujar_cabecera_larga_mantiene_el_indicador_en_80() {
     let mut terminal = Terminal::new(backend).unwrap();
     let mut ui = UiEstado::nuevo();
     ui.ocupado = true;
-    let cab = "glory-harness · opencode-go/hy4-flash · C:\\trabajo\\OneDrive\\Documentos\\area-trabajo\\glory-harness";
+    /* [V63] Cabecera real: `modelo · ruta` (el logo `gh` y el badge del modo
+     * los añade la cabecera). */
+    let cab = "opencode-go/hy4-flash · C:\\trabajo\\OneDrive\\Documentos\\area-trabajo\\glory-harness";
     terminal
         .draw(|f| crate::tui::render::dibujar(f, &mut ui, cab, ""))
         .unwrap();
@@ -1109,8 +1138,8 @@ fn dibujar_cabecera_larga_mantiene_el_indicador_en_80() {
         .collect();
     assert!(fila0.contains("▍"), "indicador fuera de pantalla: {fila0}");
     assert!(
-        fila0.contains("…\\area-trabajo\\glory-harness"),
-        "fila0: {fila0}"
+        fila0.contains('…') && fila0.contains("area-trabajo\\glory-harness"),
+        "la ruta se acorta conservando el final: {fila0}"
     );
     assert!(fila0.trim_end().ends_with('▍'), "fila0: {fila0}");
 }
@@ -1576,4 +1605,230 @@ async fn cancelar_turno_en_curso_corta_el_stream_lento() {
     servidor.abort();
     std::env::remove_var("GLORY_URL_OPENCODE_GO");
     std::env::remove_var("OPENCODE_GO_API_KEY");
+}
+
+/* [V63] Modo visible en la TUI (`/modo`, `Tab`, badge), rama git, `%` de
+ * contexto, `/plan` y `/undo`: pruebas de la capa UI/worker sin red. */
+
+#[test]
+fn siguiente_modo_cicla_y_vuelve() {
+    use crate::tui::comandos::siguiente_modo;
+    assert_eq!(siguiente_modo("predeterminado", true), "plan");
+    assert_eq!(siguiente_modo("plan", true), "autonomo");
+    assert_eq!(siguiente_modo("autonomo", true), "predeterminado");
+    assert_eq!(siguiente_modo("predeterminado", false), "autonomo");
+    assert_eq!(siguiente_modo("autonomo", false), "plan");
+    // Un modo fuera del ciclo (p. ej. `meta` de `--modo`) arranca por un extremo.
+    assert_eq!(siguiente_modo("meta", true), "predeterminado");
+    assert_eq!(siguiente_modo("meta", false), "autonomo");
+}
+
+#[tokio::test]
+async fn tab_alterna_modo_y_avisa_al_worker() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0;
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(4);
+    let (txc, _rxc) = tokio::sync::mpsc::channel::<()>(1);
+    let tab = crossterm::event::KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
+    assert!(
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, tab).await
+    );
+    assert_eq!(ui.modo, "plan");
+    assert_eq!(rx.recv().await.as_deref(), Some("/modo plan"));
+    let tab = crossterm::event::KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
+    assert!(
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, tab).await
+    );
+    assert_eq!(ui.modo, "autonomo");
+    assert_eq!(rx.recv().await.as_deref(), Some("/modo autonomo"));
+    // Shift+Tab retrocede en el ciclo sin tocar la entrada escrita.
+    ui.entrada = "borrador".into();
+    let back = crossterm::event::KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT);
+    assert!(
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, back)
+            .await
+    );
+    assert_eq!(ui.modo, "plan");
+    assert_eq!(rx.recv().await.as_deref(), Some("/modo plan"));
+    assert_eq!(ui.entrada, "borrador", "Tab no debe tocar la entrada");
+}
+
+#[test]
+fn comando_modo_sin_argumento_muestra_ayuda() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut sesion = crate::tui::comandos::SesionTui::nueva("plan".into());
+    let mut opciones = OpcionesRun::default();
+    let mut ctx = ctx_comando(&tx, &mut sesion, &mut opciones, &None);
+    let r = crate::tui::worker::manejar_comando_tui("/modo", &mut ctx);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
+    match rx.try_recv() {
+        Ok(EventoTui::Aviso(t)) => {
+            assert!(t.contains("modo actual: plan"), "aviso: {t}");
+            assert!(t.contains("predeterminado · plan · autonomo"), "aviso: {t}");
+            assert!(t.contains("Tab alterna"), "aviso: {t}");
+        }
+        _ => panic!("no llegó el aviso de /modo"),
+    }
+}
+
+#[test]
+fn comando_modo_cambia_y_confirma() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut sesion = crate::tui::comandos::SesionTui::nueva("predeterminado".into());
+    let mut opciones = OpcionesRun::default();
+    let mut ctx = ctx_comando(&tx, &mut sesion, &mut opciones, &None);
+    let r = crate::tui::worker::manejar_comando_tui("/modo autonomo", &mut ctx);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
+    assert_eq!(sesion.modo, "autonomo");
+    assert_eq!(opciones.modo.as_deref(), Some("autonomo"));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Modo(m)) if m == "autonomo"));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Estado(e)) if e.contains("modo: autonomo")));
+}
+
+#[test]
+fn comando_modo_desconocido_no_cambia_el_modo() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut sesion = crate::tui::comandos::SesionTui::nueva("plan".into());
+    let mut opciones = OpcionesRun::default();
+    let mut ctx = ctx_comando(&tx, &mut sesion, &mut opciones, &None);
+    let r = crate::tui::worker::manejar_comando_tui("/modo turbo", &mut ctx);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
+    assert_eq!(sesion.modo, "plan");
+    assert!(opciones.modo.is_none());
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Estado(e)) if e.starts_with("✗ modo desconocido")));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Modo(m)) if m == "plan"));
+}
+
+#[test]
+fn relevar_evento_contexto_detalle_da_porcentaje() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    crate::tui::worker::relevar_evento(
+        &tx,
+        &AgenteEvento::ContextoDetalle {
+            max_ventana: 128_000,
+            reserva_salida: 20_000,
+            system_instrucciones: 200,
+            definiciones_tools: 1_900,
+            mensajes: 50,
+            resultados_tools: 0,
+            total_entrada: 2_150,
+            ocupacion_pct: 2.0,
+        },
+    );
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Contexto(p)) if (p - 2.0).abs() < 0.01));
+}
+
+#[test]
+fn aplicar_evento_modo_y_contexto_actualiza_ui() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial = Vec::new();
+    let mut idx = 0;
+    crate::tui::bucle::aplicar_evento_tui(
+        &mut ui,
+        &mut historial,
+        &mut idx,
+        EventoTui::Modo("autonomo".into()),
+    );
+    crate::tui::bucle::aplicar_evento_tui(
+        &mut ui,
+        &mut historial,
+        &mut idx,
+        EventoTui::Contexto(12.0),
+    );
+    assert_eq!(ui.modo, "autonomo");
+    assert_eq!(ui.contexto_pct, Some(12.0));
+}
+
+#[test]
+fn cabecera_muestra_badge_modo_git_y_contexto() {
+    let mut ui = UiEstado::nuevo();
+    ui.modo = "plan".into();
+    ui.git = Some("main".into());
+    ui.contexto_pct = Some(12.4);
+    let pantalla = pantalla_80x24(&mut ui, "");
+    let fila0 = pantalla.lines().next().unwrap_or("");
+    assert!(fila0.contains("gh"), "fila0: {fila0}");
+    assert!(fila0.contains(" PLAN "), "fila0: {fila0}");
+    assert!(fila0.contains("cabecera"), "fila0: {fila0}");
+    assert!(fila0.contains("git:main"), "fila0: {fila0}");
+    assert!(fila0.contains("ctx 12%"), "fila0: {fila0}");
+}
+
+#[test]
+fn spans_cabecera_no_excede_el_ancho_ni_pierde_el_indicador() {
+    let mut ui = UiEstado::nuevo();
+    ui.modo = "autonomo".into();
+    ui.git = Some("main".into());
+    ui.contexto_pct = Some(42.0);
+    ui.ocupado = true;
+    let cab = "opencode-go/hy4-flash · C:\\trabajo\\OneDrive\\Documentos\\area-trabajo\\glory-harness";
+    for ancho in [120usize, 80, 60, 40, 20] {
+        let spans = crate::tui::cabecera::spans_cabecera(&ui, cab, ancho);
+        let total: usize = spans
+            .iter()
+            .map(|s| UnicodeWidthStr::width(s.content.as_ref()))
+            .sum();
+        assert!(total <= ancho, "ancho {ancho}: total {total}");
+    }
+    let spans = crate::tui::cabecera::spans_cabecera(&ui, cab, 80);
+    let texto: String = spans.iter().map(|s| s.content.as_ref()).collect();
+    assert!(texto.ends_with("  ▍"), "texto: {texto:?}");
+    assert!(texto.contains("AUTO"), "texto: {texto:?}");
+    assert!(texto.contains("git:main"), "texto: {texto:?}");
+    assert!(texto.contains("ctx 42%"), "texto: {texto:?}");
+    // Con el modelo y la ruta largos, la ruta se acorta pero git y ctx caben.
+    assert!(texto.contains("hy4-flash"), "texto: {texto:?}");
+}
+
+#[test]
+fn prompt_lleva_el_badge_y_el_color_del_modo() {
+    let mut ui = UiEstado::nuevo();
+    ui.modo = "plan".into();
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains("┌ PLAN "), "pantalla: {pantalla}");
+    let mut ui = UiEstado::nuevo();
+    ui.modo = "autonomo".into();
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains("┌ AUTO "), "pantalla: {pantalla}");
+}
+
+#[test]
+fn paleta_incluye_modo_plan_y_undo() {
+    let nombres: Vec<&str> = crate::tui::paleta::COMANDOS_PALETA
+        .iter()
+        .map(|c| c.comando)
+        .collect();
+    for esperado in ["/ayuda", "/modo", "/plan", "/plan aprobar", "/plan descartar", "/undo", "/nuevo", "/export", "/salir"] {
+        assert!(nombres.contains(&esperado), "falta {esperado}: {nombres:?}");
+    }
+}
+
+#[test]
+fn comando_plan_sin_harness_avisa() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut sesion = crate::tui::comandos::SesionTui::nueva("plan".into());
+    let mut opciones = OpcionesRun::default();
+    let mut ctx = ctx_comando(&tx, &mut sesion, &mut opciones, &None);
+    let r = crate::tui::worker::manejar_comando_tui("/plan", &mut ctx);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Aviso(t)) if t.contains("no hay propuesta de plan")));
+    let r = crate::tui::worker::manejar_comando_tui("/plan aprobar", &mut ctx);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Aviso(t)) if t.contains("no hay propuesta de plan")));
+    let r = crate::tui::worker::manejar_comando_tui("/plan descartar", &mut ctx);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Aviso(t)) if t.contains("no hay propuesta de plan que descartar")));
+}
+
+#[test]
+fn undo_sin_checkpoint_avisa_sin_error() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut sesion = crate::tui::comandos::SesionTui::nueva("plan".into());
+    let mut opciones = OpcionesRun::default();
+    let ws = Some(std::env::temp_dir());
+    let mut ctx = ctx_comando(&tx, &mut sesion, &mut opciones, &ws);
+    let r = crate::tui::worker::manejar_comando_tui("/undo", &mut ctx);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Aviso(t)) if t.contains("no hay checkpoint")));
 }

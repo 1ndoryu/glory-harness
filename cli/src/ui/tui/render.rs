@@ -3,9 +3,10 @@
 //! visuales viven en `bloques.rs` y la paleta en `paleta.rs`.
 
 use super::bloques::filas_de_bloque;
+use super::cabecera::pintar_cabecera;
 use super::entrada::{cursor_en_filas, filas_de_entrada};
 use super::paleta::*;
-use super::texto::{recortar_ancho, texto_cabecera};
+use super::texto::recortar_ancho;
 use super::*;
 
 /// [059A-S6] Asegura que `cache_filas` cubra los bloques cerrados para `ancho`
@@ -73,31 +74,6 @@ pub(crate) fn a_lineas(ui: &mut UiEstado, ancho: usize) -> Vec<Line<'static>> {
         )));
     }
     salida
-}
-
-/// Fila superior: `gh` + cabecera recortada al ancho (y el indicador ▍
-/// mientras el worker está ocupado, siempre visible aunque la ruta no quepa).
-fn pintar_cabecera(f: &mut Frame, area: Rect, cabecera: &str, ocupado: bool) {
-    let visible = texto_cabecera(cabecera, area.width as usize, ocupado);
-    let mut spans = vec![
-        Span::styled(
-            "gh",
-            Style::default()
-                .fg(PRIMARIO)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Span::raw(" "),
-        Span::styled(visible, Style::default().fg(TENUE)),
-    ];
-    if ocupado {
-        spans.push(Span::styled(
-            "  ▍",
-            Style::default()
-                .fg(AVISO)
-                .add_modifier(Modifier::BOLD),
-        ));
-    }
-    f.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
 /// [059A-S6] Devuelve SOLO las filas visibles `[scroll, scroll+alto)` del
@@ -198,14 +174,18 @@ pub(crate) fn alto_prompt(entrada: &str, ancho_area: u16) -> u16 {
 /// (corte duro) con desplazamiento vertical si supera `MAX_PROMPT_FILAS` y
 /// cursor en la fila/columna del carácter.
 fn pintar_prompt(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
+    /* [V63] El borde, el título del bloque y el prefijo `> ` llevan el color
+     * del modo (badge también en el prompt); con el turno en curso el borde
+     * pasa a AVISO para señalar actividad. */
+    let color = color_modo(&ui.modo);
     let bloque_prompt = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(if ui.ocupado {
-            AVISO
-        } else {
-            BORDE
-        }))
-        .style(Style::default().bg(PANEL));
+        .border_style(Style::default().fg(if ui.ocupado { AVISO } else { color }))
+        .style(Style::default().bg(PANEL))
+        .title(Span::styled(
+            format!(" {} ", etiqueta_modo(&ui.modo)),
+            Style::default().fg(color).add_modifier(Modifier::BOLD),
+        ));
     f.render_widget(bloque_prompt, area);
     let ancho_texto = area.width.saturating_sub(4).max(1) as usize;
     ui.ancho_entrada = ancho_texto;
@@ -224,9 +204,7 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
         let prefijo = if i == 0 {
             Span::styled(
                 "> ",
-                Style::default()
-                    .fg(PRIMARIO)
-                    .add_modifier(Modifier::BOLD),
+                Style::default().fg(color).add_modifier(Modifier::BOLD),
             )
         } else {
             Span::raw("  ")
@@ -274,10 +252,10 @@ pub(crate) fn texto_uso_barra(uso: &UsoTurno) -> Option<String> {
 /// Ayuda de teclas de la barra inferior: versión completa cuando cabe, media
 /// (≤ 120 columnas) y corta (≤ 80 columnas); por debajo de la corta se recorta
 /// con `…` para no cortar una palabra a medias en el borde.
-const AYUDA_BARRA: &str = "Enter enviar · Shift+Enter o Ctrl+J: nueva línea · Ctrl+P comandos · /ayuda · PgUp/PgDn o rueda scroll · Esc interrumpe/sale · Ctrl+C sale";
-const AYUDA_BARRA_MEDIA: &str = "Enter enviar · Shift+Enter/Ctrl+J: línea · Ctrl+P comandos · /ayuda · PgUp/PgDn o rueda scroll · Esc interrumpe/sale";
+const AYUDA_BARRA: &str = "Enter enviar · Shift+Enter/Ctrl+J: nueva línea · Tab modo · Ctrl+P paleta · /ayuda · PgUp/PgDn/rueda · Esc interrumpe/sale · Ctrl+C sale";
+const AYUDA_BARRA_MEDIA: &str = "Enter enviar · Shift+Enter/Ctrl+J: línea · Tab modo · Ctrl+P comandos · PgUp/PgDn o rueda scroll · Esc interrumpe/sale";
 const AYUDA_BARRA_CORTA: &str =
-    "Enter enviar · Ctrl+J línea · Ctrl+P comandos · /ayuda · PgUp/PgDn · Esc sale";
+    "Enter enviar · Ctrl+J línea · Tab modo · Ctrl+P comandos · PgUp/PgDn · Esc sale";
 
 /// Texto de ayuda de la barra para un ancho dado.
 pub(crate) fn ayuda_barra(ancho: usize) -> String {
@@ -357,7 +335,7 @@ fn pintar_paleta(f: &mut Frame, area: Rect, ui: &UiEstado) {
             Style::default().fg(TEXTO).bg(PANEL)
         };
         filas.push(Line::from(Span::styled(
-            format!(" {:<10} {}", cmd.etiqueta, cmd.descripcion),
+            format!(" {:<16} {}", cmd.etiqueta, cmd.descripcion),
             estilo,
         )));
     }
@@ -393,7 +371,7 @@ pub(crate) fn dibujar(f: &mut Frame, ui: &mut UiEstado, cabecera: &str, estado: 
         ])
         .split(area);
 
-    pintar_cabecera(f, chunks[0], cabecera, ui.ocupado);
+    pintar_cabecera(f, chunks[0], ui, cabecera);
     pintar_mensajes(f, chunks[1], ui);
     pintar_prompt(f, chunks[2], ui);
     pintar_barra_estado(f, chunks[3], estado, &ui.uso);

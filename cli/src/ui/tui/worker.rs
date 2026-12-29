@@ -23,46 +23,69 @@ pub(crate) enum ComandoTui {
 }
 
 /// Procesa los comandos `/` del worker de la TUI (mismo conjunto que el REPL
-/// lineal, con la mutación de estado aquí para que el bucle del worker quede
-/// como despachador fino). Fuera de turno: no ejecuta ninguna tool.
-pub(crate) fn manejar_comando_tui(
-    texto: &str,
-    tx_eventos: &tokio::sync::mpsc::UnboundedSender<EventoTui>,
-    conversacion_id: &mut Uuid,
-    transcripcion: &mut Vec<ItemExport>,
-    comandos: &[glory_harness_core::skill::ComandoSlash],
-    workspace: &Option<std::path::PathBuf>,
-) -> ComandoTui {
+/// lineal más `/modo`, `/plan` y `/undo` de V63, con la mutación de estado en
+/// `comandos.rs` para que el bucle del worker quede como despachador fino).
+/// Fuera de turno: no ejecuta ninguna tool.
+pub(crate) fn manejar_comando_tui(texto: &str, ctx: &mut comandos::CtxComando<'_>) -> ComandoTui {
+    let tx = ctx.tx;
     match texto {
         "/salir" | "/exit" | "/quit" => ComandoTui::Salir,
         "/nuevo" | "/reset" => {
-            *conversacion_id = Uuid::new_v4();
-            transcripcion.clear();
-            let _ = tx_eventos.send(EventoTui::NuevaConversacion);
-            let _ = tx_eventos.send(EventoTui::Aviso(
+            ctx.sesion.conversacion_id = Uuid::new_v4();
+            ctx.sesion.transcripcion.clear();
+            let _ = tx.send(EventoTui::NuevaConversacion);
+            let _ = tx.send(EventoTui::Aviso(
                 "conversación nueva (el agente ya no recuerda lo anterior)".into(),
             ));
             ComandoTui::NuevaConversacion
         }
         s if s == "/export" || s.starts_with("/export ") => {
             let ruta = s.strip_prefix("/export ").map(str::trim);
-            exportar_en_tui(tx_eventos, transcripcion, *conversacion_id, ruta);
+            exportar_en_tui(
+                tx,
+                &ctx.sesion.transcripcion,
+                ctx.sesion.conversacion_id,
+                ruta,
+            );
             ComandoTui::Exportar
         }
         "/ayuda" | "/help" | "/?" => {
-            let _ = tx_eventos.send(EventoTui::Aviso(AYUDA_TUI.to_string()));
+            let _ = tx.send(EventoTui::Aviso(AYUDA_TUI.to_string()));
+            ComandoTui::Descartar
+        }
+        s if s == "/modo" || s.starts_with("/modo ") => {
+            let argumento = s.strip_prefix("/modo").map(str::trim);
+            comandos::comando_modo(argumento, tx, ctx.sesion, ctx.opciones);
+            ComandoTui::Descartar
+        }
+        "/undo" => {
+            comandos::comando_undo(tx, ctx.sesion, ctx.workspace);
+            ComandoTui::Descartar
+        }
+        "/plan" | "/plan estado" => {
+            comandos::comando_plan_ver(tx, ctx.harness);
+            ComandoTui::Descartar
+        }
+        "/plan aprobar" => {
+            comandos::comando_plan_aprobar(tx, ctx.harness, ctx.sesion, ctx.workspace);
+            ComandoTui::Descartar
+        }
+        "/plan descartar" => {
+            comandos::comando_plan_descartar(tx, ctx.harness);
             ComandoTui::Descartar
         }
         _ => {
             /* [Bloque 3, F3] Comandos personalizados (`.glory/comandos/`): si
              * coincide una plantilla, el texto expandido fluye como mensaje del
              * usuario (sin el aviso de desconocido). */
-            if let Some(expandido) =
-                glory_harness_core::skill::expandir_comando(texto, comandos, workspace.as_deref())
-            {
+            if let Some(expandido) = glory_harness_core::skill::expandir_comando(
+                texto,
+                ctx.comandos,
+                ctx.workspace.as_deref(),
+            ) {
                 ComandoTui::Enviar(expandido)
             } else {
-                let _ = tx_eventos.send(EventoTui::Estado(format!(
+                let _ = tx.send(EventoTui::Estado(format!(
                     "comando desconocido: {texto} (usa /ayuda)"
                 )));
                 ComandoTui::Descartar
@@ -88,18 +111,11 @@ async fn siguiente_linea_tui(
 /// Texto listo para el turno tras procesar un posible comando slash:
 /// `None` = salir del bucle; `Some(None)` = comando ya aplicado (saltar);
 /// `Some(Some(texto))` = enviar ese texto al turno.
-fn texto_tras_comando(
-    texto: &str,
-    tx_eventos: &tokio::sync::mpsc::UnboundedSender<EventoTui>,
-    conversacion_id: &mut Uuid,
-    transcripcion: &mut Vec<ItemExport>,
-    comandos: &[glory_harness_core::skill::ComandoSlash],
-    workspace: &Option<std::path::PathBuf>,
-) -> Option<Option<String>> {
+fn texto_tras_comando(texto: &str, ctx: &mut comandos::CtxComando<'_>) -> Option<Option<String>> {
     if !texto.starts_with('/') {
         return Some(Some(texto.to_string()));
     }
-    match manejar_comando_tui(texto, tx_eventos, conversacion_id, transcripcion, comandos, workspace) {
+    match manejar_comando_tui(texto, ctx) {
         ComandoTui::Salir => None,
         /* [318A-16 F2] La plantilla expandida sustituye el texto y fluye
          * como mensaje al turno. */
@@ -145,7 +161,17 @@ pub(crate) fn spawn_worker(
     mut rx_cancelar: tokio::sync::mpsc::Receiver<()>,
 ) {
     tokio::spawn(async move {
-        let mut conversacion_id = Uuid::new_v4();
+        /* [V63] El modo inicial sale de `--modo` (default `predeterminado`);
+         * `/modo` y `Tab` lo cambian en `sesion.modo` y viaja en cada turno. */
+        let modo_inicial = opciones
+            .modo
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .unwrap_or("predeterminado")
+            .to_string();
+        let mut sesion = comandos::SesionTui::nueva(modo_inicial);
+        let mut opciones = opciones;
         /* [V43] Harness perezoso: se construye al primer mensaje real (no en
          * los comandos slash ni en el arranque); si falla, se avisa en la UI
          * y el worker sigue vivo para reintentar. */
@@ -155,9 +181,6 @@ pub(crate) fn spawn_worker(
          * la tool y esta vez ejecuta. El texto libre rompe el gate y se
          * convierte directamente en el siguiente mensaje del usuario. */
         let mut reintento: Option<String> = None;
-        /* [318A-17 B3-F5] Transcripción de la sesión para `/export` (misma
-         * fuente que el REPL; se resetea con `/nuevo`). */
-        let mut transcripcion: Vec<ItemExport> = Vec::new();
         loop {
             let es_reenvio = reintento.is_some();
             let Some(linea) = siguiente_linea_tui(&mut reintento, &mut rx_entrada).await else {
@@ -168,14 +191,15 @@ pub(crate) fn spawn_worker(
             if texto.is_empty() {
                 continue;
             }
-            let Some(tras) = texto_tras_comando(
-                &texto,
-                &tx_eventos,
-                &mut conversacion_id,
-                &mut transcripcion,
-                &comandos,
-                &workspace,
-            ) else {
+            let mut ctx = comandos::CtxComando {
+                tx: &tx_eventos,
+                sesion: &mut sesion,
+                comandos: &comandos,
+                workspace: &workspace,
+                harness: harness.as_ref(),
+                opciones: &mut opciones,
+            };
+            let Some(tras) = texto_tras_comando(&texto, &mut ctx) else {
                 let _ = tx_eventos.send(EventoTui::Fin);
                 break;
             };
@@ -187,15 +211,17 @@ pub(crate) fn spawn_worker(
             /* Descartar cancelaciones viejas (p. ej. Esc pulsado justo al
              * acabar el turno anterior) antes de arrancar este. */
             while rx_cancelar.try_recv().is_ok() {}
+            let modo = sesion.modo.clone();
             ejecutar_turno_tui(CtxTurnoTui {
                 persistencia: &h.persistencia,
                 runtime: &h.runtime,
                 user_id: h.user_id,
-                conversacion_id,
+                conversacion_id: sesion.conversacion_id,
                 tx_eventos: &tx_eventos,
                 texto: &texto,
                 es_reenvio,
-                transcripcion: &mut transcripcion,
+                modo: Some(modo.as_str()),
+                transcripcion: &mut sesion.transcripcion,
                 cancelar: &mut rx_cancelar,
             })
             .await;
@@ -235,6 +261,8 @@ struct CtxTurnoTui<'a> {
     tx_eventos: &'a tokio::sync::mpsc::UnboundedSender<EventoTui>,
     texto: &'a str,
     es_reenvio: bool,
+    /// [V63] Modo de la sesión para ESTE turno (`modo_forzado` del runtime).
+    modo: Option<&'a str>,
     transcripcion: &'a mut Vec<ItemExport>,
     cancelar: &'a mut tokio::sync::mpsc::Receiver<()>,
 }
@@ -248,6 +276,7 @@ async fn ejecutar_turno_tui(ctx: CtxTurnoTui<'_>) {
         tx_eventos,
         texto,
         es_reenvio,
+        modo,
         transcripcion,
         cancelar,
     } = ctx;
@@ -281,12 +310,13 @@ async fn ejecutar_turno_tui(ctx: CtxTurnoTui<'_>) {
     );
 
     let tx_ev = tx_eventos.clone();
-    match procesar_turno_cancelable(
+    match procesar_turno_cancelable_con_modo(
         Arc::clone(runtime),
         user_id,
         conversacion_id,
         historial,
         texto.to_string(),
+        modo,
         cancelar,
         move |evento| relevar_evento(&tx_ev, &evento),
     )
@@ -300,6 +330,9 @@ async fn ejecutar_turno_tui(ctx: CtxTurnoTui<'_>) {
         }
         Ok(respuesta) => {
             anotar_asistente(transcripcion, &respuesta);
+            /* [V63] Modo plan: si el turno dejó una propuesta con cambios, se
+             * anuncia en la conversación (/plan aprobar · /plan descartar). */
+            comandos::anunciar_plan(runtime, tx_eventos);
             /* [069A-4] Sync post-turno (mejor esfuerzo con aviso). */
             // sentinela-ok(sqlite-carga-N-consultas): sync post-turno: corre tras el run del que depende; fases secuenciales, no fan-out N+1.
             crate::memoria::sincronizar_memoria_tras_turno(
@@ -381,6 +414,11 @@ pub(crate) fn relevar_evento(
             ..
         } if provider.is_some() => EventoTui::Uso(*tokens_prompt, *tokens_complecion),
         AgenteEvento::UsageCache { tokens_cache } => EventoTui::UsoCache(*tokens_cache),
+        /* [V63] Ocupación de la ventana de contexto (`DesgloseContexto`) para
+         * el indicador `ctx N%` de la cabecera. */
+        AgenteEvento::ContextoDetalle { ocupacion_pct, .. } => {
+            EventoTui::Contexto(*ocupacion_pct)
+        }
         _ => return,
     };
     let _ = tx.send(evt);

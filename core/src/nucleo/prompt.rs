@@ -216,7 +216,10 @@ fn workspace_visible(config: &TurnoConfig) -> Option<String> {
 /// Rama git actual desde `HEAD`, sin invocar procesos externos: soporta repo
 /// normal (`.git/HEAD`) y worktree (`.git` archivo con `gitdir: <ruta>`).
 /// Detached HEAD → "(detached)". Sin repo → `None`.
-pub(crate) fn info_git(raiz: &str) -> Option<String> {
+///
+/// [V63] Pública para que la TUI muestre la rama en la cabecera (misma
+/// fuente que el bloque `[ENTORNO]`, sin duplicar la lectura de `HEAD`).
+pub fn info_git(raiz: &str) -> Option<String> {
     let entrada_git = std::path::Path::new(raiz).join(".git");
     let head = if entrada_git.is_dir() {
         std::fs::read_to_string(entrada_git.join("HEAD")).ok()

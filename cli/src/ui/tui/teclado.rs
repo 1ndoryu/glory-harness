@@ -40,6 +40,9 @@ pub(crate) async fn manejar_tecla(
     }
     match k.code {
         KeyCode::Enter => manejar_enter(ui, tx_entrada, k).await,
+        /* [V63] `Tab` alterna el modo de sesión (Shift+Tab hacia atrás). */
+        KeyCode::Tab => alternar_modo(ui, tx_entrada, true).await,
+        KeyCode::BackTab => alternar_modo(ui, tx_entrada, false).await,
         KeyCode::Backspace => ui.retroceder(),
         KeyCode::Delete => ui.borrar_adelante(),
         KeyCode::Left => ui.cursor = ui.cursor.saturating_sub(1),
@@ -67,6 +70,20 @@ pub(crate) async fn manejar_tecla(
         _ => {}
     }
     true
+}
+
+/// [V63] `Tab` (y `Shift+Tab` hacia atrás) alterna el modo de sesión en el
+/// ciclo `predeterminado → plan → autonomo`. La UI pinta el badge al instante
+/// (cambio optimista) y manda `/modo <nuevo>` al worker, que lo aplica a los
+/// turnos siguientes y confirma con `EventoTui::Modo`.
+async fn alternar_modo(
+    ui: &mut UiEstado,
+    tx_entrada: &tokio::sync::mpsc::Sender<String>,
+    adelante: bool,
+) {
+    let siguiente = super::comandos::siguiente_modo(&ui.modo, adelante);
+    ui.modo = siguiente.to_string();
+    let _ = tx_entrada.send(format!("/modo {siguiente}")).await;
 }
 
 /// Enter: envía la entrada (si no está vacía) salvo que venga con Shift, Alt

@@ -318,7 +318,7 @@ fn recortar_por_izquierda(texto: &str, ancho: usize) -> String {
 
 /// Acorta una ruta larga conservando sus últimos componentes:
 /// `…\area-trabajo\glory-harness` (o `…/ws/glory-harness`).
-fn acortar_ruta(ruta: &str, ancho: usize) -> String {
+pub(crate) fn acortar_ruta(ruta: &str, ancho: usize) -> String {
     if UnicodeWidthStr::width(ruta) <= ancho {
         return ruta.to_string();
     }
@@ -350,6 +350,13 @@ fn acortar_ruta(ruta: &str, ancho: usize) -> String {
 pub(crate) fn texto_cabecera(cabecera: &str, ancho: usize, ocupado: bool) -> String {
     let reserva = if ocupado { 3 } else { 0 };
     let util = ancho.saturating_sub(3 + reserva);
+    acortar_cabecera(cabecera, util)
+}
+
+/// [V63] `cabecera` adaptada a `util` columnas (el espacio que dejan el logo,
+/// el badge de modo, la rama git y el `%` de contexto): entera si cabe; si no,
+/// acorta la ruta conservando su final; y si aún no cabe, recorta con `…`.
+pub(crate) fn acortar_cabecera(cabecera: &str, util: usize) -> String {
     if UnicodeWidthStr::width(cabecera) <= util {
         return cabecera.to_string();
     }
