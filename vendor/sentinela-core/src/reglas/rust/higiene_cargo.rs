@@ -55,7 +55,8 @@ pub fn hallazgos(raiz: &Path, filtro: Option<&[String]>) -> Vec<Hallazgo> {
         for ruta in manifiestos {
             let Ok(texto) = std::fs::read_to_string(&ruta) else { continue };
             let rel = ruta.strip_prefix(&base).unwrap_or(&ruta).to_string_lossy().replace('\\', "/");
-            salida.extend(revisar(&rel, &texto));
+            let ws = deps_del_workspace(&base, &ruta);
+            salida.extend(revisar_con_ws(&rel, &texto, ws.as_ref()));
         }
         // SG-17: la eficiencia no espera a que la tarea toque el manifiesto.
         for ruta in todos_los_manifiestos(&base) {
@@ -69,10 +70,48 @@ pub fn hallazgos(raiz: &Path, filtro: Option<&[String]>) -> Vec<Hallazgo> {
     for ruta in rutas {
         let Ok(texto) = std::fs::read_to_string(&ruta) else { continue };
         let rel = ruta.strip_prefix(raiz).unwrap_or(&ruta).to_string_lossy().replace('\\', "/");
-        salida.extend(revisar(&rel, &texto));
+        let ws = deps_del_workspace(raiz, &ruta);
+        salida.extend(revisar_con_ws(&rel, &texto, ws.as_ref()));
         if texto.contains("[workspace]") || rel == "Cargo.toml" { salida.extend(eficiencia(raiz, &rel, &texto)); }
     }
     salida
+}
+
+/// `[workspace.dependencies]` del manifiesto raíz que hereda `manifiesto`, si lo hay.
+///
+/// [por que] Un crate con `reqwest.workspace = true` no repite `default-features` ni `features`:
+/// se heredan del manifiesto raíz. Sin resolverlo, el crate parecía traer los defaults de reqwest
+/// aunque el workspace ya pidiera `default-features = false` + `rustls-tls` (falso positivo).
+fn deps_del_workspace(raiz: &Path, manifiesto: &Path) -> Option<toml::Value> {
+    let mut dir = manifiesto.parent()?.to_path_buf();
+    loop {
+        if let Some(deps) = deps_raiz_en(&dir) { return Some(deps); }
+        if dir == raiz || !dir.pop() { return None; }
+    }
+}
+
+/// `[workspace.dependencies]` del `Cargo.toml` de una carpeta, si declara workspace.
+fn deps_raiz_en(dir: &Path) -> Option<toml::Value> {
+    let texto = std::fs::read_to_string(dir.join("Cargo.toml")).ok()?;
+    let valor = texto.parse::<toml::Value>().ok()?;
+    valor.get("workspace").and_then(|w| w.get("dependencies")).cloned()
+}
+
+/// Declaración heredada del workspace cuando la dependencia del crate dice `workspace = true`.
+fn heredada<'a>(dep: &toml::Value, ws: Option<&'a toml::Value>, nombre: &str) -> Option<&'a toml::Value> {
+    if dep.get("workspace").and_then(toml::Value::as_bool) != Some(true) { return None; }
+    ws.and_then(|t| t.get(nombre))
+}
+
+fn tiene_feature(dep: &toml::Value, nombre: &str) -> bool {
+    dep.get("features").and_then(toml::Value::as_array)
+        .is_some_and(|fs| fs.iter().any(|f| f.as_str() == Some(nombre)))
+}
+
+/// `default-features = false` efectivo: manda el crate; si no lo declara, hereda del workspace.
+fn sin_default_efectivo(dep: &toml::Value, ws_dep: Option<&toml::Value>) -> bool {
+    if let Some(v) = dep.get("default-features").and_then(toml::Value::as_bool) { return !v; }
+    ws_dep.and_then(|w| w.get("default-features")).and_then(toml::Value::as_bool) == Some(false)
 }
 
 /// Eficiencia de compilación: perfiles flojos cuestan RAM y minutos de más.
@@ -126,7 +165,7 @@ fn eficiencia(raiz: &Path, ruta: &str, texto: &str) -> Vec<Hallazgo> {
 
 /// SG-127: dependencias que inflan el grafo o atan la compilacion al sistema anfitrion.
 /// `tokio = full` y `reqwest` con defaults (native-tls/OpenSSL) se avisan al tocar el manifiesto.
-fn dependencias_peligrosas(ruta: &str, texto: &str) -> Vec<Hallazgo> {
+fn dependencias_con_ws(ruta: &str, texto: &str, ws: Option<&toml::Value>) -> Vec<Hallazgo> {
     let mut salida = Vec::new();
     let Ok(valor) = texto.parse::<toml::Value>() else { return salida };
     let mut tablas: Vec<&toml::Value> = Vec::new();
@@ -146,21 +185,20 @@ fn dependencias_peligrosas(ruta: &str, texto: &str) -> Vec<Hallazgo> {
     for tabla in tablas {
         let Some(deps) = tabla.as_table() else { continue };
         if let Some(tokio) = deps.get("tokio") {
-            let full = tokio.get("features").and_then(toml::Value::as_array)
-                .is_some_and(|fs| fs.iter().any(|f| f.as_str() == Some("full")));
+            let base = heredada(tokio, ws, "tokio");
+            let full = tiene_feature(tokio, "full") || base.is_some_and(|b| tiene_feature(b, "full"));
             if full {
                 salida.push(Hallazgo::nuevo(NOMBRE, ruta, linea_de("tokio"),
                     "`tokio = full` compila todo el runtime: pide solo las features usadas"));
             }
         }
         if let Some(req) = deps.get("reqwest") {
-            let sin_default = req.get("default-features").and_then(toml::Value::as_bool) == Some(false);
-            let nativo = req.get("features").and_then(toml::Value::as_array)
-                .is_some_and(|fs| fs.iter().any(|f| f.as_str() == Some("native-tls")));
+            let base = heredada(req, ws, "reqwest");
+            let nativo = tiene_feature(req, "native-tls") || base.is_some_and(|b| tiene_feature(b, "native-tls"));
             if nativo {
                 salida.push(Hallazgo::nuevo(NOMBRE, ruta, linea_de("reqwest"),
                     "`reqwest` con native-tls: usa rustls-tls para no arrastrar OpenSSL del sistema"));
-            } else if !sin_default {
+            } else if !sin_default_efectivo(req, base) {
                 salida.push(Hallazgo::nuevo(NOMBRE, ruta, linea_de("reqwest"),
                     "`reqwest` con features por defecto: usa `default-features = false` + rustls-tls"));
             }
@@ -169,8 +207,37 @@ fn dependencias_peligrosas(ruta: &str, texto: &str) -> Vec<Hallazgo> {
     salida
 }
 
+/// Valor entre comillas de `path = "..."` en una línea de manifiesto.
+fn valor_de_path(linea: &str) -> Option<String> {
+    let i = linea.find("path =")? + "path =".len();
+    let resto = linea.get(i..)?.trim_start();
+    let quote = resto.chars().next()?;
+    if quote != '"' && quote != '\'' { return None; }
+    let cuerpo = resto.get(1..)?;
+    let fin = cuerpo.find(quote)?;
+    cuerpo.get(..fin).map(|s| s.to_owned())
+}
+
+/// ¿El `path` de una dependencia sale de la raíz del repo (el directorio de `raiz`)?
+/// `ruta` es el `Cargo.toml` relativo al repo; `dep` es el path declarado.
+fn sale_del_repo(ruta_manifiesto: &str, dep: &str) -> bool {
+    let normalizada = ruta_manifiesto.replace('\\', "/");
+    let dir = normalizada.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+    let mut profundidad: isize = dir.split('/').filter(|s| !s.is_empty() && *s != ".").count() as isize;
+    for parte in dep.replace('\\', "/").split('/') {
+        match parte {
+            "" | "." => {}
+            ".." => {
+                profundidad -= 1;
+                if profundidad < 0 { return true; }
+            }
+            _ => profundidad += 1,
+        }
+    }
+    false
+}
 /// Los hallazgos de un manifiesto concreto, en el formato común.
-fn revisar(ruta: &str, texto: &str) -> Vec<Hallazgo> {
+fn revisar_con_ws(ruta: &str, texto: &str, ws: Option<&toml::Value>) -> Vec<Hallazgo> {
     let mut salida = Vec::new();
     for (i, linea) in texto.split('\n').enumerate() {
         let ln = i + 1;
@@ -189,12 +256,15 @@ fn revisar(ruta: &str, texto: &str) -> Vec<Hallazgo> {
             salida.push(Hallazgo::nuevo(NOMBRE, ruta, ln, "dependencia git sin `rev`/`tag`/`branch`: no es reproducible"));
             continue;
         }
-        // `path` que sale del directorio del paquete: ata el repo a una carpeta de una máquina.
-        if limpia.contains("path =") && limpia.contains("../..") {
-            salida.push(Hallazgo::nuevo(NOMBRE, ruta, ln, "`path` sale del workspace; declara la dependencia arriba"));
+        // `path` que sale del repo: ata el repo a una carpeta de una máquina. Un path relativo
+        // dentro del repo (p. ej. un workspace anidado que usa un crate hermano) es legítimo.
+        if let Some(dep) = valor_de_path(limpia) {
+            if sale_del_repo(ruta, &dep) {
+                salida.push(Hallazgo::nuevo(NOMBRE, ruta, ln, "`path` sale del repo; declara la dependencia arriba"));
+            }
         }
     }
-    salida.extend(dependencias_peligrosas(ruta, texto));
+    salida.extend(dependencias_con_ws(ruta, texto, ws));
     salida
 }
 
@@ -206,24 +276,65 @@ mod pruebas {
     #[test]
     fn sg127_tokio_full_y_reqwest_default_avisan() {
         let texto = "[dependencies]\ntokio = { version = \"1\", features = [\"full\"] }\nreqwest = \"0.12\"\n";
-        let h = dependencias_peligrosas("Cargo.toml", texto);
+        let h = dependencias_con_ws("Cargo.toml", texto, None);
         assert_eq!(h.len(), 2, "{h:?}");
         let bien = "[dependencies]\ntokio = { version = \"1\", features = [\"rt-multi-thread\", \"macros\"] }\nreqwest = { version = \"0.12\", default-features = false, features = [\"rustls-tls\"] }\n";
-        assert!(dependencias_peligrosas("Cargo.toml", bien).is_empty());
+        assert!(dependencias_con_ws("Cargo.toml", bien, None).is_empty());
         let nativo = "[dependencies]\nreqwest = { version = \"0.12\", features = [\"native-tls\"] }\n";
-        let h = dependencias_peligrosas("Cargo.toml", nativo);
+        let h = dependencias_con_ws("Cargo.toml", nativo, None);
         assert_eq!(h.len(), 1);
         assert!(h[0].mensaje.contains("native-tls"));
+    }
+
+    /// `workspace = true` hereda `default-features`/`features` del manifiesto raíz: si el
+    /// workspace ya pide rustls sin defaults, el crate no avisa (falso positivo en coolify-manager-rs).
+    #[test]
+    fn workspace_true_hereda_default_features_y_features_del_raiz() {
+        let raiz = "[workspace]\nmembers = [\"a\"]\nresolver = \"2\"\n[profile.dev]\ndebug = \"line-tables-only\"\n[profile.dev.package.\"*\"]\nopt-level = 1\n[workspace.dependencies]\nreqwest = { version = \"0.12\", default-features = false, features = [\"json\", \"rustls-tls\"] }\ntokio = { version = \"1\", features = [\"rt-multi-thread\"] }\n";
+        let dir = temporal("ws-hereda", raiz);
+        let sub = dir.join("a");
+        std::fs::create_dir_all(&sub).ok();
+        let crate_ok = "[package]\nname = \"a\"\nversion = \"0.1.0\"\n[dependencies]\nreqwest = { workspace = true }\ntokio = { workspace = true, features = [\"macros\"] }\n";
+        std::fs::write(sub.join("Cargo.toml"), crate_ok).ok();
+        let h = hallazgos(&dir, None);
+        assert!(h.is_empty(), "el workspace ya pide rustls sin defaults: {h:?}");
+        // Si el workspace declara reqwest con defaults, el crate hereda el aviso.
+        std::fs::write(dir.join("Cargo.toml"), raiz.replace("default-features = false, ", "")).ok();
+        let h = hallazgos(&dir, None);
+        assert_eq!(h.len(), 1, "{h:?}");
+        assert!(h[0].ruta == "a/Cargo.toml" && h[0].mensaje.contains("features por defecto"), "{h:?}");
+        // El crate puede apagar los defaults por su cuenta aunque el workspace no lo haga.
+        std::fs::write(sub.join("Cargo.toml"), "[package]\nname = \"a\"\nversion = \"0.1.0\"\n[dependencies]\nreqwest = { workspace = true, default-features = false }\n").ok();
+        assert!(hallazgos(&dir, None).is_empty(), "default-features = false del crate manda");
+        // Un `workspace = true` sin declaración en el raíz no se puede verificar: avisa.
+        std::fs::write(dir.join("Cargo.toml"), "[workspace]\nmembers = [\"a\"]\nresolver = \"2\"\n[profile.dev]\ndebug = \"line-tables-only\"\n[profile.dev.package.\"*\"]\nopt-level = 1\n").ok();
+        std::fs::write(sub.join("Cargo.toml"), crate_ok).ok();
+        assert_eq!(hallazgos(&dir, None).len(), 1, "sin declaración raíz avisa");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn marca_version_abierta_git_sin_revision_y_path_externo() {
         let texto = "[dependencies]\na = { version = \"*\" }\nb = { git = \"https://x/y\" }\nc = { path = \"../../fuera\" }\nd = { version = \"1.2\", git = \"https://x/y\", rev = \"abc\" }\n";
-        let h = revisar("Cargo.toml", texto);
+        let h = revisar_con_ws("Cargo.toml", texto, None);
         assert_eq!(h.len(), 3, "{h:?}");
         assert!(h.iter().all(|x| x.linea >= 2 && x.linea <= 4));
     }
 
+    /// Un crate hermano dentro del repo (workspace anidado) no es un path externo; solo sale
+    /// del repo si los `..` superan la profundidad del manifiesto.
+    #[test]
+    fn path_de_crate_hermano_no_avisa_pero_salir_del_repo_si() {
+        let hermano = "[dependencies]\nlowan-core = { path = \"../../crates/lowan-core\" }\n";
+        assert!(revisar_con_ws("escritorio/src-tauri/Cargo.toml", hermano, None).is_empty(), "hermano dentro del repo");
+        let fuera = "[dependencies]\nlowan-core = { path = \"../../../fuera\" }\n";
+        let h = revisar_con_ws("escritorio/src-tauri/Cargo.toml", fuera, None);
+        assert_eq!(h.len(), 1, "{h:?}");
+        assert!(h[0].mensaje.contains("sale del repo"), "{}", h[0].mensaje);
+        assert!(revisar_con_ws("crates/a/Cargo.toml", "[dependencies]\nb = { path = \"../b\" }\n", None).is_empty(), "hermano en raíz");
+        assert!(revisar_con_ws("crates/a/Cargo.toml", "[dependencies]\nb = { path = \"../../fuera\" }\n", None).is_empty(), "a dos niveles queda en la raíz del repo");
+        assert_eq!(revisar_con_ws("crates/a/Cargo.toml", "[dependencies]\nb = { path = \"../../../fuera\" }\n", None).len(), 1, "escapa de la raíz");
+    }
     fn temporal(nombre: &str, contenido: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("sentinela-cargo-{nombre}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

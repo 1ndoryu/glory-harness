@@ -9,6 +9,7 @@ export del archivo dueño. Un proyecto sin wrapper para una primitiva recibe el 
 centralizar igualmente; declararlo en `sentinela.toml` solo sirve para excepciones acotadas. */
 
 pub mod indice;
+pub mod input_numerico_crudo;
 pub mod primitiva_cruda;
 pub mod primitiva_duplicada;
 

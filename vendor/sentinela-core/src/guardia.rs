@@ -203,11 +203,24 @@ fn bandera_fuerza(tokens: &[&String]) -> bool {
 }
 
 /// ¿Algún token es la bandera `-f`/`--force` de un push (sin mirar otras banderas)?
+///
+/// `--force-with-lease=<ref>:<sha>` con el SHA esperado explícito (40 hex) es la forma segura
+/// y auditada de reescribir historial con respaldo (SG-194): se permite. Sin SHA esperado
+/// (`--force-with-lease` a secas o `--force-with-lease=<ref>`) se sigue bloqueando.
 fn fuerza_push(tokens: &[&String]) -> bool {
+    if bandera_fuerza(tokens) { return true; }
     tokens.iter().take_while(|t| t.as_str() != "--").any(|t| {
         let s = t.as_str();
-        s.starts_with("--force-with-lease") || s == "--force-if-includes"
-    }) || bandera_fuerza(tokens)
+        match s.strip_prefix("--force-with-lease=") {
+            Some(valor) => !lease_con_sha(valor),
+            None => s.starts_with("--force-with-lease") || s == "--force-if-includes",
+        }
+    })
+}
+
+/// `--force-with-lease=<ref>:<sha>`: `true` solo con el SHA esperado (40 hex) tras `:`.
+fn lease_con_sha(valor: &str) -> bool {
+    valor.rsplit_once(':').is_some_and(|(_, sha)| sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
 fn subcomando_git(tokens: &[String]) -> Option<(String, Vec<&String>)> {

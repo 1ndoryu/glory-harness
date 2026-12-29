@@ -34,6 +34,12 @@ pub struct TelemetriaTurno {
     pub subagentes_parciales: u32,
     /// [V53] Reintentos de la guarda de cierre sin edición (V44) en el turno.
     pub reintentos_sin_edicion: u32,
+    /// [V64] Comandos bloqueados por `sentinela` (PreToolUse) en el turno.
+    pub sentinela_bloqueos: u32,
+    /// [V64] Hallazgos de `sentinela` mostrados al modelo tras editar.
+    pub sentinela_hallazgos: u32,
+    /// [V64] Hallazgos mostrados antes que el modelo ya corrigió en el turno.
+    pub sentinela_resueltos: u32,
 }
 
 impl TelemetriaTurno {
@@ -66,6 +72,17 @@ impl TelemetriaTurno {
     /// [V53] Registra un reintento de la guarda de cierre sin edición (V44).
     pub fn registrar_reintento_sin_edicion(&mut self) {
         self.reintentos_sin_edicion += 1;
+    }
+
+    /// [V64] Registra un comando bloqueado por `sentinela` (PreToolUse).
+    pub fn registrar_sentinela_bloqueo(&mut self) {
+        self.sentinela_bloqueos += 1;
+    }
+
+    /// [V64] Suma hallazgos de `sentinela` mostrados y resueltos en una edición.
+    pub fn registrar_sentinela_hallazgos(&mut self, mostrados: u32, resueltos: u32) {
+        self.sentinela_hallazgos += mostrados;
+        self.sentinela_resueltos += resueltos;
     }
 
     /// Agregados por tool, ordenados por usos desc (desempate alfabético),
@@ -120,6 +137,9 @@ pub fn construir_evento(
         denegaciones: turno.denegaciones,
         subagentes_parciales: turno.subagentes_parciales,
         reintentos_sin_edicion: turno.reintentos_sin_edicion,
+        sentinela_bloqueos: turno.sentinela_bloqueos,
+        sentinela_hallazgos: turno.sentinela_hallazgos,
+        sentinela_resueltos: turno.sentinela_resueltos,
         herramientas: turno.herramientas(),
     }
 }
@@ -181,6 +201,8 @@ mod tests {
         t.registrar_uso("todo", true, 3);
         t.registrar_denegacion();
         t.registrar_reintento_sin_edicion();
+        t.registrar_sentinela_bloqueo();
+        t.registrar_sentinela_hallazgos(2, 1);
         let ev = construir_evento(Uuid::nil(), "respuesta_final", 2, &t);
         let json = serde_json::to_value(&ev).unwrap();
         assert_eq!(json["tipo"], "telemetria");
@@ -189,6 +211,9 @@ mod tests {
         assert_eq!(json["denegaciones"], 1);
         assert_eq!(json["subagentes_parciales"], 0);
         assert_eq!(json["reintentos_sin_edicion"], 1);
+        assert_eq!(json["sentinela_bloqueos"], 1);
+        assert_eq!(json["sentinela_hallazgos"], 2);
+        assert_eq!(json["sentinela_resueltos"], 1);
         assert_eq!(json["herramientas"][0]["tool"], "todo");
         assert_eq!(json["herramientas"][0]["usos"], 1);
         assert_eq!(json["herramientas"][0]["fallos"], 0);

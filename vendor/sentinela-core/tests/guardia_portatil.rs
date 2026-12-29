@@ -27,6 +27,7 @@ fn v12_bloquea_git_destructivo_y_deja_pasar_el_resto() {
     for comando in [
         "git status", "git commit -m ok", "git push origin main", "git stash list",
         "git branch -d rama", "git branch --delete rama", "git clean -n", "git clean -i",
+        "git push --force-with-lease=refs/heads/main:0123456789abcdef0123456789abcdef01234567 origin main",
     ] {
         assert!(evaluar_comando_portatil(comando).is_none(), "no debió bloquear: {comando}");
     }

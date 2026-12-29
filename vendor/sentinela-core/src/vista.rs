@@ -83,7 +83,7 @@ fn enmascarar(lenguaje: Lenguaje, texto: &str) -> (String, String) {
 
     while i < b.len() {
         let c = b[i];
-        // Comentario de línea: `#` en shell (y solo en el shell, donde `#` no es operador).
+        // Comentario de línea: `#` en shell (donde no es operador) y en Python.
         if lenguaje.comentario_linea() == Some(b'#') && c == b'#' {
             let fin = b[i..].iter().position(|x| *x == b'\n').map_or(b.len(), |p| i + p);
             blanquear(&mut con, i, fin);
@@ -99,8 +99,9 @@ fn enmascarar(lenguaje: Lenguaje, texto: &str) -> (String, String) {
             i = fin;
             continue;
         }
-        // Comentario de bloque (todos los lenguajes del motor menos el shell, donde `/*` es glob).
-        if lenguaje != Lenguaje::Sh && c == b'/' && b.get(i + 1) == Some(&b'*') {
+        // Comentario de bloque (todos los lenguajes del motor menos shell y Python, donde `/*`
+        // no es comentario: en shell es un glob y en Python `#` es el único comentario).
+        if !matches!(lenguaje, Lenguaje::Sh | Lenguaje::Py) && c == b'/' && b.get(i + 1) == Some(&b'*') {
             let fin = b[i + 2..].windows(2).position(|w| w == b"*/").map_or(b.len(), |p| i + 2 + p + 2);
             blanquear(&mut con, i, fin);
             blanquear(&mut cod, i, fin);
@@ -120,6 +121,18 @@ fn enmascarar(lenguaje: Lenguaje, texto: &str) -> (String, String) {
         // siguiente `'`, que es código de verdad. Se distingue por la forma del literal de carácter.
         if lenguaje == Lenguaje::Rust && c == b'\'' && !es_caracter_rust(b, i) {
             i += 1;
+            continue;
+        }
+        // Cadena triple de Python (`"""…"""` / `'''…'''`): cruza líneas y su interior no es código.
+        // Se mira antes que la comilla normal porque la primera comilla de las tres abre la triple.
+        if lenguaje == Lenguaje::Py
+            && matches!(c, b'"' | b'\'')
+            && b.get(i + 1) == Some(&c)
+            && b.get(i + 2) == Some(&c)
+        {
+            let fin = fin_de_triple(b, i, c);
+            blanquear(&mut cod, i + 3, fin.saturating_sub(3));
+            i = fin;
             continue;
         }
         // Cadena: se conserva en `con` y se vacía en `cod`.
@@ -153,6 +166,20 @@ fn fin_de_cadena(b: &[u8], ini: usize, comilla: u8, lenguaje: Lenguaje) -> usize
 fn cierra_en_salto(comilla: u8, lenguaje: Lenguaje) -> bool {
     if comilla == b'`' && matches!(lenguaje, Lenguaje::Ts | Lenguaje::Js) { return false; }
     !(lenguaje == Lenguaje::Rust && comilla == b'"')
+}
+
+/// Fin de una cadena triple de Python (`"""…"""` o `'''…'''`): el desplazamiento posterior a las
+/// tres comillas de cierre, o el final del archivo si no cierra. Un `\` escapa el carácter siguiente.
+fn fin_de_triple(b: &[u8], ini: usize, comilla: u8) -> usize {
+    let mut i = ini + 3;
+    while i < b.len() {
+        if b[i] == b'\\' { i += 2; continue; }
+        if b[i] == comilla && b.get(i + 1) == Some(&comilla) && b.get(i + 2) == Some(&comilla) {
+            return i + 3;
+        }
+        i += 1;
+    }
+    b.len()
 }
 
 /// Fin de una cadena cruda de Rust (`r"…"`, `r#"…"#`, `br##"…"##`), si `i` la empieza.
@@ -230,5 +257,29 @@ mod pruebas {
     fn la_plantilla_de_ts_cruza_lineas() {
         let v = Vista::nueva(Lenguaje::Ts, "const a = `x\n// dentro`; y\n".into());
         assert!(v.codigo.contains("y"), "el comentario de la plantilla debe seguir siendo cadena");
+    }
+
+    #[test]
+    fn py_enmascara_comentarios_y_cadenas_triples() {
+        let texto = "x = 1  # comentario\ns = \"# no es comentario\"\nd = \"\"\"\n# tampoco\nif x: {}\n\"\"\"\nif x:\n    pass\n";
+        let v = Vista::nueva(Lenguaje::Py, texto.into());
+        assert!(v.codigo.contains("x = 1"), "{}", v.codigo);
+        assert!(!v.codigo.contains("comentario\ns"), "el comentario real se enmascara: {}", v.codigo);
+        assert!(!v.codigo.contains("tampoco"), "la triple cruza lineas: {}", v.codigo);
+        assert!(!v.codigo.contains("if x: {}"), "la cadena triple no es codigo: {}", v.codigo);
+        assert!(v.codigo.contains("if x:\n    pass"), "{}", v.codigo);
+        assert!(v.con_cadenas.contains("# no es comentario"), "la cadena normal sigue en con_cadenas");
+    }
+
+    #[test]
+    fn py_no_trata_la_barra_asterisco_como_comentario() {
+        let v = Vista::nueva(Lenguaje::Py, "x = a /* b\nif x:\n    pass\n".into());
+        assert!(v.codigo.contains("a /* b"), "en Python `/*` no abre comentario: {}", v.codigo);
+    }
+
+    #[test]
+    fn py_la_comilla_simple_no_cruza_lineas() {
+        let v = Vista::nueva(Lenguaje::Py, "s = 'abc\ny = 2\n".into());
+        assert!(v.codigo.contains("y = 2"), "una cadena sin cerrar muere en el salto: {}", v.codigo);
     }
 }

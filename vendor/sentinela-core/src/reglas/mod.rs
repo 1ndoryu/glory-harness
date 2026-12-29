@@ -11,6 +11,8 @@ pub mod apoyo;
 pub mod css;
 pub mod rust;
 pub mod seguridad;
+pub mod snippets;
+pub mod sugerencias;
 pub mod ts;
 pub mod ui;
 pub mod universal;
@@ -34,8 +36,8 @@ pub const TODAS: &[&dyn Regla] = &[
     &universal::estructura::fan_out_excesivo::FanOutExcesivo,
     &universal::estructura::cast_doble_inseguro::CastDobleInseguro,
     // Seguridad
-    &seguridad::secreto_hardcodeado::SecretoHardcodeado,
-    &seguridad::secreto_en_log::SecretoEnLog,
+    &seguridad::secreto::secreto_hardcodeado::SecretoHardcodeado,
+    &seguridad::secreto::secreto_en_log::SecretoEnLog,
     &seguridad::sql_interpolado::SqlInterpolado,
     &seguridad::eval_en_codigo::EvalEnCodigo,
     &seguridad::n_plus_1::NPlus1Query,
@@ -51,13 +53,13 @@ pub const TODAS: &[&dyn Regla] = &[
     &rust::block_en_async::BlockEnAsync,
     &rust::rusqlite_en_async::RusqliteEnAsync,
     &rust::clone_bajo_lock::CloneBajoLock,
-    &rust::path_join_sin_canonicalize::PathJoinSinCanonicalize,
+    &rust::seguridad::path_join_sin_canonicalize::PathJoinSinCanonicalize,
     &rust::handler_accede_bd::HandlerAccedeBd,
     &rust::ruta_post_sin_rate_limit::RutaPostSinRateLimit,
     &rust::sqlx_sin_macro::SqlxSinMacro,
-    &rust::unsafe_sin_justificacion::UnsafeSinJustificacion,
-    &rust::panico_en_produccion::PanicoEnProduccion,
-    &rust::resultado_ignorado::ResultadoIgnorado,
+    &rust::seguridad::unsafe_sin_justificacion::UnsafeSinJustificacion,
+    &rust::seguridad::panico_en_produccion::PanicoEnProduccion,
+    &rust::seguridad::resultado_ignorado::ResultadoIgnorado,
     &rust::cliente_http_por_llamada::ClienteHttpPorLlamada,
     // TypeScript / React
     &ts::estilo::any_explicito::AnyExplicito,
@@ -76,6 +78,8 @@ pub const TODAS: &[&dyn Regla] = &[
     &ts::react::zustand_sin_selector::ZustandObjetoSelector,
     &ts::estilo::mixed_barrel_logic::MixedBarrelLogic,
     &ts::red::api_obsoleta::ApiObsoleta,
+    // UI
+    &ui::input_numerico_crudo::InputNumericoCrudo,
 ];
 
 /// Las que necesitan el árbol entero; el motor las llama una vez con la raíz y las rutas.
@@ -90,6 +94,8 @@ pub fn agregadas(raiz: &std::path::Path, rutas: &[String], completa: bool) -> Ve
     // Lee el `Cargo.toml` para saber qué sintaxis entiende el `axum` del proyecto.
     salida.extend(rust::axum_ruta_sintaxis::hallazgos(raiz, rutas));
     salida.extend(seguridad::tauri_seguridad::hallazgos(raiz, rutas, completa));
+    salida.extend(ui::input_numerico_crudo::hallazgos_html(raiz, rutas, completa));
+    salida.extend(universal::integridad::archivo_truncado::hallazgos(raiz, rutas, completa));
     salida
 }
 
@@ -110,8 +116,10 @@ pub const DE_ARBOL: &[&str] = &[
     "css-valor-hardcoded",
     "css-clase-huerfana",
     "css-token-duplicado",
+    "css-especificacion-diseno-local",
     "ui-primitiva-cruda",
     "ui-primitiva-duplicada",
+    "archivo-truncado",
 ];
 
 /// Descripción de cada regla de árbol, para `sentinela reglas` y `sentinela explicar`.
@@ -132,8 +140,10 @@ pub fn descripcion_de_arbol(nombre: &str) -> &'static str {
         "css-valor-hardcoded" => "Color o tamaño literal donde el proyecto ya tiene tokens",
         "css-clase-huerfana" => "Clase definida en CSS que ningún archivo usa",
         "css-token-duplicado" => "Dos tokens con el mismo valor en el mismo ámbito",
+        "css-especificacion-diseno-local" => "Receta visual local en una clase interactiva que duplica el sistema de diseño",
         "ui-primitiva-cruda" => "Control HTML nativo fuera del componente que lo centraliza",
         "ui-primitiva-duplicada" => "Dos archivos envolviendo la misma primitiva UI",
+        "archivo-truncado" => "Archivo cortado a mitad de escritura (JSON inválido, llaves/cadenas/comentarios abiertos)",
         _ => "Regla de árbol",
     }
 }
@@ -148,5 +158,6 @@ pub fn css(indice: &css::indice::Indice) -> Vec<crate::hallazgo::Hallazgo> {
     salida.extend(css::valor_hardcoded::hallazgos(indice));
     salida.extend(css::clase_huerfana::hallazgos(indice));
     salida.extend(css::token_duplicado::hallazgos(indice));
+    salida.extend(css::especificacion_diseno_local::hallazgos(indice));
     salida
 }

@@ -271,12 +271,13 @@ pub(crate) fn fusionar(mut a: Resultado, b: Resultado) -> Resultado {
     a
 }
 
-/// `escaneados: rs=3 ts=10 js=2 css=1`, sumando por extensión de todo lo analizado.
+/// `escaneados: rs=3 ts=10 js=2 css=1 py=4`, sumando por extensión de todo lo analizado.
 pub fn formato_escaneados(rutas: &[String]) -> String {
     let mut rs = 0;
     let mut ts = 0;
     let mut js = 0;
     let mut css = 0;
+    let mut py = 0;
     for ruta in rutas {
         // La ruta ya es relativa y trae su extensión: no se compone ningún camino.
         match Lenguaje::de(std::path::Path::new(ruta)) {
@@ -284,10 +285,11 @@ pub fn formato_escaneados(rutas: &[String]) -> String {
             Lenguaje::Ts => ts += 1,
             Lenguaje::Js => js += 1,
             Lenguaje::Css => css += 1,
+            Lenguaje::Py => py += 1,
             _ => {}
         }
     }
-    format!("escaneados: rs={rs} ts={ts} js={js} css={css}")
+    format!("escaneados: rs={rs} ts={ts} js={js} css={css} py={py}")
 }
 
 /// Punto de entrada de una pasada completa sobre `raiz`.

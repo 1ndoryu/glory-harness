@@ -202,6 +202,17 @@ pub enum AgenteEvento {
         /// runtime le pidió aplicarlo. Aditivo (serde default).
         #[serde(default)]
         reintentos_sin_edicion: u32,
+        /// [V64] Comandos bloqueados por `sentinela` (PreToolUse) en el turno.
+        #[serde(default)]
+        sentinela_bloqueos: u32,
+        /// [V64] Hallazgos de `sentinela` mostrados al modelo tras editar
+        /// (PostToolUse, solo líneas tocadas y sin repetir en el turno).
+        #[serde(default)]
+        sentinela_hallazgos: u32,
+        /// [V64] Hallazgos mostrados antes en el turno que ya no están en el
+        /// archivo (el modelo los corrigió).
+        #[serde(default)]
+        sentinela_resueltos: u32,
         herramientas: Vec<TelemetriaTool>,
     },
     /// Error del turno (mensaje presentable, sin detalles internos).

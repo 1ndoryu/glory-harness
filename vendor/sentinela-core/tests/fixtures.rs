@@ -65,8 +65,8 @@ fn se_mide_por_carpeta(regla: &str) -> bool {
     sentinela_core::reglas::DE_ARBOL.contains(&regla)
         && matches!(regla,
             "css-var-indefinida" | "css-inline-prohibido" | "css-valor-hardcoded"
-            | "css-clase-huerfana" | "css-token-duplicado" | "import-circular"
-            | "ui-primitiva-cruda" | "ui-primitiva-duplicada" | "tauri-seguridad")
+            | "css-clase-huerfana" | "css-token-duplicado" | "css-especificacion-diseno-local" | "import-circular"
+            | "ui-primitiva-cruda" | "ui-primitiva-duplicada" | "tauri-seguridad" | "archivo-truncado")
 }
 
 /// Los testigos de una carpeta (`malo`/`bueno`), como rutas relativas a `fixtures/`.
@@ -173,6 +173,8 @@ fn los_testigos_son_lenguaje_fuente() -> Result<(), Box<dyn Error>> {
     for dir in std::fs::read_dir(fixtures())?.flatten() {
         // SG-124: tauri-seguridad juzga JSON de configuracion por arbol (DE_ARBOL), no por motor
         // de lenguaje fuente; sus testigos viven en .json a proposito y se miden por carpeta.
+        // SG-200: archivo-truncado revisa JSON, Python y Go por arbol: sus testigos no son fuente.
+        if dir.file_name().to_string_lossy() == "archivo-truncado" { continue; }
         if dir.file_name().to_string_lossy() == "tauri-seguridad" { continue; }
         for ruta in testigos(&dir.file_name().to_string_lossy()) {
             let lenguaje = Lenguaje::de(&ruta);

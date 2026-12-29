@@ -1,0 +1,10 @@
+/*
+ sentinel-disable-file css-especificacion-diseno-local
+ [por que] Hoja canonica de prueba: la receta se centraliza aqui.
+*/
+.mi-menu__item {
+  cursor: pointer;
+  padding: 4px 8px;
+  background: #ffffff;
+  color: #000000;
+}

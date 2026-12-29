@@ -166,6 +166,10 @@ impl AgentRuntime {
             let mut acumulador = self.telemetria();
             let e = construir_evento(conversacion_id, motivo, compactaciones, &acumulador);
             *acumulador = TelemetriaTurno::nuevo();
+            *self
+                .sentinela_turno
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()) = crate::sentinela::SentinelaTurno::default();
             e
         };
         let _ = tx.send(evento).await;

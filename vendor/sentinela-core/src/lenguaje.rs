@@ -14,6 +14,8 @@ pub enum Lenguaje {
     Css,
     /// Scripts de shell: el caso real de `git-add-all` y de cualquier orden pegada al repo.
     Sh,
+    /// [SG-213] Python: comentarios `#`, cadenas triples y bloques por indentación.
+    Py,
     Html,
     Toml,
     Otro,
@@ -28,6 +30,7 @@ impl Lenguaje {
             "js" | "jsx" | "mjs" | "cjs" => Self::Js,
             "css" => Self::Css,
             "sh" | "bash" => Self::Sh,
+            "py" => Self::Py,
             "html" | "htm" => Self::Html,
             "toml" => Self::Toml,
             _ => Self::Otro,
@@ -46,21 +49,23 @@ impl Lenguaje {
             Self::Js => "js",
             Self::Css => "css",
             Self::Sh => "sh",
+            Self::Py => "py",
             Self::Html => "html",
             Self::Toml => "toml",
             Self::Otro => "otro",
         }
     }
 
-    /// ¿Los comentarios de línea (`//`) existen en este lenguaje? CSS solo tiene bloque.
+    /// ¿Los comentarios de línea (`//`) existen en este lenguaje? CSS solo tiene bloque;
+    /// shell y Python usan `#`, que no es `//`.
     pub fn tiene_comentario_linea(self) -> bool {
-        !matches!(self, Self::Css | Self::Sh)
+        !matches!(self, Self::Css | Self::Sh | Self::Py)
     }
 
-    /// Comentario de línea propio del lenguaje, si lo tiene (`#` en shell).
+    /// Comentario de línea propio del lenguaje, si lo tiene (`#` en shell y Python).
     pub fn comentario_linea(self) -> Option<u8> {
         match self {
-            Self::Sh => Some(b'#'),
+            Self::Sh | Self::Py => Some(b'#'),
             _ if self.tiene_comentario_linea() => Some(b'/'),
             _ => None,
         }

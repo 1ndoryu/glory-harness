@@ -94,6 +94,10 @@ pub struct AgentRuntime {
     /// [318A-15 F0] Acumulador de telemetría del turno (interior-mutable;
     /// reseteado al emitir `Telemetria` justo antes de `Done`).
     telemetria: std::sync::Mutex<TelemetriaTurno>,
+    /// [V64] Estado del hook de sentinela en el turno (hallazgos ya mostrados
+    /// por archivo para deduplicar y contar resueltos). Se resetea al emitir
+    /// `Telemetria`, igual que el acumulador.
+    sentinela_turno: std::sync::Mutex<crate::sentinela::SentinelaTurno>,
     /// [318A-15 F2] Reglas del consumidor (AGENTS.md / skills) inyectadas en
     /// la ranura `[REGLAS]`. Interior-mutable: el CLI la fija tras construir
     /// el runtime; vacía por defecto (ranura nunca huérfana).

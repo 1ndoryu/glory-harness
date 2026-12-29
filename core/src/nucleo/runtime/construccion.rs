@@ -228,6 +228,7 @@ impl AgentRuntime {
             puertos,
             profundidad_subagente: std::sync::atomic::AtomicU8::new(0),
             telemetria: std::sync::Mutex::new(TelemetriaTurno::nuevo()),
+            sentinela_turno: std::sync::Mutex::new(crate::sentinela::SentinelaTurno::default()),
             reglas: std::sync::Mutex::new(String::new()),
             tool_en_curso: std::sync::atomic::AtomicBool::new(false),
             plan_actual: std::sync::Mutex::new(None),

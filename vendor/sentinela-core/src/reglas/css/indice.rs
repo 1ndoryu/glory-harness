@@ -51,6 +51,15 @@ pub struct Definicion {
     pub valor: Option<String>,
 }
 
+/// Un bloque de regla CSS (selector + cuerpo) para las reglas de recetas visuales.
+#[derive(Debug, Clone)]
+pub struct BloqueCss {
+    pub ruta: String,
+    pub linea: usize,
+    pub selector: String,
+    pub cuerpo: String,
+}
+
 /// Una clase declarada en CSS, con su archivo y línea.
 #[derive(Debug, Clone)]
 pub struct ClaseCss {
@@ -95,6 +104,8 @@ pub struct Indice {
     pub usos: Vec<UsoVar>,
     /// Declaraciones de propiedad normal, para el valor hardcodeado.
     pub valores: Vec<Valor>,
+    /// Bloques de regla CSS (selector y cuerpo) para juzgar recetas de componentes.
+    pub bloques: Vec<BloqueCss>,
     /// Estilos en línea desde TS/JS.
     pub inline: Vec<Inline>,
     /// Valores arbitrarios de Tailwind (`bg-[#111]`, `text-[10px]`): la clase lleva el valor
@@ -107,6 +118,8 @@ pub struct Indice {
     pub prefijos: BTreeSet<String>,
     /// `"<ruta>:<regla>"` → líneas con `sentinela-ok(<regla>):`, la propia y la siguiente.
     suprimidas: BTreeMap<String, BTreeSet<usize>>,
+    /// `"<ruta>:<regla>"` declaradas con la marca legacy de archivo en la cabecera.
+    suprimidas_archivo: BTreeSet<String>,
 }
 
 static DEFINICION: LazyLock<Option<Regex>> = LazyLock::new(|| {
@@ -164,6 +177,14 @@ static ARBITRARIA: LazyLock<Option<Regex>> = LazyLock::new(|| {
 static SUPRESION: LazyLock<Option<Regex>> = LazyLock::new(|| {
     apoyo::compilar(r"sentinela-ok\(([a-z0-9-]+)\)\s*:|sentinel-disable(?:-next-line)?\s+([a-z0-9-]+)")
 });
+/// Supresión de archivo completo (sintaxis legacy de Sentinel, marca de archivo + regla).
+static SUPRESION_ARCHIVO: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    apoyo::compilar(r"sentinel-disable-file\s+([a-z0-9-]+)")
+});
+/// Bloque CSS de primer o segundo nivel: selector y cuerpo sin llaves internas.
+static BLOQUE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    apoyo::compilar(r"(?s)([^{}]+)\{([^{}]*)\}")
+});
 
 impl Indice {
     /// Suma un archivo ya preparado. Solo CSS y TS/JS aportan algo; el resto se ignora.
@@ -195,8 +216,11 @@ impl Indice {
         self.arbitrarios.sort_by(|a, b| (&a.ruta, a.linea, &a.propiedad, &a.valor).cmp(&(&b.ruta, b.linea, &b.propiedad, &b.valor)));
         self.inline.extend(otro.inline);
         self.inline.sort_by(|a, b| (&a.ruta, a.linea).cmp(&(&b.ruta, b.linea)));
+        self.bloques.extend(otro.bloques);
+        self.bloques.sort_by(|a, b| (&a.ruta, a.linea, &a.selector).cmp(&(&b.ruta, b.linea, &b.selector)));
         self.usadas.extend(otro.usadas);
         self.prefijos.extend(otro.prefijos);
+        self.suprimidas_archivo.extend(otro.suprimidas_archivo);
         for (clave, lineas) in otro.suprimidas {
             self.suprimidas.entry(clave).or_default().extend(lineas);
         }
@@ -204,6 +228,7 @@ impl Indice {
 
     fn sumar_css(&mut self, ruta: &str, texto: &str) {
         let Some(declaracion) = DECLARACION.as_ref() else { return };
+        self.anotar_bloques(ruta, texto);
         // `texto` es `con_cadenas`: los comentarios ya vienen en blanco, así que `/* .btn { */`
         // no define una clase y un `var(--x)` dentro de un comentario no se reporta.
         let mut ambito = String::new();
@@ -214,6 +239,25 @@ impl Indice {
             self.anotar_clase(ruta, ln, linea);
             self.anotar_uso_var(ruta, ln, linea);
             self.anotar_declaraciones(ruta, ln, linea, declaracion);
+        }
+    }
+
+    /// Bloques de regla CSS con su selector y cuerpo, para las reglas de recetas visuales.
+    fn anotar_bloques(&mut self, ruta: &str, texto: &str) {
+        let Some(bloque) = BLOQUE.as_ref() else { return };
+        for c in bloque.captures_iter(texto) {
+            let (Some(sel), Some(cuerpo)) = (c.get(1), c.get(2)) else { continue };
+            let crudo = sel.as_str();
+            let recorte = crudo.trim();
+            if recorte.is_empty() || recorte.starts_with('@') { continue; }
+            let inicio = sel.start() + (crudo.len() - crudo.trim_start().len());
+            let linea = texto[..inicio].matches('\n').count() + 1;
+            self.bloques.push(BloqueCss {
+                ruta: ruta.to_owned(),
+                linea,
+                selector: recorte.to_owned(),
+                cuerpo: cuerpo.as_str().to_owned(),
+            });
         }
     }
 
@@ -409,6 +453,7 @@ impl Indice {
         let Some(supresion) = SUPRESION.as_ref() else { return };
         for (i, linea) in texto.split('\n').enumerate() {
             let ln = i + 1;
+            self.anotar_supresion_archivo(ruta, linea);
             for c in supresion.captures_iter(linea) {
                 let Some(regla) = c.get(1).or_else(|| c.get(2)) else { continue };
                 // `apoyo::suprimida` mira la línea y la anterior: se anotan ambas.
@@ -417,9 +462,21 @@ impl Indice {
         }
     }
 
+    /// Anota las supresiones de archivo (`sentinela-disable-file`) que aparezcan en una línea.
+    fn anotar_supresion_archivo(&mut self, ruta: &str, linea: &str) {
+        let Some(archivo) = SUPRESION_ARCHIVO.as_ref() else { return };
+        for c in archivo.captures_iter(linea) {
+            if let Some(regla) = c.get(1) {
+                self.suprimidas_archivo.insert(format!("{ruta}:{}", regla.as_str()));
+            }
+        }
+    }
+
     /// ¿Este hallazgo está callado por `sentinela-ok(<regla>): <motivo>`?
     pub fn suprimida(&self, ruta: &str, regla: &str, linea: usize) -> bool {
-        self.suprimidas.get(&format!("{ruta}:{regla}")).is_some_and(|l| l.contains(&linea))
+        let clave = format!("{ruta}:{regla}");
+        self.suprimidas_archivo.contains(&clave)
+            || self.suprimidas.get(&clave).is_some_and(|l| l.contains(&linea))
     }
 
     /// ¿Este token está declarado en algún archivo del árbol?

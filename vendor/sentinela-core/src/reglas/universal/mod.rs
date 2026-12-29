@@ -3,6 +3,7 @@
 pub mod anidacion_excesiva;
 pub mod estructura;
 pub mod higiene;
+pub mod integridad;
 pub mod archivo_enorme;
 pub mod codigo_duplicado;
 pub mod codigo_incompleto;

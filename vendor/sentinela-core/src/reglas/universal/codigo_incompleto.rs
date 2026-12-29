@@ -34,7 +34,7 @@ impl Regla for CodigoIncompleto {
         if let Some(marcador) = MARCADOR.as_ref() {
             for (i, linea) in vista.original.split('\n').enumerate() {
                 let ln = i + 1;
-                if e.en_test(ln) || !es_comentario(linea) { continue; }
+                if e.en_test(ln) || !es_comentario(linea, vista.lenguaje) { continue; }
                 // El marcador tiene que abrir el comentario (`// TODO: …`). Dentro de prosa
                 // (`deja … en TODO (medido)`) la palabra no es una deuda.
                 if !abre_comentario_con_marca(linea, marcador) { continue; }
@@ -67,14 +67,17 @@ fn marcas_de_macro(ruta: &str, vista: &Vista, e: &Estructura) -> Vec<Hallazgo> {
 /// ¿La marca es la primera palabra del texto del comentario?
 fn abre_comentario_con_marca(linea: &str, marcador: &Regex) -> bool {
     let t = linea.trim_start();
-    let cuerpo = t.trim_start_matches('/').trim_start_matches('*').trim_start_matches('-').trim_start();
+    let cuerpo = t.trim_start_matches('/').trim_start_matches('*').trim_start_matches('-')
+        .trim_start_matches('#').trim_start();
     marcador.find(cuerpo).is_some_and(|m| m.start() == 0)
 }
 
 /// Heurística: la línea trae la marca de un comentario en cualquiera de los lenguajes del motor.
-fn es_comentario(linea: &str) -> bool {
+/// `#` solo cuenta en Python (en Rust abre atributos `#[…]` y en CSS es un selector).
+fn es_comentario(linea: &str, lenguaje: Lenguaje) -> bool {
     let t = linea.trim_start();
     t.starts_with("//") || t.starts_with("/*") || t.starts_with('*') || t.starts_with("--")
+        || (lenguaje == Lenguaje::Py && t.starts_with('#'))
 }
 
 #[cfg(test)]
@@ -94,5 +97,20 @@ mod pruebas {
         assert_eq!(cuenta("/// resta los dos tal cual deja un cola en TODO (medido).\n"), 0,
             "la palabra dentro de prosa no es una deuda");
         assert_eq!(cuenta("/// factura del **día** y descuenta **IVA**\n"), 0);
+    }
+
+    fn cuenta_py(texto: &str) -> usize {
+        CodigoIncompleto.analizar("tarea.py", &Vista::nueva(crate::lenguaje::Lenguaje::Py, texto.to_owned())).len()
+    }
+
+    #[test]
+    fn py_reconoce_el_comentario_con_almohadilla() {
+        assert_eq!(cuenta_py("# TODO: cerrar el reintento antes de publicar\n"), 1);
+        assert_eq!(cuenta_py("# FIXME: revisar\n"), 1);
+        assert_eq!(cuenta_py("# no hay TODO aqui\n"), 0, "la marca debe abrir el comentario");
+        assert_eq!(cuenta_py("x = 1  # TODO: al final de una linea de codigo\n"), 0,
+            "como en TS, solo cuenta el comentario que abre la linea");
+        assert_eq!(cuenta_py("s = '# TODO: dentro de una cadena'\n"), 0);
+        assert_eq!(cuenta_py("# TODO: uno\n# TODO: dos\n"), 2);
     }
 }

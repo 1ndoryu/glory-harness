@@ -376,6 +376,8 @@ impl AgentRuntime {
 
     /// [V28] PostToolUse de sentinela-core (opt-in): añade al resultado que ve
     /// el modelo los hallazgos del archivo recién escrito/parcheado.
+    /// [V64] Solo las líneas tocadas por el cambio, sin repetir hallazgos ya
+    /// mostrados en el turno; lo visto que ya no está cuenta como resuelto.
     fn aplicar_sentinela_post_tool(
         &self,
         call: &AiToolCall,
@@ -391,12 +393,30 @@ impl AgentRuntime {
         let Some((ruta, contenido)) = self.contenido_escrito(call) else {
             return;
         };
-        if let Some(aviso) = config.analizar_archivo(&ruta, &contenido) {
-            resultado.contenido.push_str("\n\n[sentinela] Hallazgos en '");
-            resultado.contenido.push_str(&ruta);
-            resultado.contenido.push_str("':\n");
-            resultado.contenido.push_str(&aviso);
+        // Diff ausente = contenido idéntico al previo: nada nuevo que revisar.
+        let tocadas = match resultado.diff.as_deref() {
+            None => Some(std::collections::HashSet::new()),
+            Some(diff) => crate::sentinela::lineas_tocadas(diff),
+        };
+        let aviso = {
+            let mut turno = self
+                .sentinela_turno
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            config.analizar_archivo_con(&ruta, &contenido, tocadas.as_ref(), &mut turno)
+        };
+        let Some(aviso) = aviso else { return };
+        if aviso.mostrados > 0 || aviso.resueltos > 0 {
+            self.telemetria()
+                .registrar_sentinela_hallazgos(aviso.mostrados, aviso.resueltos);
         }
+        if aviso.texto.trim().is_empty() {
+            return;
+        }
+        resultado.contenido.push_str("\n\n[sentinela] Hallazgos en '");
+        resultado.contenido.push_str(&ruta);
+        resultado.contenido.push_str("':\n");
+        resultado.contenido.push_str(&aviso.texto);
     }
 
     /// [V28] Pre-Done opcional de sentinela-core: si el turno tocó archivos y
@@ -473,6 +493,7 @@ impl AgentRuntime {
          * sugerencia exacta. */
         if let Some(bloqueo) = self.bloqueo_sentinela_comando(call) {
             self.telemetria().registrar_denegacion();
+            self.telemetria().registrar_sentinela_bloqueo();
             return Ok(bloqueo);
         }
         let ctx = AgentToolContext {

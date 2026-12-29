@@ -15,7 +15,7 @@ pub struct FuncionLarga;
 impl Regla for FuncionLarga {
     fn nombre(&self) -> &'static str { "funcion-larga" }
     fn familia(&self) -> Familia { Familia::Universal }
-    fn descripcion(&self) -> &'static str { "Función más larga que el límite del lenguaje (70 TS / 100 Rust)" }
+    fn descripcion(&self) -> &'static str { "Función más larga que el límite del lenguaje (70 TS/Py / 100 Rust)" }
 
     fn analizar(&self, ruta: &str, vista: &Vista) -> Vec<Hallazgo> {
         let e = vista.estructura(ruta);

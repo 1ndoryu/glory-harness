@@ -208,3 +208,114 @@ async fn v28_sentinela_pre_done_es_opcional_y_anexa_aviso() {
     assert_eq!(estado_off.respuesta_final.as_deref(), Some("Listo."));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+async fn ejecutar(runtime: &AgentRuntime, call: AiToolCall) -> crate::tool::AgentToolResult {
+    let (tx, _rx) = tokio::sync::mpsc::channel(8);
+    runtime
+        .ejecutar_tool(Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), &call, &tx)
+        .await
+        .expect("resultado")
+}
+
+fn parche(id: &str, ruta: &str, buscar: &str, reemplazar: &str) -> AiToolCall {
+    AiToolCall {
+        id: id.into(),
+        nombre: "file_patch".into(),
+        argumentos: serde_json::json!({"ruta": ruta, "buscar": buscar, "reemplazar": reemplazar}),
+    }
+}
+
+#[tokio::test]
+async fn v64_sentinela_filtra_lineas_tocadas_deduplica_y_telemetria() {
+    let dir = dir_temporal("sentinela-v64");
+    std::fs::create_dir_all(dir.join("src")).expect("tmp");
+    let runtime = runtime_con_sentinela(
+        &dir,
+        SentinelaConfig {
+            habilitada: true,
+            ..Default::default()
+        },
+    );
+    // Deuda heredada en la línea 1; el parche solo toca la línea 3.
+    std::fs::write(
+        dir.join("src/legado.rs"),
+        "// TODO: deuda heredada\npub fn a() -> i32 { 1 }\npub fn b() -> i32 { 2 }\n",
+    )
+    .expect("write");
+    let res = ejecutar(
+        &runtime,
+        parche("1", "src/legado.rs", "pub fn b() -> i32 { 2 }", "pub fn b() -> i32 { (2).unwrap() }"),
+    )
+    .await;
+    assert!(res.ok);
+    assert!(res.contenido.contains("[sentinela] Hallazgos en 'src/legado.rs'"), "{}", res.contenido);
+    assert!(res.contenido.contains("panico-en-produccion-rs"), "{}", res.contenido);
+    assert!(
+        !res.contenido.contains("codigo-incompleto"),
+        "deuda heredada fuera de las líneas tocadas: {}",
+        res.contenido
+    );
+    {
+        let t = runtime.telemetria();
+        assert_eq!((t.sentinela_hallazgos, t.sentinela_resueltos, t.sentinela_bloqueos), (1, 0, 0));
+    }
+    // Otra edición en la misma línea con el mismo hallazgo: no se repite el aviso.
+    let res = ejecutar(
+        &runtime,
+        parche("2", "src/legado.rs", "(2).unwrap()", "(3).unwrap()"),
+    )
+    .await;
+    assert!(res.ok);
+    assert!(!res.contenido.contains("[sentinela]"), "aviso duplicado en el turno: {}", res.contenido);
+    {
+        let t = runtime.telemetria();
+        assert_eq!((t.sentinela_hallazgos, t.sentinela_resueltos), (1, 0));
+    }
+    // Se corrige el hallazgo: cuenta como resuelto y no se anexa aviso.
+    let res = ejecutar(&runtime, parche("3", "src/legado.rs", "(3).unwrap()", "3")).await;
+    assert!(res.ok);
+    assert!(!res.contenido.contains("[sentinela]"), "{}", res.contenido);
+    {
+        let t = runtime.telemetria();
+        assert_eq!((t.sentinela_hallazgos, t.sentinela_resueltos), (1, 1));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn v64_sentinela_muerde_en_python_y_ancla_el_except_silenciado() {
+    let dir = dir_temporal("sentinela-v64-py");
+    std::fs::create_dir_all(dir.join("scripts")).expect("tmp");
+    let runtime = runtime_con_sentinela(
+        &dir,
+        SentinelaConfig {
+            habilitada: true,
+            ..Default::default()
+        },
+    );
+    let escribir = |id: &str, cuerpo: &str| AiToolCall {
+        id: id.into(),
+        nombre: "file_write".into(),
+        argumentos: serde_json::json!({"ruta": "scripts/tarea.py", "contenido": cuerpo}),
+    };
+    let inicial = "def cargar():\n    try:\n        leer()\n    except Exception:\n        pass\n";
+    let res = ejecutar(&runtime, escribir("1", inicial)).await;
+    assert!(res.ok);
+    assert!(res.contenido.contains("[sentinela] Hallazgos en 'scripts/tarea.py'"), "{}", res.contenido);
+    assert!(res.contenido.contains("error-silenciado"), "{}", res.contenido);
+    // El hallazgo se ancla en el `pass` (línea 5), no en el `except`.
+    assert!(res.contenido.contains("scripts/tarea.py:5"), "{}", res.contenido);
+    // Reescribir la misma línea con el mismo hallazgo no repite el aviso.
+    let res = ejecutar(
+        &runtime,
+        escribir("2", "def cargar():\n    try:\n        leer()\n    except Exception:\n        pass  # igual\n"),
+    )
+    .await;
+    assert!(res.ok);
+    assert!(!res.contenido.contains("[sentinela]"), "aviso duplicado en el turno: {}", res.contenido);
+    {
+        let t = runtime.telemetria();
+        assert_eq!((t.sentinela_hallazgos, t.sentinela_resueltos), (1, 0));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

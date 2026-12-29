@@ -49,6 +49,9 @@ impl Estructura {
 }
 
 pub fn analizar(ruta: &str, vista: &Vista) -> Estructura {
+    if vista.lenguaje == Lenguaje::Py {
+        return analizar_py(ruta, vista);
+    }
     let lineas: Vec<&str> = vista.codigo.split('\n').collect();
     let mut e = Estructura {
         funciones: Vec::new(),
@@ -129,6 +132,100 @@ impl Abierta {
     }
 }
 
+/// [SG-213] Función de Python abierta: su cuerpo lo marcan las líneas con más indentación que
+/// el `def` (no hay llave de cierre). Se apilan para no perder los `def` anidados.
+struct PyAbierta {
+    nombre: String,
+    params: u32,
+    linea: usize,
+    indent: usize,
+    efectivas: u32,
+}
+
+impl PyAbierta {
+    fn cerrar(self, destino: &mut Vec<Funcion>) {
+        destino.push(Funcion { linea: self.linea, lineas: self.efectivas, parametros: self.params, nombre: self.nombre });
+    }
+}
+
+/// [SG-213] Estructura de Python: `def`/`async def` por indentación, sin llaves.
+///
+/// La profundidad es la de los bloques abiertos (`def`/`class`/`if`/`for`/`while`/`with`/`try`/
+/// `match`/`case`, es decir, toda línea de código que termina en `:`). Un tab equivale a 4 espacios.
+fn analizar_py(ruta: &str, vista: &Vista) -> Estructura {
+    let lineas: Vec<&str> = vista.codigo.split('\n').collect();
+    let mut e = Estructura {
+        funciones: Vec::new(),
+        profundidad_maxima: 0,
+        linea_profundidad: 1,
+        lineas_efectivas: 0,
+        es_test: ruta_es_test(ruta) || vista.es_test_forzado(),
+        rangos_test: Vec::new(),
+    };
+    let mut bloques: Vec<usize> = Vec::new();
+    let mut abiertas: Vec<PyAbierta> = Vec::new();
+
+    for (i, texto) in lineas.iter().enumerate() {
+        let t = texto.trim();
+        if t.is_empty() {
+            continue;
+        }
+        let linea = i + 1;
+        e.lineas_efectivas += 1;
+        let indent = indentacion(texto);
+        while bloques.last().is_some_and(|&nivel| indent <= nivel) {
+            bloques.pop();
+        }
+        let profundidad = bloques.len() as u32;
+        if profundidad > e.profundidad_maxima {
+            e.profundidad_maxima = profundidad;
+            e.linea_profundidad = linea;
+        }
+        while abiertas.last().is_some_and(|f| indent <= f.indent) {
+            if let Some(f) = abiertas.pop() {
+                f.cerrar(&mut e.funciones);
+            }
+        }
+        for f in abiertas.iter_mut() {
+            f.efectivas += 1;
+        }
+        if let Some((nombre, params)) = firma_py(t) {
+            abiertas.push(PyAbierta { nombre, params, linea, indent, efectivas: 1 });
+        }
+        if t.ends_with(':') {
+            bloques.push(indent);
+        }
+    }
+    while let Some(f) = abiertas.pop() {
+        f.cerrar(&mut e.funciones);
+    }
+    e.funciones.sort_by_key(|f| f.linea);
+    e
+}
+
+/// Espacios iniciales de una línea; un tab cuenta como 4.
+pub fn indentacion(linea: &str) -> usize {
+    linea.chars().take_while(|c| *c == ' ' || *c == '\t')
+        .map(|c| if c == '\t' { 4 } else { 1 })
+        .sum()
+}
+
+/// Nombre y aridad de una línea `def nombre(...)` o `async def nombre(...)` de Python.
+/// `self`/`cls` es el receptor del método y no cuenta, igual que `self` en Rust.
+fn firma_py(texto: &str) -> Option<(String, u32)> {
+    let resto = texto.strip_prefix("def ").or_else(|| texto.strip_prefix("async def "))?;
+    let nombre: String = resto.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+    if nombre.is_empty() {
+        return None;
+    }
+    let abre = resto.find('(')?;
+    let params = resto.get(abre + 1..)?;
+    let total = contar_parametros(params, false);
+    let primero = params.split([',', ')']).next().unwrap_or("").split(':').next().unwrap_or("").trim();
+    let receptor = matches!(primero, "self" | "cls");
+    Some((nombre, if receptor { total.saturating_sub(1) } else { total }))
+}
+
 /// `*.test.*`, `*.spec.*` y cualquier ruta bajo un directorio `tests/`.
 pub fn ruta_es_test(ruta: &str) -> bool {
     let norm = ruta.replace('\\', "/").to_ascii_lowercase();
@@ -138,7 +235,8 @@ pub fn ruta_es_test(ruta: &str) -> bool {
     let modulo_de_pruebas = archivo == "pruebas.rs" || archivo == "tests.rs"
         || archivo.starts_with("test_") || archivo.starts_with("pruebas_")
         || archivo.starts_with("tests_") || archivo == "e2e.rs" || archivo.starts_with("e2e_")
-        || archivo.ends_with("_test.rs") || archivo.ends_with("_pruebas.rs") || archivo.ends_with("_e2e.rs");
+        || archivo.ends_with("_test.rs") || archivo.ends_with("_pruebas.rs") || archivo.ends_with("_e2e.rs")
+        || archivo.ends_with("_test.py") || archivo.ends_with("_pruebas.py");
     modulo_de_pruebas
         || archivo.contains(".test.") || archivo.contains(".spec.") || archivo.contains(".e2e.")
         || norm.contains("/tests/") || norm.starts_with("tests/")
@@ -243,5 +341,51 @@ mod pruebas {
         let e = analizar("x.rs", &v);
         assert!(e.en_test(5), "la prueba debe quedar dentro del rango de test");
         assert!(!e.en_test(1));
+    }
+
+    fn estructura_py(texto: &str) -> Estructura {
+        let v = Vista::nueva(Lenguaje::Py, texto.to_owned());
+        analizar("scripts/tarea.py", &v)
+    }
+
+    #[test]
+    fn py_detecta_def_por_indentacion_y_cuenta_lineas() {
+        let e = estructura_py("def corta(a, b):\n    return a + b\n\nclass C:\n    def metodo(self, x):\n        return x\n");
+        assert_eq!(e.funciones.len(), 2);
+        assert_eq!(e.funciones[0].nombre, "corta");
+        assert_eq!(e.funciones[0].lineas, 2);
+        assert_eq!(e.funciones[0].parametros, 2);
+        assert_eq!(e.funciones[1].nombre, "metodo");
+        assert_eq!(e.funciones[1].linea, 5);
+        assert_eq!(e.funciones[1].parametros, 1, "self no cuenta");
+        assert_eq!(e.lineas_efectivas, 5);
+    }
+
+    #[test]
+    fn py_detecta_funcion_larga_y_anidacion() {
+        let mut largo = String::from("def larga():\n");
+        for i in 0..75 { largo.push_str(&format!("    x{i} = {i}\n")); }
+        let e = estructura_py(&largo);
+        assert_eq!(e.funciones.len(), 1);
+        assert_eq!(e.funciones[0].lineas, 76);
+
+        let anidado = "def f():\n    if a:\n        if b:\n            if c:\n                if d:\n                    return 1\n";
+        let e = estructura_py(anidado);
+        assert_eq!(e.profundidad_maxima, 5, "def + 4 if anidados");
+        assert_eq!(e.linea_profundidad, 6);
+        let plano = "def f():\n    if a:\n        if b:\n            return 1\n";
+        assert_eq!(estructura_py(plano).profundidad_maxima, 3);
+    }
+
+    #[test]
+    fn py_ruta_de_prueba_y_async_def() {
+        let v = Vista::nueva(Lenguaje::Py, "async def tarea(x):\n    await algo()\n".into());
+        let e = analizar("tests/test_tarea.py", &v);
+        assert!(e.es_test);
+        assert_eq!(e.funciones.len(), 1);
+        assert_eq!(e.funciones[0].nombre, "tarea");
+        assert_eq!(e.funciones[0].parametros, 1);
+        assert!(ruta_es_test("scripts/tarea_test.py"));
+        assert!(!ruta_es_test("scripts/tarea.py"));
     }
 }

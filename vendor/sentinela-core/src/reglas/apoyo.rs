@@ -267,6 +267,39 @@ pub fn recortar(texto: &str, max: usize) -> String {
     }
 }
 
+/// [SG-213] Cabecera de un `except` de Python: indentación del `except` y texto tras los dos puntos.
+pub struct ExceptPy<'a> {
+    pub indent: usize,
+    pub resto: &'a str,
+}
+
+/// Reconoce la línea que abre un `except` de Python (`except:`, `except X:`, `except X as e:`,
+/// `except* X:`). Devuelve su indentación y lo que sigue a los dos puntos (cuerpo en la misma línea).
+pub fn except_py(linea: &str) -> Option<ExceptPy<'_>> {
+    let t = linea.trim_start();
+    let resto = t.strip_prefix("except")?;
+    // `except` es palabra clave: lo que sigue es `:` (sin tipo), espacio o `*` (except*).
+    let primero = resto.chars().next()?;
+    if !(primero == ':' || primero.is_whitespace() || primero == '*') { return None; }
+    let dos_puntos = resto.find(':')?;
+    Some(ExceptPy {
+        indent: crate::estructura::indentacion(linea),
+        resto: resto.get(dos_puntos + 1..).unwrap_or(""),
+    })
+}
+
+/// [SG-213] Líneas del cuerpo de un bloque Python que empieza en `lineas[i]`: las siguientes con
+/// indentación mayor que `indent`, saltando las vacías. Devuelve `(línea 1-based, texto)`.
+pub fn cuerpo_py<'a>(lineas: &[&'a str], i: usize, indent: usize) -> Vec<(usize, &'a str)> {
+    let mut salida = Vec::new();
+    for (j, texto) in lineas.iter().enumerate().skip(i + 1) {
+        if texto.trim().is_empty() { continue; }
+        if crate::estructura::indentacion(texto) <= indent { break; }
+        salida.push((j + 1, *texto));
+    }
+    salida
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

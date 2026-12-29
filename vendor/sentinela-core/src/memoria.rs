@@ -126,4 +126,20 @@ mod pruebas {
         let media_ms = inicio.elapsed().as_secs_f64() * 1000.0 / 50.0;
         assert!(media_ms < 5.0, "media {media_ms:.2} ms por archivo");
     }
+
+    /// [SG-213] Python en memoria: reglas universales activas y `py=` en el resumen.
+    #[test]
+    fn py_analiza_en_memoria_y_publica_py() {
+        let mut texto = String::from("def larga():\n");
+        for i in 0..75 { texto.push_str(&format!("    x{i} = {i}\n")); }
+        let archivos = vec![("scripts/tarea.py".to_owned(), texto)];
+        let r = analizar_archivos_en_memoria(&archivos);
+        assert!(r.hallazgos.iter().any(|h| h.regla == "funcion-larga"), "{:?}", r.hallazgos);
+        assert!(r.escaneados.contains("py=1"), "{}", r.escaneados);
+        // Media tras calentar las regex perezosas (la primera llamada paga su compilación).
+        let inicio = Instant::now();
+        for _ in 0..20 { let _ = analizar_archivos_en_memoria(&archivos); }
+        let media_ms = inicio.elapsed().as_secs_f64() * 1000.0 / 20.0;
+        assert!(media_ms < 5.0, "200 lineas de Python en {media_ms:.2} ms de media");
+    }
 }

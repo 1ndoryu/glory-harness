@@ -1,4 +1,4 @@
-/*! Reglas CSS: tokens, estilos en línea, valores literales y clases huérfanas.
+/*! Reglas CSS: tokens, estilos en línea, valores literales, clases huérfanas y recetas locales.
 
 [por que cuatro son de árbol y no de archivo] Cruzan archivos: un token se declara en un `.css` y
 se usa en otro; una clase se define aquí y se consume en un componente. `Regla` solo recibe
@@ -14,6 +14,7 @@ prohibidas por el plan: obligan a excepciones en cada repo y envejecen con el pr
 
 pub mod clase_huerfana;
 pub mod consumidores;
+pub mod especificacion_diseno_local;
 pub mod consumo;
 pub mod indice;
 pub mod inline_prohibido;

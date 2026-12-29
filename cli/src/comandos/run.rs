@@ -103,6 +103,10 @@ pub struct SalidaTurno {
     pub uso: UsoTurno,
     /// [V53] Reintentos de la guarda de cierre sin edición (V44) en el turno.
     pub reintentos_sin_edicion: u32,
+    /// [V64] Telemetría de sentinela en el turno (bloqueos, hallazgos mostrados y resueltos).
+    pub sentinela_bloqueos: u32,
+    pub sentinela_hallazgos: u32,
+    pub sentinela_resueltos: u32,
 }
 
 /// Harness compartido del CLI (run/chat/tui): runtime del núcleo con la misma
@@ -521,6 +525,8 @@ pub async fn ejecutar_turno_run(
     let mut ok = true;
     let mut uso = UsoTurno::default();
     let mut reintentos_sin_edicion = 0u32;
+    // [V64] (bloqueos, hallazgos mostrados, resueltos) de sentinela en el turno.
+    let mut sentinela = (0u32, 0u32, 0u32);
     while let Some(evento) = rx.recv().await {
         match evento {
             AgenteEvento::Token { texto: t } => texto.push_str(&t),
@@ -536,8 +542,14 @@ pub async fn ejecutar_turno_run(
             AgenteEvento::UsageCache { tokens_cache } => uso.sumar_cache(tokens_cache),
             AgenteEvento::Telemetria {
                 reintentos_sin_edicion: n,
+                sentinela_bloqueos: b,
+                sentinela_hallazgos: h,
+                sentinela_resueltos: r,
                 ..
-            } => reintentos_sin_edicion = n,
+            } => {
+                reintentos_sin_edicion = n;
+                sentinela = (b, h, r);
+            }
             AgenteEvento::Error { mensaje: m, .. } => {
                 eprintln!("[glory-harness] error: {m}");
                 ok = false;
@@ -572,6 +584,9 @@ pub async fn ejecutar_turno_run(
                 ok,
                 uso,
                 reintentos_sin_edicion,
+                sentinela_bloqueos: sentinela.0,
+                sentinela_hallazgos: sentinela.1,
+                sentinela_resueltos: sentinela.2,
             })
         }
         // El runtime propaga errores de proveedor/red con `?`; sean o no
@@ -621,6 +636,12 @@ pub async fn run(prompt: Option<String>, opciones: OpcionesRun, json: bool) -> s
                 eprintln!(
                     "[glory-harness] guarda: {} reintento(s) por cierre sin edición",
                     salida.reintentos_sin_edicion
+                );
+            }
+            if salida.sentinela_bloqueos > 0 || salida.sentinela_hallazgos > 0 {
+                eprintln!(
+                    "[glory-harness] sentinela: {} bloqueo(s), {} hallazgo(s) mostrado(s), {} resuelto(s)",
+                    salida.sentinela_bloqueos, salida.sentinela_hallazgos, salida.sentinela_resueltos
                 );
             }
             if json {

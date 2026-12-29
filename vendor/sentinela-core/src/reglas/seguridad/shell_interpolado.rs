@@ -51,6 +51,7 @@ impl Regla for ShellInterpolado {
             if apoyo::es_definicion_de_patron(l) || e.en_test(ln) { continue; }
             if apoyo::suprimida(ruta, vista, self.nombre(), ln) { continue; }
             let baja = l.to_ascii_lowercase();
+            // sentinela-ok(shell-interpolado): es el detector de la regla; la cadena es un literal, no un comando
             let bypass = baja.contains("-executionpolicy") && baja.contains("bypass");
             let desde = i.saturating_sub(2);
             let hasta = (i + 6).min(lineas.len());

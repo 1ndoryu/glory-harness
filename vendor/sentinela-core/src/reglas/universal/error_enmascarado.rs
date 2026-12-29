@@ -10,6 +10,7 @@ use regex::Regex;
 
 use crate::estructura::Estructura;
 use crate::hallazgo::Hallazgo;
+use crate::lenguaje::Lenguaje;
 use crate::regla::{Familia, Regla};
 use crate::reglas::apoyo;
 use crate::vista::Vista;
@@ -33,6 +34,17 @@ static RESPUESTA_ERROR: LazyLock<Option<Regex>> = LazyLock::new(|| {
     apoyo::compilar(r"(?:writeHead|status|sendStatus)\s*\(\s*[45]\d\d")
 });
 
+/// [SG-213] `return` de éxito en Python (`True`, `[]`, `{}`, `None`, `0`); `return False` no.
+/// El `\b` final va por alternativa: tras `]` o `}` no hay frontera de palabra.
+static EXITO_PY: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    apoyo::compilar(r"\breturn\s+(True\b|\[\]|\{\}|None\b|0\b)")
+});
+
+/// [SG-213] Lo que deja constancia del fallo en Python: log, print, warnings o traza.
+static REPORTA_PY: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    apoyo::compilar(r"(?i)(print\s*\(|logging\.|logger\.|\.warn|warnings\.|traceback|setError|toast)")
+});
+
 pub struct ErrorEnmascarado;
 
 impl Regla for ErrorEnmascarado {
@@ -41,6 +53,9 @@ impl Regla for ErrorEnmascarado {
     fn descripcion(&self) -> &'static str { "`catch` que devuelve un valor de éxito" }
 
     fn analizar(&self, ruta: &str, vista: &Vista) -> Vec<Hallazgo> {
+        if vista.lenguaje == Lenguaje::Py {
+            return analizar_py(ruta, vista);
+        }
         let Some(exito) = EXITO.as_ref() else { return Vec::new() };
         let e = vista.estructura(ruta);
         let lineas: Vec<&str> = vista.codigo.split('\n').collect();
@@ -135,6 +150,32 @@ fn apertura_de_catch(linea: &str, i: usize) -> Option<(i32, Option<usize>)> {
     Some((nivel, (nivel > 0).then_some(i + 1)))
 }
 
+/// [SG-213] Variante Python: `except` (por indentación) cuyo cuerpo devuelve un valor de éxito
+/// sin relanzar (`raise`) ni reportar el fallo (log/print/warnings).
+fn analizar_py(ruta: &str, vista: &Vista) -> Vec<Hallazgo> {
+    let Some(exito) = EXITO_PY.as_ref() else { return Vec::new() };
+    let e = vista.estructura(ruta);
+    let lineas: Vec<&str> = vista.codigo.split('\n').collect();
+    let mut salida = Vec::new();
+    for (i, linea) in lineas.iter().enumerate() {
+        let Some(cabeza) = apoyo::except_py(linea) else { continue };
+        let ln_except = i + 1;
+        if e.en_test(ln_except) { continue; }
+        let cuerpo = apoyo::cuerpo_py(&lineas, i, cabeza.indent);
+        let reporta = cuerpo.iter().any(|(_, l)| REPORTA_PY.as_ref().is_some_and(|r| r.is_match(l)));
+        if reporta || cuerpo.iter().any(|(_, l)| l.trim_start().starts_with("raise")) { continue; }
+        let exito_ln = cuerpo.iter().find(|(_, l)| exito.is_match(l)).map(|(n, _)| *n)
+            .or_else(|| exito.is_match(cabeza.resto).then_some(ln_except));
+        let Some(ln) = exito_ln else { continue };
+        if apoyo::suprimida(ruta, vista, self::NOMBRE, ln) { continue; }
+        salida.push(Hallazgo::nuevo(self::NOMBRE, ruta, ln,
+            format!("el `except` de la línea {ln_except} responde como si no hubiera fallado")));
+    }
+    salida
+}
+
+const NOMBRE: &str = "error-enmascarado";
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -178,5 +219,38 @@ mod pruebas {
     fn el_catch_que_contesta_con_error_no_enmascara() {
         let texto = "try {\n  raw = await readBody(req);\n} catch (error) {\n  res.writeHead(400, {});\n  res.end(aviso);\n  return true;\n}\n";
         assert_eq!(cuenta(texto), 0);
+    }
+
+    fn cuenta_py(texto: &str) -> usize {
+        ErrorEnmascarado.analizar("tarea.py", &Vista::nueva(crate::lenguaje::Lenguaje::Py, texto.to_owned())).len()
+    }
+
+    #[test]
+    fn py_el_except_que_devuelve_exito_sin_reportar_dispara() {
+        let exito = "try:\n    leer()\nexcept Exception:\n    return True\n";
+        assert_eq!(cuenta_py(exito), 1);
+        let lista = "try:\n    leer()\nexcept ValueError as e:\n    return []\n";
+        assert_eq!(cuenta_py(lista), 1);
+        let falso = "try:\n    leer()\nexcept Exception:\n    return False\n";
+        assert_eq!(cuenta_py(falso), 0, "return False cuenta el fallo, no lo esconde");
+    }
+
+    #[test]
+    fn py_el_except_que_relanza_o_reporta_calla() {
+        let relanza = "try:\n    leer()\nexcept KeyError:\n    if modo == 'x':\n        raise\n    return None\n";
+        assert_eq!(cuenta_py(relanza), 0);
+        let log = "try:\n    leer()\nexcept Exception as e:\n    logger.error('fallo: %s', e)\n    return None\n";
+        assert_eq!(cuenta_py(log), 0);
+        let print = "try:\n    leer()\nexcept Exception as e:\n    print(e)\n    return []\n";
+        assert_eq!(cuenta_py(print), 0);
+        let inline = "try:\n    leer()\nexcept Exception: return True\n";
+        assert_eq!(cuenta_py(inline), 1);
+    }
+
+    #[test]
+    fn py_fuera_de_try_o_en_pruebas_no_dispara() {
+        assert_eq!(cuenta_py("def f():\n    return True\n"), 0);
+        let con_supresion = "try:\n    leer()\nexcept Exception:  # sentinela-ok(error-enmascarado): el llamador reintenta con otro proveedor\n    return True\n";
+        assert_eq!(cuenta_py(con_supresion), 0);
     }
 }
