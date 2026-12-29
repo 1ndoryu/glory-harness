@@ -128,7 +128,9 @@
       "tokens_cache": 5456640,
       "cache_ratio": 0.9263,
       "llamadas": 663,
-      "nota": "V50 (binario V49, opencode-go/hy4-flash, --razonamiento none, 3 trozos de 10 en colab-1/colab-2): 16/30 (53,3 %); pasan b2-01, b2-02, b2-07, b2-08, b2-10, b2-11, b2-12, b2-14, b2-18, b2-22, b2-23, b2-24, b2-25, b2-26, b2-28, b2-30; 92,6 % de caché. V35 dio 18/30 (60 %) con 4 445 552 prompt y 92,1 % de caché; la diferencia es varianza de la referencia a n=1 y el examen sigue en la banda 40–60 %."
+      "nota": "V50 (binario V49, opencode-go/hy4-flash, --razonamiento none, 3 trozos de 10 en colab-1/colab-2): 16/30 (53,3 %); pasan b2-01, b2-02, b2-07, b2-08, b2-10, b2-11, b2-12, b2-14, b2-18, b2-22, b2-23, b2-24, b2-25, b2-26, b2-28, b2-30; 92,6 % de caché. V35 dio 18/30 (60 %) con 4 445 552 prompt y 92,1 % de caché; la diferencia es varianza de la referencia a n=1 y el examen sigue en la banda 40–60 %.",
+      "tiempo_s": 1850.3,
+      "tiempo_nota": "Suma de los tiempos medianos por tarea de los 3 trozos de 10 (V50, benchA2+benchB+benchC: 30 tareas)."
     },
     "glory_harness_v51": {
       "fecha": "2026-12-28",
@@ -154,7 +156,9 @@
       "tokens_cache": 4792576,
       "cache_ratio": 0.9251,
       "llamadas": 617,
-      "nota": "V58 (hito de contraste; binario V58 = V56 + vendor sentinela-core 690d94b, opencode-go/hy4-flash, --razonamiento none, 3 trozos de 10 en colab-2 + b2-06 con --timeout 600): 18/30 (60,0 %) — pasan b2-01, b2-02, b2-03, b2-07, b2-08, b2-09, b2-10, b2-12, b2-14, b2-18, b2-22, b2-23, b2-24, b2-25, b2-26, b2-27, b2-28, b2-30; fallan b2-04, b2-05, b2-06, b2-11, b2-13, b2-15, b2-16, b2-17, b2-19, b2-20, b2-21, b2-29; frente a V51 (18/30) cambia b2-03 (pasa) por b2-15 (falla); 5 180 670 prompt + 62 810 completion, 4 792 576 caché (92,5 %), 617 llamadas (V51: 5 236 148 prompt, 59 302 completion, 4 866 304 caché 92,9 %, 634 llamadas)."
+      "nota": "V58 (hito de contraste; binario V58 = V56 + vendor sentinela-core 690d94b, opencode-go/hy4-flash, --razonamiento none, 3 trozos de 10 en colab-2 + b2-06 con --timeout 600): 18/30 (60,0 %) — pasan b2-01, b2-02, b2-03, b2-07, b2-08, b2-09, b2-10, b2-12, b2-14, b2-18, b2-22, b2-23, b2-24, b2-25, b2-26, b2-27, b2-28, b2-30; fallan b2-04, b2-05, b2-06, b2-11, b2-13, b2-15, b2-16, b2-17, b2-19, b2-20, b2-21, b2-29; frente a V51 (18/30) cambia b2-03 (pasa) por b2-15 (falla); 5 180 670 prompt + 62 810 completion, 4 792 576 caché (92,5 %), 617 llamadas (V51: 5 236 148 prompt, 59 302 completion, 4 866 304 caché 92,9 %, 634 llamadas).",
+      "tiempo_s": 1545.5,
+      "tiempo_nota": "Suma de los tiempos medianos por tarea de los 3 trozos de 10 + b2-06 reintentado con --timeout 600 (V58, bench-a..bench-d); excluye el intento de b2-06 que cortó a 300 s (300,1 s, 0 tokens)."
     },
     "revision_v57": {
       "fecha": "2026-12-28",

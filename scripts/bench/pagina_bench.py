@@ -90,6 +90,16 @@ def barras(items, unidad="", log=False, max_val=None, decimales=None, ordenar=Tr
     return '<div class="chart">' + "".join(filas) + "</div>"
 
 
+def barras_ab(items, unidad="", max_val=None, decimales=None, mayor_es_mejor=True):
+    """Barras de un A/B: el lado que gana la metrica va en azul (clase ours) y el otro en gris."""
+    valores = [i["valor"] for i in items if i.get("valor") is not None]
+    if valores:
+        mejor = max(valores) if mayor_es_mejor else min(valores)
+        for i in items:
+            i["clase"] = "ours" if i.get("valor") == mejor else "other"
+    return barras(items, unidad=unidad, max_val=max_val, decimales=decimales, ordenar=False)
+
+
 def sparkline(curvas, tarea):
     series = [s for s in curvas["series"] if tarea in s["tareas"]]
     if not series:
@@ -260,6 +270,17 @@ def generar_html():
     ).replace(",", " ")
 
     bv2 = gh.get("bench_v2")
+    ab_balance = ""
+    if bv2 and bv2.get("ab_sentinela"):
+        ganados = perdidos = empates = 0
+        for datos in [bv2["ab_sentinela"]] + ([bv2["ab_sentinela_v42"]] if bv2.get("ab_sentinela_v42") else []):
+            if datos["on"]["pasan"] > datos["off"]["pasan"]:
+                ganados += 1
+            elif datos["on"]["pasan"] < datos["off"]["pasan"]:
+                perdidos += 1
+            else:
+                empates += 1
+        ab_balance = f"A/B sentinela: gana {ganados} · pierde {perdidos}" + (f" · empata {empates}" if empates else "")
     resumen = "".join([
         chip("win", "Prompt 172 vs 194 tok"),
         chip("win", "Tools 4 396 vs 4 486 tok"),
@@ -269,77 +290,107 @@ def generar_html():
         chip("loss", "bench-v1 9/10 vs opencode 10/10"),
         chip("loss", "Caché bench-v1 75.8% vs 82.4%"),
         chip("win", "Caché canario-v2 91.4% (V42)"),
-        chip("win", f"bench-v2 {bv2['tareas_construidas']}/{bv2['total']} tareas" if bv2 else "bench-v2 pendiente"),
         chip("win", f"bench-v2 glory-harness {bv2['glory_harness_v58']['pasan']}/{bv2['glory_harness_v58']['medidas']} vs opencode-go {bv2['calibracion_opencode_go']['pasan']}/{bv2['calibracion_opencode_go']['medidas']} (V58)") if bv2 and bv2.get("glory_harness_v58") else "",
         chip("pending", f"bench-v2 --revision retirada en V61 ({bv2['revision_v57']['pasan']}/{bv2['revision_v57']['medidas']} en V57)") if bv2 and bv2.get("revision_v57") else "",
         chip("pending", f"bench-v2 V61: {bv2['autopsia_v61']['estables']} fallos estables ({bv2['autopsia_v61']['error_modelo']} modelo, {bv2['autopsia_v61']['brecha_spec']} spec)") if bv2 and bv2.get("autopsia_v61") else "",
-        chip("win", f"A/B sentinela ON {bv2['ab_sentinela']['on']['pasan']}/{bv2['ab_sentinela']['tareas']} vs OFF {bv2['ab_sentinela']['off']['pasan']}/{bv2['ab_sentinela']['tareas']}" if bv2 else "A/B sentinela pendiente"),
-        chip("loss", f"A/B sentinela hy4-flash ON {bv2['ab_sentinela_v42']['on']['pasan']}/{bv2['ab_sentinela_v42']['tareas']} vs OFF {bv2['ab_sentinela_v42']['off']['pasan']}/{bv2['ab_sentinela_v42']['tareas']} (V42)") if bv2 and bv2.get("ab_sentinela_v42") else "",
+        chip("pending", ab_balance) if ab_balance else "",
         chip("win", "jcode-bench hy4-flash: 3/3 con score positivo"),
         chip("pending", "Confianza / hill-climbability: gap"),
     ])
 
-    ab_v42_html = ""
-    if bv2 and bv2.get("ab_sentinela_v42"):
-        ab42 = bv2["ab_sentinela_v42"]
-        off42, on42 = ab42["off"], ab42["on"]
-        ab_v42_html = (
-            '<h3 style="font-size:14px;margin:20px 0 8px">A/B sentinela V42 · canario-v2 · hy4-flash</h3>'
+    def ab_bloque(titulo, datos):
+        off, on = datos["off"], datos["on"]
+        n = datos["tareas"]
+        return (
+            f'<h3 style="font-size:14px;margin:20px 0 8px">{esc(titulo)}</h3>'
             '<div class="grid2">'
-            + tarjeta("A/B V42 · tareas resueltas", f'{ab42["tareas"]} tareas · 1 repetición · {ab42["modelo"]}', barras([
-                {"nombre": "sentinela OFF", "valor": off42["pasan"], "nota": ab42["nota"]},
-                {"nombre": "sentinela ON", "valor": on42["pasan"], "nota": ab42["nota"]},
-            ], unidad=f'/{ab42["tareas"]}', max_val=ab42["tareas"], decimales=0, ordenar=False))
-            + tarjeta("A/B V42 · tokens de prompt", "prompt total (incluye caché)", barras([
-                {"nombre": "sentinela OFF", "valor": off42["tokens_prompt"]},
-                {"nombre": "sentinela ON", "valor": on42["tokens_prompt"]},
-            ], decimales=0, ordenar=False))
-            + tarjeta("A/B V42 · llamadas", "total", barras([
-                {"nombre": "sentinela OFF", "valor": off42["llamadas"]},
-                {"nombre": "sentinela ON", "valor": on42["llamadas"]},
-            ], decimales=0, ordenar=False))
+            + tarjeta("Tareas resueltas", f'{n} tareas · 1 repetición · {esc(datos["modelo"])}', barras_ab([
+                {"nombre": "sentinela OFF", "valor": off["pasan"], "nota": datos["nota"]},
+                {"nombre": "sentinela ON", "valor": on["pasan"], "nota": datos["nota"]},
+            ], unidad=f'/{n}', max_val=n, decimales=0))
+            + tarjeta("Tokens de prompt", "prompt total (incluye caché)", barras_ab([
+                {"nombre": "sentinela OFF", "valor": off["tokens_prompt"]},
+                {"nombre": "sentinela ON", "valor": on["tokens_prompt"]},
+            ], decimales=0, mayor_es_mejor=False))
+            + tarjeta("Llamadas al LLM", "total", barras_ab([
+                {"nombre": "sentinela OFF", "valor": off["llamadas"]},
+                {"nombre": "sentinela ON", "valor": on["llamadas"]},
+            ], decimales=0, mayor_es_mejor=False))
+            + tarjeta("Tiempo total", "segundos", barras_ab([
+                {"nombre": "sentinela OFF", "valor": off.get("tiempo_s")},
+                {"nombre": "sentinela ON", "valor": on.get("tiempo_s")},
+            ], unidad="s", decimales=1, mayor_es_mejor=False))
             + "</div>"
+        )
+
+    ab_html = ""
+    if bv2 and bv2.get("ab_sentinela"):
+        ab = bv2["ab_sentinela"]
+        ab42 = bv2.get("ab_sentinela_v42")
+        filas_ab, ganados, perdidos = [], 0, 0
+        experimentos = [("A/B V34 · b2-13..b2-18 · deepseek", ab)]
+        if ab42:
+            experimentos.append(("A/B V42 · canario-v2 · hy4-flash", ab42))
+        for titulo, datos in experimentos:
+            off, on = datos["off"], datos["on"]
+            if on["pasan"] > off["pasan"]:
+                resultado, ganados = "gana con sentinela", ganados + 1
+            elif on["pasan"] < off["pasan"]:
+                resultado, perdidos = "pierde con sentinela", perdidos + 1
+            else:
+                resultado = "empate"
+            filas_ab.append(
+                f'<tr><td>{esc(titulo)}</td><td>{esc(datos["modelo"])}</td>'
+                f'<td class="num">{on["pasan"]}/{datos["tareas"]}</td>'
+                f'<td class="num">{off["pasan"]}/{datos["tareas"]}</td>'
+                f'<td>{esc(resultado)}</td></tr>'
+            )
+        cuadro = (
+            '<table><thead><tr><th>Experimento</th><th>Modelo</th>'
+            '<th class="num">Con sentinela</th><th class="num">Sin sentinela</th><th>Resultado</th></tr></thead>'
+            f'<tbody>{"".join(filas_ab)}'
+            '<tr><td><strong>Total</strong></td><td></td><td></td><td></td>'
+            f'<td><strong>gana {ganados} · pierde {perdidos}</strong></td></tr></tbody></table>'
+        )
+        ab_html = (
+            '<h2 style="font-size:18px;margin:28px 0 12px">A/B sentinela (opt-in)</h2>'
+            '<p class="sub">Mismo modelo y tareas con sentinela encendida (GLORY_SENTINELA=1) y apagada; 1 repetición por lado. '
+            'En azul, el lado que gana cada métrica.</p>'
+            + cuadro
+            + ab_bloque("A/B V34 · b2-13..b2-18 · deepseek-v4-flash", ab)
+            + (ab_bloque("A/B V42 · canario-v2 · hy4-flash", ab42) if ab42 else "")
         )
 
     bench_v2_html = ""
     if bv2:
-        ab = bv2["ab_sentinela"]
-        off, on = ab["off"], ab["on"]
         cal = bv2.get("calibracion_opencode_go") or bv2["calibracion_opencode"]
         gh51 = bv2.get("glory_harness_v58") or bv2.get("glory_harness_v51")
         gh_ver = "V58" if bv2.get("glory_harness_v58") else "V51"
         rev57 = bv2.get("revision_v57")
         autopsia = bv2.get("autopsia_v61")
+
+        def card_vs(titulo, subtitulo, a, b, unidad="", max_val=None, decimales=None):
+            return tarjeta(titulo, subtitulo, barras([
+                {"nombre": "glory-harness", "valor": a, "nota": gh51["nota"]},
+                {"nombre": "opencode-go", "valor": b, "nota": cal["nota"]},
+            ], unidad=unidad, max_val=max_val, decimales=decimales, ordenar=False))
+
         bench_v2_html = (
             '<h2 style="font-size:18px;margin:28px 0 12px">Bench propio · bench-v2</h2>'
-            f'<p class="sub">Modelo común: {esc(bv2["modelo"])}; {bv2["tareas_construidas"]}/{bv2["total"]} tareas construidas; {esc(bv2["fecha"])}. '
+            f'<p class="sub">Modelo común: {esc(bv2["modelo"])}; {esc(bv2["fecha"])}. '
             f'Calibración opencode-go: {cal["pasan"]}/{cal["medidas"]} medidas.'
             + (f' glory-harness: {gh51["pasan"]}/{gh51["medidas"]} ({gh_ver}).' if gh51 else "")
             + (f' --revision (V57): {rev57["pasan"]}/{rev57["medidas"]} fallos de V51 resueltos (b2-03), 12/12 disparos de la guarda, +57 % prompt; retirada en V61.' if rev57 else "")
             + (f' V61: autopsia de los 12 fallos de V58 — {autopsia["pasan"]}/{autopsia["reejecutados"]} pasan por varianza y {autopsia["estables"]} son estables ({autopsia["error_modelo"]} error del modelo, {autopsia["brecha_spec"]} brecha de spec).' if autopsia else "")
             + "</p>"
             + '<div class="grid2">'
-            + tarjeta("Tareas construidas", "bench-v2 · 30 tareas", barras([
-                {"nombre": "glory-harness", "valor": bv2["tareas_construidas"], "nota": cal["nota"]},
-            ], unidad="/30", max_val=30, decimales=0, ordenar=False))
-            + (tarjeta("bench-v2 · glory-harness vs referencia", "30 tareas · 1 repetición · opencode-go/hy4-flash", barras([
-                {"nombre": "glory-harness", "valor": gh51["pasan"], "nota": gh51["nota"]},
-                {"nombre": "opencode-go", "valor": cal["pasan"], "nota": cal["nota"]},
-            ], unidad="/30", max_val=30, decimales=0, ordenar=False)) if gh51 else "")
-            + tarjeta("A/B sentinela · tareas resueltas", f'{ab["tareas"]} tareas · 1 repetición · {ab["modelo"]}', barras([
-                {"nombre": "sentinela OFF", "valor": off["pasan"], "nota": ab["nota"]},
-                {"nombre": "sentinela ON", "valor": on["pasan"], "nota": ab["nota"]},
-            ], unidad=f'/{ab["tareas"]}', max_val=ab["tareas"], decimales=0, ordenar=False))
-            + tarjeta("A/B sentinela · tokens de prompt", "prompt total (incluye caché)", barras([
-                {"nombre": "sentinela OFF", "valor": off["tokens_prompt"]},
-                {"nombre": "sentinela ON", "valor": on["tokens_prompt"]},
-            ], decimales=0, ordenar=False))
-            + tarjeta("A/B sentinela · llamadas", "total", barras([
-                {"nombre": "sentinela OFF", "valor": off["llamadas"]},
-                {"nombre": "sentinela ON", "valor": on["llamadas"]},
-            ], decimales=0, ordenar=False))
+            + (card_vs("Tareas resueltas", f'30 tareas · 1 repetición · glory-harness {gh_ver} vs opencode-go (V50)', gh51["pasan"], cal["pasan"], unidad="/30", max_val=30, decimales=0) if gh51 else "")
+            + (card_vs("Tokens de prompt", "prompt total (incluye caché)", gh51["tokens_prompt"], cal["tokens_prompt"], decimales=0) if gh51 else "")
+            + (card_vs("Tokens de completion", "salida + reasoning", gh51["tokens_complecion"], cal["tokens_complecion"], decimales=0) if gh51 else "")
+            + (card_vs("Ratio de caché", "tokens de prompt servidos desde caché", gh51["cache_ratio"] * 100, cal["cache_ratio"] * 100, unidad="%", max_val=100, decimales=1) if gh51 else "")
+            + (card_vs("Llamadas al LLM", "total", gh51["llamadas"], cal["llamadas"], decimales=0) if gh51 else "")
+            + (card_vs("Tiempo total", "suma de las 30 tareas (s)", gh51.get("tiempo_s"), cal.get("tiempo_s"), unidad="s", decimales=1) if gh51 else "")
             + "</div>"
-            + ab_v42_html
         )
 
     html_doc = f"""<!doctype html>
@@ -440,6 +491,8 @@ code {{ font-size: 12px; }}
 {bench_barras}
 
 {bench_v2_html}
+
+{ab_html}
 
 <h2 style="font-size:18px;margin:28px 0 12px">Confianza y hill-climbability (jcode)</h2>
 <div class="grid">
