@@ -34,7 +34,7 @@ pub(crate) struct ComandoPaleta {
 /// barra de estado.
 pub(crate) const AYUDA_TUI: &str = "\
 comandos:
-  /salir   termina la sesión (también Esc/Ctrl+C)
+  /salir   termina la sesión (también Esc sin turno o Ctrl+C)
   /nuevo   reinicia la conversación (historial limpio)
   /export [archivo]  vuelca la conversación a Markdown
   /ayuda   muestra esta ayuda
@@ -42,7 +42,7 @@ atajos:
   Enter envía · Shift+Enter o Ctrl+J: nueva línea
   ↑↓ historial o moverse entre líneas · Ctrl+P paleta de comandos
   PgUp/PgDn, Ctrl+Alt+U/D o rueda: scroll · Ctrl+Alt+Y/E: 1 línea
-  Ctrl+G inicio · Ctrl+Alt+G final · Esc/Ctrl+C sale";
+  Ctrl+G inicio · Ctrl+Alt+G final · Esc interrumpe el turno (o sale) · Ctrl+C sale";
 
 /// Comandos slash que entiende el worker de la TUI (`bucle.rs`).
 pub(crate) const COMANDOS_PALETA: &[ComandoPaleta] = &[

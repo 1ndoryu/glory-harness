@@ -21,15 +21,18 @@ pub(crate) fn manejar_raton(ui: &mut UiEstado, m: crossterm::event::MouseEvent) 
     }
 }
 
-/// [059A-S3] Maneja una tecla de la TUI. `Esc`/`Ctrl+C` cortan (fin de
-/// sesión); `Enter` envía el texto pendiente por `.await` (no `blocking_send`:
-/// esto se ejecuta dentro del runtime y bloqueando paniquea — bug real
-/// 02-09-2026). Devuelve `false` para salir del bucle.
+/// [059A-S3] Maneja una tecla de la TUI. `Esc` con un turno en curso lo
+/// interrumpe (como opencode) sin cerrar la sesión; `Esc` sin turno y
+/// `Ctrl+C` cortan (fin de sesión). `Enter` envía el texto pendiente por
+/// `.await` (no `blocking_send`: esto se ejecuta dentro del runtime y
+/// bloqueando paniquea — bug real 02-09-2026). Devuelve `false` para salir
+/// del bucle.
 pub(crate) async fn manejar_tecla(
     ui: &mut UiEstado,
     historial: &mut [String],
     historial_idx: &mut usize,
     tx_entrada: &tokio::sync::mpsc::Sender<String>,
+    tx_cancelar: &tokio::sync::mpsc::Sender<()>,
     k: crossterm::event::KeyEvent,
 ) -> bool {
     if ui.paleta_abierta {
@@ -43,7 +46,14 @@ pub(crate) async fn manejar_tecla(
         KeyCode::Right => ui.cursor = (ui.cursor + 1).min(ui.entrada.chars().count()),
         KeyCode::Home => ui.cursor = inicio_de_linea(&ui.entrada, ui.cursor),
         KeyCode::End => ui.cursor = fin_de_linea(&ui.entrada, ui.cursor),
-        KeyCode::Esc => return false,
+        KeyCode::Esc => {
+            if ui.ocupado {
+                let _ = tx_cancelar.try_send(());
+                ui.estado = "cancelando el turno…".into();
+                return true;
+            }
+            return false;
+        }
         KeyCode::Up => subir(ui, historial, historial_idx),
         KeyCode::Down => bajar(ui, historial, historial_idx),
         KeyCode::PageUp => ui.scroll_arriba(ui.alto_visible.max(1)),

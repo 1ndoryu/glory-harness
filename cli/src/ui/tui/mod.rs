@@ -54,7 +54,9 @@ pub(crate) use glory_harness_core::evento::AgenteEvento;
 pub(crate) use glory_harness_core::runtime::AgentRuntime;
 
 pub(crate) use crate::run::{construir_harness_durable, workspace_de_opciones, HarnessCli, OpcionesRun};
-pub(crate) use crate::turno::{historial_desde_persistencia, procesar_turno, TurnoResultado, UsoTurno};
+pub(crate) use crate::turno::{
+    historial_desde_persistencia, procesar_turno_cancelable, TurnoResultado, UsoTurno,
+};
 pub(crate) use crate::ui::exportar::{guardar_export, render_markdown, ItemExport};
 
 mod bloques;
@@ -65,6 +67,7 @@ mod gate;
 mod paleta;
 mod render;
 mod texto;
+mod worker;
 pub use bucle::tui;
 use texto::byte_index;
 

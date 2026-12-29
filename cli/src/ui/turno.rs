@@ -44,6 +44,9 @@ pub struct TurnoResultado {
     /// Uso acumulado del turno (tokens y llamadas al LLM), para que el REPL
     /// muestre el coste de cada turno como `run`.
     pub uso: UsoTurno,
+    /// El turno se interrumpió por la señal de cancelación (`Esc` en la TUI):
+    /// el texto puede ser parcial y no se sincroniza memoria.
+    pub cancelado: bool,
 }
 
 /// Ejecuta un turno sobre la conversación y consume el contrato `AgenteEvento`
@@ -57,6 +60,53 @@ pub async fn procesar_turno(
     conversacion_id: Uuid,
     historial: Vec<AiMessage>,
     texto: String,
+    on_evento: impl FnMut(AgenteEvento),
+) -> Result<TurnoResultado, String> {
+    procesar_turno_con_cancelacion(
+        runtime,
+        user_id,
+        conversacion_id,
+        historial,
+        texto,
+        None,
+        on_evento,
+    )
+    .await
+}
+
+/// Igual que `procesar_turno` pero con una señal de cancelación (`Esc` en la
+/// TUI): si llega un mensaje por `cancelar` (o el canal se cierra) durante el
+/// turno, se suelta el receptor de eventos — el runtime corta el stream y no
+/// sigue iterando — y se espera a que el turno termine ordenadamente. El
+/// resultado lleva `cancelado: true`.
+pub async fn procesar_turno_cancelable(
+    runtime: Arc<AgentRuntime>,
+    user_id: Uuid,
+    conversacion_id: Uuid,
+    historial: Vec<AiMessage>,
+    texto: String,
+    cancelar: &mut tokio::sync::mpsc::Receiver<()>,
+    on_evento: impl FnMut(AgenteEvento),
+) -> Result<TurnoResultado, String> {
+    procesar_turno_con_cancelacion(
+        runtime,
+        user_id,
+        conversacion_id,
+        historial,
+        texto,
+        Some(cancelar),
+        on_evento,
+    )
+    .await
+}
+
+async fn procesar_turno_con_cancelacion(
+    runtime: Arc<AgentRuntime>,
+    user_id: Uuid,
+    conversacion_id: Uuid,
+    historial: Vec<AiMessage>,
+    texto: String,
+    mut cancelar: Option<&mut tokio::sync::mpsc::Receiver<()>>,
     mut on_evento: impl FnMut(AgenteEvento),
 ) -> Result<TurnoResultado, String> {
     // Persiste la petición completa del usuario antes del turno (el resumen
@@ -87,7 +137,14 @@ pub async fn procesar_turno(
     let mut tools = Vec::new();
     let mut herramientas = Vec::new();
     let mut uso = UsoTurno::default();
-    while let Some(evento) = rx.recv().await {
+    let mut cancelado = false;
+    loop {
+        let (evento, cancelado_ahora) = siguiente_evento(&mut rx, cancelar.as_deref_mut()).await;
+        if cancelado_ahora {
+            cancelado = true;
+        }
+        let Some(evento) = evento else { break };
+        let es_done = matches!(&evento, AgenteEvento::Done { .. });
         match &evento {
             AgenteEvento::Token { texto: t } => texto_respuesta.push_str(t),
             AgenteEvento::ToolStart { tool, .. } => tools.push(tool.clone()),
@@ -115,10 +172,17 @@ pub async fn procesar_turno(
                 resumen: resumen.clone(),
                 diff: diff.clone(),
             }),
-            AgenteEvento::Done { .. } => break,
             _ => {}
         }
+        if es_done {
+            break;
+        }
         on_evento(evento);
+    }
+    if cancelado {
+        /* Soltar el receptor: `tx.is_closed()` corta el stream en curso y el
+         * bucle del runtime sale en la siguiente iteración. */
+        drop(rx);
     }
 
     match handle.await {
@@ -127,9 +191,38 @@ pub async fn procesar_turno(
             tools,
             herramientas,
             uso,
+            cancelado,
+        }),
+        /* [V60] La cancelación suave corta el stream con `Error::Cancelado`
+         * (`on_token` devolvió false al soltar el receptor): es el final
+         * esperado de un turno interrumpido por Esc, no un fallo. */
+        Ok(Err(glory_harness_core::HarnessError::Cancelado)) => Ok(TurnoResultado {
+            texto: texto_respuesta,
+            tools,
+            herramientas,
+            uso,
+            cancelado: true,
         }),
         Ok(Err(err)) => Err(err.to_string()),
         Err(err) => Err(format!("el turno abortó con pánico: {err}")),
+    }
+}
+
+/// Espera el siguiente evento del turno o la señal de cancelación. Devuelve
+/// `(evento, cancelado)`: `(None, true)` = cancelado por el usuario;
+/// `(None, false)` = el runtime cerró el canal (turno terminado).
+async fn siguiente_evento(
+    rx: &mut tokio::sync::mpsc::Receiver<AgenteEvento>,
+    cancelar: Option<&mut tokio::sync::mpsc::Receiver<()>>,
+) -> (Option<AgenteEvento>, bool) {
+    match cancelar {
+        Some(c) => {
+            tokio::select! {
+                ev = rx.recv() => (ev, false),
+                _ = c.recv() => (None, true),
+            }
+        }
+        None => (rx.recv().await, false),
     }
 }
 

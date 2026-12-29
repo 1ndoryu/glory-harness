@@ -274,8 +274,8 @@ pub(crate) fn texto_uso_barra(uso: &UsoTurno) -> Option<String> {
 /// Ayuda de teclas de la barra inferior: versión completa cuando cabe, media
 /// (≤ 120 columnas) y corta (≤ 80 columnas); por debajo de la corta se recorta
 /// con `…` para no cortar una palabra a medias en el borde.
-const AYUDA_BARRA: &str = "Enter enviar · Shift+Enter o Ctrl+J: nueva línea · Ctrl+P comandos · /ayuda · ↑↓ historial · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale";
-const AYUDA_BARRA_MEDIA: &str = "Enter enviar · Shift+Enter/Ctrl+J: línea · Ctrl+P comandos · /ayuda · PgUp/PgDn o rueda scroll · Esc/Ctrl+C sale";
+const AYUDA_BARRA: &str = "Enter enviar · Shift+Enter o Ctrl+J: nueva línea · Ctrl+P comandos · /ayuda · PgUp/PgDn o rueda scroll · Esc interrumpe/sale · Ctrl+C sale";
+const AYUDA_BARRA_MEDIA: &str = "Enter enviar · Shift+Enter/Ctrl+J: línea · Ctrl+P comandos · /ayuda · PgUp/PgDn o rueda scroll · Esc interrumpe/sale";
 const AYUDA_BARRA_CORTA: &str =
     "Enter enviar · Ctrl+J línea · Ctrl+P comandos · /ayuda · PgUp/PgDn · Esc sale";
 

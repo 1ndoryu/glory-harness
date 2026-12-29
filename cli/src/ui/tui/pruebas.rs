@@ -928,7 +928,7 @@ fn evento_usage_cache_suma_al_uso() {
 #[test]
 fn relevar_evento_mapea_usage_cache() {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    crate::tui::bucle::relevar_evento(&tx, &AgenteEvento::UsageCache { tokens_cache: 900 });
+    crate::tui::worker::relevar_evento(&tx, &AgenteEvento::UsageCache { tokens_cache: 900 });
     assert!(matches!(rx.try_recv(), Ok(EventoTui::UsoCache(900))));
 }
 
@@ -950,8 +950,8 @@ fn manejar_comando_ayuda_envia_aviso() {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let mut conv = Uuid::new_v4();
     let mut trans = Vec::new();
-    let r = crate::tui::bucle::manejar_comando_tui("/ayuda", &tx, &mut conv, &mut trans, &[], &None);
-    assert!(matches!(r, crate::tui::bucle::ComandoTui::Descartar));
+    let r = crate::tui::worker::manejar_comando_tui("/ayuda", &tx, &mut conv, &mut trans, &[], &None);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
     match rx.try_recv() {
         Ok(EventoTui::Aviso(t)) => {
             assert!(t.contains("/salir"), "ayuda: {t}");
@@ -973,7 +973,11 @@ fn ayuda_se_pinta_como_bloque_completo_en_80() {
     assert!(pantalla.contains("/export [archivo]"), "pantalla: {pantalla}");
     assert!(pantalla.contains("Ctrl+P paleta"), "pantalla: {pantalla}");
     assert!(pantalla.contains("Ctrl+G inicio"), "pantalla: {pantalla}");
-    assert!(pantalla.contains("Esc/Ctrl+C sale"), "pantalla: {pantalla}");
+    assert!(
+        pantalla.contains("Esc interrumpe el turno (o sale)"),
+        "pantalla: {pantalla}"
+    );
+    assert!(pantalla.contains("Ctrl+C sale"), "pantalla: {pantalla}");
 }
 
 #[test]
@@ -1004,8 +1008,8 @@ fn manejar_comando_nuevo_limpia_y_avisa() {
     let mut conv = Uuid::new_v4();
     let antes = conv;
     let mut trans = vec![ItemExport::usuario("hola".into())];
-    let r = crate::tui::bucle::manejar_comando_tui("/nuevo", &tx, &mut conv, &mut trans, &[], &None);
-    assert!(matches!(r, crate::tui::bucle::ComandoTui::NuevaConversacion));
+    let r = crate::tui::worker::manejar_comando_tui("/nuevo", &tx, &mut conv, &mut trans, &[], &None);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::NuevaConversacion));
     assert_ne!(conv, antes);
     assert!(trans.is_empty());
     assert!(matches!(rx.try_recv(), Ok(EventoTui::NuevaConversacion)));
@@ -1122,13 +1126,13 @@ fn barra_ayuda_cabe_en_80() {
     );
     let larga = crate::tui::render::ayuda_barra(120);
     assert!(
-        larga.contains("rueda scroll · Esc/Ctrl+C sale"),
+        larga.contains("rueda scroll · Esc interrumpe/sale"),
         "larga: {larga}"
     );
     assert!(UnicodeWidthStr::width(larga.as_str()) <= 120);
     let completa = crate::tui::render::ayuda_barra(140);
     assert!(
-        completa.contains("nueva línea") && completa.contains("↑↓ historial"),
+        completa.contains("nueva línea") && completa.contains("Ctrl+C sale"),
         "completa: {completa}"
     );
     assert!(UnicodeWidthStr::width(completa.as_str()) <= 140);
@@ -1227,9 +1231,10 @@ async fn tecla_delete_borra_adelante() {
     let mut historial: Vec<String> = Vec::new();
     let mut idx = 0;
     let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let (txc, _rxc) = tokio::sync::mpsc::channel::<()>(1);
     let k = crossterm::event::KeyEvent::new(KeyCode::Delete, KeyModifiers::NONE);
     let sigue =
-        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, k).await;
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, k).await;
     assert!(sigue);
     assert_eq!(ui.entrada, "hla");
     assert_eq!(ui.cursor, 1);
@@ -1255,12 +1260,14 @@ async fn evento_paste_inserta_en_la_entrada() {
     let mut historial: Vec<String> = Vec::new();
     let mut idx = 0;
     let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let (txc, _rxc) = tokio::sync::mpsc::channel::<()>(1);
     let sigue = crate::tui::bucle::atender_evento(
         Event::Paste("linea uno\nlinea dos".into()),
         &mut ui,
         &mut historial,
         &mut idx,
         &tx,
+        &txc,
     )
     .await;
     assert!(sigue);
@@ -1276,9 +1283,10 @@ async fn ctrl_j_inserta_salto_de_linea() {
     let mut historial: Vec<String> = Vec::new();
     let mut idx = 0;
     let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let (txc, _rxc) = tokio::sync::mpsc::channel::<()>(1);
     let k = crossterm::event::KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL);
     let sigue =
-        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, k).await;
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, k).await;
     assert!(sigue);
     assert_eq!(ui.entrada, "uno\n");
     assert_eq!(ui.cursor, 4);
@@ -1297,9 +1305,10 @@ async fn shift_enter_inserta_salto_y_enter_envia() {
     let mut historial: Vec<String> = Vec::new();
     let mut idx = 0;
     let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(2);
+    let (txc, _rxc) = tokio::sync::mpsc::channel::<()>(1);
     let k = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT);
     assert!(
-        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, k).await
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, k).await
     );
     assert_eq!(ui.entrada, "uno\n");
     for c in "dos".chars() {
@@ -1307,7 +1316,7 @@ async fn shift_enter_inserta_salto_y_enter_envia() {
     }
     let k = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
     assert!(
-        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, k).await
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, k).await
     );
     assert_eq!(ui.entrada, "");
     assert_eq!(rx.recv().await.as_deref(), Some("uno\ndos"));
@@ -1322,17 +1331,18 @@ async fn up_down_mueven_entre_lineas_y_luego_historial() {
     let mut historial: Vec<String> = vec!["previo".into()];
     let mut idx = 1;
     let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let (txc, _rxc) = tokio::sync::mpsc::channel::<()>(1);
     let up = crossterm::event::KeyEvent::new(KeyCode::Up, KeyModifiers::NONE);
-    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, up).await);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, up).await);
     assert_eq!(ui.cursor, 2, "↑ debe bajar a la fila anterior en la misma columna");
     assert_eq!(ui.entrada, "uno\ndos");
     // Otra vez arriba: ya en la primera fila → historial.
     let up = crossterm::event::KeyEvent::new(KeyCode::Up, KeyModifiers::NONE);
-    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, up).await);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, up).await);
     assert_eq!(ui.entrada, "previo");
     // Abajo en una sola línea: historial abajo (vuelve a vacío).
     let down = crossterm::event::KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
-    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, down).await);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, down).await);
     assert_eq!(ui.entrada, "");
 }
 
@@ -1344,19 +1354,62 @@ async fn home_end_van_al_inicio_y_fin_de_la_linea() {
     let mut historial: Vec<String> = Vec::new();
     let mut idx = 0;
     let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let (txc, _rxc) = tokio::sync::mpsc::channel::<()>(1);
     let home = crossterm::event::KeyEvent::new(KeyCode::Home, KeyModifiers::NONE);
-    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, home).await);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, home).await);
     assert_eq!(ui.cursor, 4);
     let end = crossterm::event::KeyEvent::new(KeyCode::End, KeyModifiers::NONE);
-    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, end).await);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, end).await);
     assert_eq!(ui.cursor, 7);
     ui.cursor = 1;
     let home = crossterm::event::KeyEvent::new(KeyCode::Home, KeyModifiers::NONE);
-    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, home).await);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, home).await);
     assert_eq!(ui.cursor, 0);
     let end = crossterm::event::KeyEvent::new(KeyCode::End, KeyModifiers::NONE);
-    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, end).await);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, end).await);
     assert_eq!(ui.cursor, 3);
+}
+
+#[tokio::test]
+async fn esc_con_turno_en_curso_cancela_sin_salir() {
+    let mut ui = UiEstado::nuevo();
+    ui.ocupado = true;
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0;
+    let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let (txc, mut rxc) = tokio::sync::mpsc::channel::<()>(1);
+    let esc = crossterm::event::KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+    let sigue =
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, esc).await;
+    assert!(sigue, "Esc con turno en curso no debe salir");
+    assert_eq!(rxc.try_recv(), Ok(()), "Esc debe enviar la señal de cancelación");
+    assert_eq!(ui.estado, "cancelando el turno…");
+}
+
+#[tokio::test]
+async fn esc_sin_turno_sale() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0;
+    let (tx, _rx) = tokio::sync::mpsc::channel::<String>(1);
+    let (txc, mut rxc) = tokio::sync::mpsc::channel::<()>(1);
+    let esc = crossterm::event::KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+    let sigue =
+        crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, esc).await;
+    assert!(!sigue, "Esc sin turno debe salir");
+    assert!(rxc.try_recv().is_err(), "sin turno no se envía cancelación");
+}
+
+#[test]
+fn fin_turno_limpia_estado_cancelando() {
+    let mut ui = UiEstado::nuevo();
+    ui.ocupado = true;
+    ui.estado = "cancelando el turno…".into();
+    let mut historial = Vec::new();
+    let mut idx = 0;
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::FinTurno);
+    assert!(!ui.ocupado);
+    assert!(ui.estado.is_empty(), "estado: {:?}", ui.estado);
 }
 
 #[test]
@@ -1383,4 +1436,144 @@ fn paleta_muestra_pie_de_teclas() {
         pantalla.contains("↑↓ mover · Enter ejecutar · Esc cerrar"),
         "pantalla: {pantalla}"
     );
+}
+
+/// Lee la petición HTTP completa (cabeceras + cuerpo según Content-Length)
+/// del mock SSE local para responder cuando el cliente ya terminó de enviar.
+async fn leer_peticion(sock: &mut tokio::net::TcpStream) {
+    use tokio::io::AsyncReadExt;
+    let mut buf = Vec::new();
+    let mut tmp = [0u8; 8192];
+    let mut total: Option<usize> = None;
+    loop {
+        let Ok(n) = sock.read(&mut tmp).await else { return };
+        if n == 0 {
+            return;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+        if total.is_none() {
+            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                let cabeceras = String::from_utf8_lossy(&buf[..pos]).to_ascii_lowercase();
+                let largo = cabeceras
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length:"))
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                total = Some(pos + 4 + largo);
+            }
+        }
+        if total.is_some_and(|t| buf.len() >= t) || buf.len() > 4 * 1024 * 1024 {
+            return;
+        }
+    }
+}
+
+/// [V60] Cancelación real de un turno en curso: con un stream LLM lento
+/// (mock SSE local), la señal de cancelación (Esc en la TUI) corta el
+/// stream, devuelve `cancelado: true` con el texto parcial y el turno
+/// termina sin esperar a que el proveedor agote los tokens.
+#[tokio::test]
+async fn cancelar_turno_en_curso_corta_el_stream_lento() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+    use tokio::io::AsyncWriteExt;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind mock SSE");
+    let addr = listener.local_addr().expect("addr mock");
+    let enviados = Arc::new(AtomicUsize::new(0));
+    let enviados_srv = Arc::clone(&enviados);
+    let servidor = tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let enviados = Arc::clone(&enviados_srv);
+            tokio::spawn(async move {
+                leer_peticion(&mut sock).await;
+                let cabecera = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+                if sock.write_all(cabecera.as_bytes()).await.is_err() {
+                    return;
+                }
+                for i in 0..40 {
+                    let ev = format!(
+                        "data: {{\"choices\":[{{\"delta\":{{\"content\":\"tok{i} \"}}}}]}}\n\n"
+                    );
+                    if sock.write_all(ev.as_bytes()).await.is_err() {
+                        break;
+                    }
+                    enviados.fetch_add(1, Ordering::SeqCst);
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                }
+            });
+        }
+    });
+
+    std::env::set_var(
+        "GLORY_URL_OPENCODE_GO",
+        format!("http://{addr}/v1/chat/completions"),
+    );
+    std::env::set_var("OPENCODE_GO_API_KEY", "test");
+    let harness = crate::construir_harness_con(
+        &OpcionesRun {
+            provider: Some("opencode-go".into()),
+            modelo: Some("hy4-flash".into()),
+            razonamiento: Some("none".into()),
+            dir: Some(std::env::temp_dir()),
+            ..OpcionesRun::default()
+        },
+        Arc::new(crate::PersistenciaMemoria::nuevo()),
+        Arc::new(crate::ProgramadorMemoria::nuevo()),
+        Uuid::new_v4(),
+    );
+    let runtime = Arc::clone(&harness.runtime);
+    let user_id = harness.user_id;
+    let (tx_cancelar, rx_cancelar) = tokio::sync::mpsc::channel::<()>(1);
+    let turno = tokio::spawn(async move {
+        let mut rx = rx_cancelar;
+        crate::procesar_turno_cancelable(
+            runtime,
+            user_id,
+            Uuid::new_v4(),
+            Vec::new(),
+            "hola".into(),
+            &mut rx,
+            |_| {},
+        )
+        .await
+    });
+
+    let espera = Instant::now();
+    while enviados.load(Ordering::SeqCst) < 2 {
+        assert!(
+            espera.elapsed() < Duration::from_secs(10),
+            "el turno no arrancó"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let inicio_cancel = Instant::now();
+    tx_cancelar.send(()).await.expect("señal de cancelación");
+    let res = tokio::time::timeout(Duration::from_secs(5), turno)
+        .await
+        .expect("el turno debe terminar tras cancelar")
+        .expect("join del turno")
+        .expect("el turno cancelado no es un error");
+    let transcurrido = inicio_cancel.elapsed();
+    assert!(res.cancelado, "el resultado debe marcar cancelado");
+    assert!(res.texto.contains("tok0"), "texto parcial: {:?}", res.texto);
+    assert!(
+        !res.texto.contains("tok39"),
+        "no debe consumir el stream completo: {:?}",
+        res.texto
+    );
+    assert!(
+        transcurrido < Duration::from_secs(3),
+        "la cancelación tardó {transcurrido:?}"
+    );
+    assert!(
+        enviados.load(Ordering::SeqCst) < 40,
+        "el stream debió cortarse antes de agotarse"
+    );
+    servidor.abort();
+    std::env::remove_var("GLORY_URL_OPENCODE_GO");
+    std::env::remove_var("OPENCODE_GO_API_KEY");
 }
