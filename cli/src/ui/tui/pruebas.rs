@@ -587,7 +587,7 @@ use crate::tui::texto::envolver_linea;
             None,
         );
         let bloque = ui.mensajes.last().unwrap();
-        let filas = filas_de_tools(&bloque.tools, 30);
+        let filas = filas_de_tools(&bloque.tools, 30, true);
         assert!(filas.len() >= 2, "vino: {}", filas.len());
         for f in &filas {
             let ancho: usize = f
@@ -690,7 +690,7 @@ fn diff_se_pinta_con_colores_y_sin_desbordar() {
         Some("@@ -1 +1 @@\n-viejo\n+nuevo\n contexto".into()),
     );
     let bloque = ui.mensajes.last().unwrap();
-    let filas = filas_de_tools(&bloque.tools, 30);
+    let filas = filas_de_tools(&bloque.tools, 30, true);
     let textos: Vec<String> = filas.iter().map(|f| f.to_string()).collect();
     assert!(textos.iter().any(|t| t.contains("-viejo")), "vino: {textos:?}");
     assert!(textos.iter().any(|t| t.contains("+nuevo")), "vino: {textos:?}");
@@ -727,7 +727,7 @@ fn tool_ok_muestra_resumen() {
     ui.tool_inicio("file_read".into());
     ui.tool_fin("file_read", true, Some("120 líneas".into()), None);
     let bloque = ui.mensajes.last().unwrap();
-    let filas = filas_de_tools(&bloque.tools, 40);
+    let filas = filas_de_tools(&bloque.tools, 40, true);
     assert!(filas[0].to_string().contains("file_read 120 líneas"));
 }
 
@@ -836,23 +836,44 @@ fn dibujar_conversacion_muestra_usuario_tool_y_diff() {
     assert!(pantalla.contains("arregla el bug"), "pantalla: {pantalla}");
     assert!(pantalla.contains("asistente"), "pantalla: {pantalla}");
     assert!(pantalla.contains("✓ file_patch src/lib.rs"), "pantalla: {pantalla}");
-    assert!(pantalla.contains("-viejo"), "pantalla: {pantalla}");
-    assert!(pantalla.contains("+nuevo"), "pantalla: {pantalla}");
+    /* [V71] Los diffs nacen plegados (`Ctrl+D` los despliega). */
+    assert!(pantalla.contains("↳ diff +1 −1 (Ctrl+D)"), "pantalla: {pantalla}");
+    assert!(!pantalla.contains("-viejo"), "plegado: {pantalla}");
+    ui.alternar_diffs();
+    terminal
+        .draw(|f| crate::tui::render::dibujar(f, &mut ui, "cabecera", ""))
+        .unwrap();
+    let buf = terminal.backend().buffer();
+    let pantalla: String = (0u16..24u16)
+        .map(|y| {
+            (0u16..80u16)
+                .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(pantalla.contains("-viejo"), "desplegado: {pantalla}");
+    assert!(pantalla.contains("+nuevo"), "desplegado: {pantalla}");
 }
 
 /// Pantalla completa de un TestBackend 80x24 como texto (una fila por línea).
 fn pantalla_80x24(ui: &mut UiEstado, estado: &str) -> String {
+    pantalla_de(ui, 80, 24, estado)
+}
+
+/// Pantalla completa de un TestBackend `ancho`x`alto` como texto.
+fn pantalla_de(ui: &mut UiEstado, ancho: u16, alto: u16, estado: &str) -> String {
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
-    let backend = TestBackend::new(80, 24);
+    let backend = TestBackend::new(ancho, alto);
     let mut terminal = Terminal::new(backend).unwrap();
     terminal
         .draw(|f| crate::tui::render::dibujar(f, ui, "cabecera", estado))
         .unwrap();
     let buf = terminal.backend().buffer();
-    (0u16..24u16)
+    (0u16..alto)
         .map(|y| {
-            (0u16..80u16)
+            (0u16..ancho)
                 .map(|x| buf.cell((x, y)).map(|c| c.symbol()).unwrap_or(" "))
                 .collect::<String>()
         })
@@ -2062,8 +2083,8 @@ fn cargar_conversacion_reemplaza_bloques_y_cabecera_usa_modelo_y_rz() {
     let mut historial: Vec<String> = Vec::new();
     let mut idx = 0usize;
     let bloques = vec![
-        Bloque { rol: Rol::Usuario, cuerpo: "hola".into(), tools: Vec::new() },
-        Bloque { rol: Rol::Asistente, cuerpo: "buenas".into(), tools: Vec::new() },
+        Bloque { rol: Rol::Usuario, cuerpo: "hola".into(), razonamiento: String::new(), tools: Vec::new() },
+        Bloque { rol: Rol::Asistente, cuerpo: "buenas".into(), razonamiento: String::new(), tools: Vec::new() },
     ];
     crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::CargarConversacion(bloques));
     assert_eq!(ui.mensajes.len(), 2);
@@ -2074,4 +2095,164 @@ fn cargar_conversacion_reemplaza_bloques_y_cabecera_usa_modelo_y_rz() {
     let texto: String = spans.iter().map(|s| s.content.as_ref()).collect();
     assert!(texto.contains("deepseek/deepseek-v4-flash · C:/ws"), "cabecera: {texto}");
     assert!(texto.contains("rz:high"), "cabecera: {texto}");
+}
+
+// ---------- [V71] TUI-3: jerarquía visual OpenCode ----------
+
+#[test]
+fn bienvenida_muestra_workspace_git_modo_modelo_y_atajos() {
+    let mut ui = UiEstado::nuevo();
+    ui.workspace = Some("C:\\ws\\glory-harness".into());
+    ui.git = Some("main".into());
+    ui.modo = "plan".into();
+    ui.modelo = Some("opencode-go/hy4-flash".into());
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains("glory-harness"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("workspace"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("main"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("PLAN"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("propone cambios"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("opencode-go/hy4-flash"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("Ctrl+R razonamiento"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("Ctrl+D diffs"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("Ctrl+B panel"), "pantalla: {pantalla}");
+}
+
+#[test]
+fn razonamiento_se_pliega_y_despliega() {
+    let mut ui = UiEstado::nuevo();
+    ui.push_asistente();
+    ui.push_razonamiento("pienso uno\npienso dos");
+    ui.push_token("respuesta");
+    let bloque = ui.mensajes.last().unwrap();
+    assert_eq!(bloque.razonamiento, "pienso uno\npienso dos");
+    let plegado: Vec<String> = crate::tui::bloques::filas_de_bloque(bloque, 60, false, false, false)
+        .iter()
+        .map(|l| l.to_string())
+        .collect();
+    assert!(
+        plegado.iter().any(|t| t.contains("↳ razonamiento · 2 líneas (Ctrl+R)")),
+        "plegado: {plegado:?}"
+    );
+    assert!(!plegado.iter().any(|t| t.contains("pienso uno")), "plegado: {plegado:?}");
+    let abierto: Vec<String> = crate::tui::bloques::filas_de_bloque(bloque, 60, false, true, false)
+        .iter()
+        .map(|l| l.to_string())
+        .collect();
+    assert!(abierto.iter().any(|t| t.contains("┊ pienso uno")), "abierto: {abierto:?}");
+    assert!(abierto.iter().any(|t| t.contains("┊ pienso dos")), "abierto: {abierto:?}");
+    for f in crate::tui::bloques::filas_de_bloque(bloque, 30, false, true, false) {
+        let ancho: usize = f
+            .spans
+            .iter()
+            .map(|s| UnicodeWidthStr::width(s.content.as_ref()))
+            .sum();
+        assert!(ancho <= 30, "fila excede ancho {ancho}: {f:?}");
+    }
+}
+
+#[test]
+fn tools_agrupadas_en_tarjeta_y_diff_plegable() {
+    let mut ui = UiEstado::nuevo();
+    ui.push_asistente();
+    ui.tool_inicio("file_read".into());
+    ui.tool_fin("file_read", true, Some("120 líneas".into()), None);
+    ui.tool_inicio("file_patch".into());
+    ui.tool_fin(
+        "file_patch",
+        true,
+        Some("1 archivo".into()),
+        Some("@@ -1 +1 @@\n-viejo\n+nuevo".into()),
+    );
+    let bloque = ui.mensajes.last().unwrap();
+    let filas = filas_de_tools(&bloque.tools, 50, false);
+    let textos: Vec<String> = filas.iter().map(|f| f.to_string()).collect();
+    assert!(textos[0].contains("┌ herramientas · 2 · 2 ✓"), "vino: {textos:?}");
+    assert!(textos[1].starts_with("  │ ✓ file_read 120 líneas"), "vino: {textos:?}");
+    assert!(textos.iter().any(|t| t.contains("↳ diff +1 −1 (Ctrl+D)")), "vino: {textos:?}");
+    assert!(!textos.iter().any(|t| t.contains("-viejo")), "plegado: {textos:?}");
+    assert!(textos.last().unwrap().contains("└ Ctrl+D ver diffs"), "vino: {textos:?}");
+    for f in &filas {
+        let ancho: usize = f
+            .spans
+            .iter()
+            .map(|s| UnicodeWidthStr::width(s.content.as_ref()))
+            .sum();
+        assert!(ancho <= 50, "fila excede ancho {ancho}: {f:?}");
+    }
+    let abierto: Vec<String> = filas_de_tools(&bloque.tools, 50, true)
+        .iter()
+        .map(|f| f.to_string())
+        .collect();
+    assert!(abierto.iter().any(|t| t.contains("-viejo")), "abierto: {abierto:?}");
+    assert!(abierto.iter().any(|t| t.contains("+nuevo")), "abierto: {abierto:?}");
+}
+
+#[test]
+fn panel_lateral_aparece_en_120_columnas_y_no_en_80() {
+    let mut ui = UiEstado::nuevo();
+    ui.workspace = Some("C:\\ws\\glory-harness".into());
+    ui.contexto_pct = Some(42.0);
+    ui.uso.sumar(1234, 56);
+    ui.registrar_archivo("cli/src/ui/tui/render.rs".into());
+    ui.push_usuario("hola".into());
+    let ancha = pantalla_de(&mut ui, 130, 30, "");
+    assert!(ancha.contains("panel · Ctrl+B"), "ancha: {ancha}");
+    assert!(ancha.contains("contexto") && ancha.contains("42%"), "ancha: {ancha}");
+    assert!(ancha.contains("archivos tocados (1)"), "ancha: {ancha}");
+    assert!(ancha.contains("render.rs"), "ancha: {ancha}");
+    let estrecha = pantalla_80x24(&mut ui, "");
+    assert!(!estrecha.contains("panel · Ctrl+B"), "estrecha: {estrecha}");
+    ui.alternar_panel();
+    let apagado = pantalla_de(&mut ui, 130, 30, "");
+    assert!(!apagado.contains("panel · Ctrl+B"), "apagado: {apagado}");
+}
+
+#[test]
+fn aplicar_evento_razonamiento_y_ruta_registra_bloque_y_archivo() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial = Vec::new();
+    let mut idx = 0;
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::EmpiezaTurno);
+    crate::tui::bucle::aplicar_evento_tui(
+        &mut ui,
+        &mut historial,
+        &mut idx,
+        EventoTui::RazonamientoTexto("primero\nsegundo".into()),
+    );
+    for _ in 0..2 {
+        crate::tui::bucle::aplicar_evento_tui(
+            &mut ui,
+            &mut historial,
+            &mut idx,
+            EventoTui::ToolInicio { tool: "file_read".into(), ruta: Some("cli/src/main.rs".into()) },
+        );
+    }
+    assert_eq!(ui.mensajes.last().unwrap().razonamiento, "primero\nsegundo");
+    assert_eq!(ui.archivos, vec!["cli/src/main.rs".to_string()]);
+}
+
+#[test]
+fn relevar_evento_razonamiento_emite_bloque_y_pensando() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    crate::tui::worker::relevar_evento(
+        &tx,
+        &AgenteEvento::Razonamiento { texto: "pensando algo\nmas".into() },
+    );
+    assert!(
+        matches!(rx.try_recv(), Ok(EventoTui::RazonamientoTexto(t)) if t.contains("pensando algo"))
+    );
+    assert!(
+        matches!(rx.try_recv(), Ok(EventoTui::Estado(e)) if e.starts_with("[pensando] pensando algo"))
+    );
+}
+
+#[test]
+fn ayuda_tui_cabe_en_16_lineas_y_78_columnas() {
+    let lineas: Vec<&str> = crate::tui::paleta::AYUDA_TUI.lines().collect();
+    assert!(lineas.len() <= 16, "líneas: {}", lineas.len());
+    for l in &lineas {
+        let ancho = UnicodeWidthStr::width(*l);
+        assert!(ancho <= 78, "línea larga ({ancho}): {l}");
+    }
 }

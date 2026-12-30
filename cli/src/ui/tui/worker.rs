@@ -378,6 +378,16 @@ async fn ejecutar_turno_tui(ctx: CtxTurnoTui<'_>) {
     let _ = tx_eventos.send(EventoTui::FinTurno);
 }
 
+/// [V71] Ruta del archivo que toca una tool (`ruta`, `archivo`, `path` o
+/// `file` en sus argumentos), para el panel lateral de archivos tocados.
+fn ruta_de_tool(argumentos: &serde_json::Value) -> Option<String> {
+    ["ruta", "archivo", "path", "file"]
+        .iter()
+        .find_map(|clave| argumentos.get(*clave).and_then(|v| v.as_str()))
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty())
+}
+
 /// Publica un evento del contrato hacia la UI desde el hilo del runtime.
 /// Canal sin límite: `send` es síncrono y nunca bloquea, así que no puede
 /// paniquear con "Cannot block the current thread from within a runtime"
@@ -394,12 +404,21 @@ pub(crate) fn relevar_evento(
         AgenteEvento::RazonamientoDelta { .. } => return,
         AgenteEvento::Razonamiento { texto } => {
             let primera = texto.lines().next().unwrap_or("").trim().to_string();
-            if primera.is_empty() {
+            if texto.trim().is_empty() {
                 return;
             }
-            EventoTui::Estado(format!("[pensando] {primera}"))
+            /* [V71] El pensamiento completo va al bloque plegable del
+             * asistente (Ctrl+R); la barra conserva el testigo [pensando]. */
+            let _ = tx.send(EventoTui::RazonamientoTexto(texto.clone()));
+            if !primera.is_empty() {
+                let _ = tx.send(EventoTui::Estado(format!("[pensando] {primera}")));
+            }
+            return;
         }
-        AgenteEvento::ToolStart { tool, .. } => EventoTui::ToolInicio { tool: tool.clone() },
+        AgenteEvento::ToolStart { tool, argumentos } => EventoTui::ToolInicio {
+            tool: tool.clone(),
+            ruta: ruta_de_tool(argumentos),
+        },
         AgenteEvento::ToolResult {
             tool,
             ok,

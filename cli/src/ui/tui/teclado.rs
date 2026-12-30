@@ -151,6 +151,24 @@ fn manejar_ctrl(ui: &mut UiEstado, c: char, alt: bool) -> bool {
         ui.abrir_paleta();
         return true;
     }
+    /* [V71] Plegado visual: Ctrl+R razonamiento, Ctrl+D diffs, Ctrl+B panel. */
+    if !alt {
+        match c {
+            'r' => {
+                ui.alternar_razonamiento();
+                return true;
+            }
+            'd' => {
+                ui.alternar_diffs();
+                return true;
+            }
+            'b' => {
+                ui.alternar_panel();
+                return true;
+            }
+            _ => {}
+        }
+    }
     if c == 'g' {
         if alt {
             ui.scroll_final();

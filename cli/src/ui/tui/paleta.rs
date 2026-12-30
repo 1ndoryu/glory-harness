@@ -93,8 +93,7 @@ comandos:
   /modo [plan|predeterminado|autonomo]  ver o cambiar (Tab alterna)
   /modelo [proveedor modelo [razonamiento]]  elegir modelo y razonamiento
   /sesiones [id]  retomar una conversación guardada
-  /plan ver · /plan aprobar|descartar  aplica o descarta (checkpoint)
-  /undo    revierte el último plan aprobado (checkpoint)
+  /plan ver · /plan aprobar|descartar · /undo  plan y checkpoint
   /export [archivo]  vuelca la conversación a Markdown
   /ayuda   muestra esta ayuda
 modos (badge y color del prompt; Tab alterna):
@@ -102,6 +101,7 @@ modos (badge y color del prompt; Tab alterna):
 atajos:
   Tab alterna el modo · Enter envía · Shift+Enter o Ctrl+J: nueva línea
   ↑↓ historial/líneas · Ctrl+P paleta · PgUp/PgDn o rueda: scroll
+  Ctrl+R razonamiento · Ctrl+D diffs · Ctrl+B panel lateral (>=120)
   Ctrl+G inicio · Ctrl+Alt+G final · Esc interrumpe (o sale) · Ctrl+C sale";
 
 /// Comandos slash que entiende el worker de la TUI (`worker.rs`), en el orden

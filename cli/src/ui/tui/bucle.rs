@@ -52,6 +52,10 @@ pub async fn tui(opciones: OpcionesRun) -> Result<(), String> {
     let git = workspace
         .as_deref()
         .and_then(|ws| glory_harness_core::prompt::info_git(&ws.to_string_lossy()));
+    /* [V71] Ruta del workspace para la bienvenida y el panel lateral. */
+    let workspace_ui = workspace
+        .as_deref()
+        .map(|p| p.to_string_lossy().into_owned());
 
     let (tx_entrada, rx_entrada) = tokio::sync::mpsc::channel::<String>(16);
     let (tx_eventos, rx_eventos) = tokio::sync::mpsc::unbounded_channel::<EventoTui>();
@@ -85,6 +89,7 @@ pub async fn tui(opciones: OpcionesRun) -> Result<(), String> {
         &cabecera,
         &modo_inicial,
         git,
+        workspace_ui,
     )
     .await;
 
@@ -123,7 +128,13 @@ pub(crate) fn aplicar_evento_tui(
             ui.estado = String::new();
         }
         EventoTui::Token(t) => ui.push_token(&t),
-        EventoTui::ToolInicio { tool } => ui.tool_inicio(tool),
+        EventoTui::RazonamientoTexto(t) => ui.push_razonamiento(&t),
+        EventoTui::ToolInicio { tool, ruta } => {
+            ui.tool_inicio(tool);
+            if let Some(r) = ruta {
+                ui.registrar_archivo(r);
+            }
+        }
         EventoTui::ToolFin {
             tool,
             ok,
@@ -196,10 +207,12 @@ pub(crate) async fn bucle_ui(
     cabecera: &str,
     modo_inicial: &str,
     git: Option<String>,
+    workspace: Option<String>,
 ) -> Result<(), String> {
     let mut ui = UiEstado::nuevo();
     ui.modo = modo_inicial.to_string();
     ui.git = git;
+    ui.workspace = workspace;
     let mut historial: Vec<String> = Vec::new();
     let mut historial_idx: usize = 0;
     /* Primer frame y repintado solo bajo cambio: antes el bucle redibujaba

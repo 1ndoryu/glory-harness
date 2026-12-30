@@ -2,7 +2,7 @@
 //! conversación, prompt, barra de estado) y paleta de comandos. Los bloques
 //! visuales viven en `bloques.rs` y la paleta en `paleta.rs`.
 
-use super::bloques::filas_de_bloque;
+use super::bloques::{filas_bienvenida, filas_de_bloque, pintar_panel};
 use super::cabecera::pintar_cabecera;
 use super::entrada::{cursor_en_filas, filas_de_entrada};
 use super::paleta::*;
@@ -23,18 +23,22 @@ pub(crate) fn sincronizar_cache(ui: &mut UiEstado, ancho: usize) -> usize {
         (true, Some(b)) if b.rol == Rol::Asistente => n - 1,
         _ => n,
     };
-    if ui.cache_filas.ancho != ancho || ui.cache_filas.incluidos != cerrados {
+    let (razon, diffs) = (ui.razonamiento_visible, ui.diffs_visibles);
+    let plegado = (ui.cache_filas.razonamiento_visible, ui.cache_filas.diffs_visibles);
+    if ui.cache_filas.ancho != ancho || ui.cache_filas.incluidos != cerrados || plegado != (razon, diffs) {
         let mut filas: Vec<Line<'static>> = Vec::new();
         for (i, msg) in ui.mensajes[..cerrados].iter().enumerate() {
             if i > 0 {
                 filas.push(Line::default());
             }
-            filas.extend(filas_de_bloque(msg, ancho, false));
+            filas.extend(filas_de_bloque(msg, ancho, false, razon, diffs));
         }
         ui.cache_filas = CacheFilas {
             ancho,
             incluidos: cerrados,
             filas,
+            razonamiento_visible: razon,
+            diffs_visibles: diffs,
         };
     }
     cerrados
@@ -53,7 +57,13 @@ pub(crate) fn filas_abiertas(ui: &UiEstado, ancho: usize) -> Vec<Line<'static>> 
         if inicio + i > 0 {
             cola.push(Line::default());
         }
-        cola.extend(filas_de_bloque(msg, ancho, es_ultimo && ui.ocupado));
+        cola.extend(filas_de_bloque(
+            msg,
+            ancho,
+            es_ultimo && ui.ocupado,
+            ui.razonamiento_visible,
+            ui.diffs_visibles,
+        ));
     }
     cola
 }
@@ -121,7 +131,7 @@ pub(crate) fn filas_visibles(
 /// Bloque de mensajes: pre-envuelve a `ancho − 2` y pinta la ventana visible
 /// (final automático o manual). Mutar `scroll_manual` para clampearlo al rango
 /// real es intencional.
-fn pintar_mensajes(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
+fn pintar_mensajes(f: &mut Frame, area: Rect, ui: &mut UiEstado, cabecera: &str) {
     // El ancho de texto = ancho del área menos el borde (2 columnas).
     let ancho_texto = area.width.saturating_sub(2).max(1) as usize;
     let alto_interior = area.height.saturating_sub(2);
@@ -132,11 +142,9 @@ fn pintar_mensajes(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
         .border_style(Style::default().fg(BORDE))
         .title(Span::styled(titulo, Style::default().fg(TENUE)));
     let filas = if visibles.is_empty() && total == 0 {
-        // Sin mensajes todavía: pinta la ayuda de arranque como única fila.
-        vec![Line::from(Span::styled(
-            "escribe un mensaje y pulsa Enter (o /ayuda).",
-            Style::default().fg(TENUE),
-        ))]
+        // [V71] Sin mensajes todavía: bienvenida con workspace, git, modo y
+        // atajos (estilo opencode).
+        filas_bienvenida(ui, ancho_texto, cabecera)
     } else {
         visibles
     };
@@ -324,7 +332,17 @@ pub(crate) fn dibujar(f: &mut Frame, ui: &mut UiEstado, cabecera: &str, estado: 
         .split(area);
 
     pintar_cabecera(f, chunks[0], ui, cabecera);
-    pintar_mensajes(f, chunks[1], ui);
+    /* [V71] Panel lateral derecho solo si está activo y hay >= 120 columnas. */
+    if ui.panel_lateral && area.width >= 120 {
+        let cuerpo = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Min(60), Constraint::Length(34)])
+            .split(chunks[1]);
+        pintar_mensajes(f, cuerpo[0], ui, cabecera);
+        pintar_panel(f, cuerpo[1], ui);
+    } else {
+        pintar_mensajes(f, chunks[1], ui, cabecera);
+    }
     pintar_prompt(f, chunks[2], ui);
     pintar_barra_estado(f, chunks[3], estado, &ui.uso);
     if ui.paleta_abierta {

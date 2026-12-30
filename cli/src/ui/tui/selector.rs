@@ -271,8 +271,18 @@ pub(crate) fn comando_sesiones(
 /// para roles distintos de `user`/`assistant` (p. ej. avisos de sistema).
 fn bloque_de_mensaje(rol: &str, contenido: &str) -> Option<(Bloque, ItemExport)> {
     let bloque = match rol {
-        "user" => Bloque { rol: Rol::Usuario, cuerpo: contenido.to_string(), tools: Vec::new() },
-        "assistant" => Bloque { rol: Rol::Asistente, cuerpo: contenido.to_string(), tools: Vec::new() },
+        "user" => Bloque {
+            rol: Rol::Usuario,
+            cuerpo: contenido.to_string(),
+            razonamiento: String::new(),
+            tools: Vec::new(),
+        },
+        "assistant" => Bloque {
+            rol: Rol::Asistente,
+            cuerpo: contenido.to_string(),
+            razonamiento: String::new(),
+            tools: Vec::new(),
+        },
         _ => return None,
     };
     let item = if rol == "user" {

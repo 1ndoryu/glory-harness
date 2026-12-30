@@ -181,7 +181,12 @@ enum EventoTui {
     /// Fragmento de texto generado por el LLM (streaming en vivo).
     Token(String),
     /// Tool en curso (se muestra inline en el bloque del asistente).
-    ToolInicio { tool: String },
+    /// [V71] `ruta` es el archivo que toca la tool (si lo trae) para el
+    /// panel lateral de archivos tocados.
+    ToolInicio { tool: String, ruta: Option<String> },
+    /// [V71] Pensamiento completo del modelo (`AgenteEvento::Razonamiento`)
+    /// para el bloque plegable del asistente (`Ctrl+R`).
+    RazonamientoTexto(String),
     /// Tool terminada (ok o error).
     ToolFin {
         tool: String,
@@ -232,6 +237,8 @@ struct Bloque {
     /// Texto completo del bloque (los tokens se acumulan aquí durante el
     /// streaming; se parte por líneas lógicas y se envuelve al renderizar).
     cuerpo: String,
+    /// [V71] Pensamiento completo del modelo (bloque plegable, Ctrl+R).
+    razonamiento: String,
     /// Tools ejecutadas dentro del bloque del asistente.
     tools: Vec<ToolLinea>,
 }
@@ -291,6 +298,17 @@ struct UiEstado {
     /// [V68] Nivel de razonamiento aplicado por `/modelo` (`rz:n` en la
     /// cabecera); `None` = default del proveedor.
     razonamiento: Option<String>,
+    /// [V71] ¿Razonamiento desplegado en los bloques del asistente? (Ctrl+R)
+    razonamiento_visible: bool,
+    /// [V71] ¿Diffs desplegados bajo cada tool? (Ctrl+D)
+    diffs_visibles: bool,
+    /// [V71] Panel lateral derecho con contexto, uso y archivos tocados
+    /// (Ctrl+B); solo se pinta con 120 columnas o más.
+    panel_lateral: bool,
+    /// [V71] Ruta del workspace para la bienvenida y el panel lateral.
+    workspace: Option<String>,
+    /// [V71] Archivos tocados por las tools en la sesión (panel lateral).
+    archivos: Vec<String>,
     /// Caché de filas pre-envueltas de los bloques **cerrados** (inmutables).
     /// [059A-S6] `a_lineas` re-envolvía TODO el historial en cada frame (~20
     /// fps): 4,8 ms/frame en release con 1.440 filas y creciendo lineal con la
@@ -311,6 +329,9 @@ struct CacheFilas {
     /// Cuántos bloques del prefijo cubren las filas.
     incluidos: usize,
     filas: Vec<Line<'static>>,
+    /// [V71] Plegado con el que se generaron las filas (Ctrl+R / Ctrl+D).
+    razonamiento_visible: bool,
+    diffs_visibles: bool,
 }
 
 

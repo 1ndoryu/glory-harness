@@ -28,10 +28,17 @@ impl UiEstado {
             aprobacion: None,
             modelo: None,
             razonamiento: None,
+            razonamiento_visible: false,
+            diffs_visibles: false,
+            panel_lateral: true,
+            workspace: None,
+            archivos: Vec::new(),
             cache_filas: CacheFilas {
                 ancho: 0,
                 incluidos: 0,
                 filas: Vec::new(),
+                razonamiento_visible: false,
+                diffs_visibles: false,
             },
         }
     }
@@ -83,6 +90,7 @@ impl UiEstado {
             rol: Rol::Usuario,
             cuerpo: texto,
             tools: Vec::new(),
+            razonamiento: String::new(),
         });
     }
 
@@ -90,11 +98,7 @@ impl UiEstado {
     /// vuelve a seguir el final; el historial de entrada (↑↓) se conserva.
     pub(super) fn reiniciar_conversacion(&mut self) {
         self.mensajes.clear();
-        self.cache_filas = CacheFilas {
-            ancho: 0,
-            incluidos: 0,
-            filas: Vec::new(),
-        };
+        self.invalidar_cache();
         self.siguiendo_final = true;
         self.scroll_manual = 0;
         self.max_scroll = 0;
@@ -105,11 +109,7 @@ impl UiEstado {
     /// invalida porque los bloques son otros).
     pub(super) fn reemplazar_conversacion(&mut self, bloques: Vec<Bloque>) {
         self.mensajes = bloques;
-        self.cache_filas = CacheFilas {
-            ancho: 0,
-            incluidos: 0,
-            filas: Vec::new(),
-        };
+        self.invalidar_cache();
         self.siguiendo_final = true;
         self.scroll_manual = 0;
         self.max_scroll = 0;
@@ -147,6 +147,7 @@ impl UiEstado {
             rol: Rol::Aviso,
             cuerpo: texto,
             tools: Vec::new(),
+            razonamiento: String::new(),
         });
     }
 
@@ -155,7 +156,10 @@ impl UiEstado {
     /// no dejar una cabecera `asistente ·` huérfana.
     pub(super) fn push_error(&mut self, texto: String) {
         if let Some(ultimo) = self.mensajes.last() {
-            if ultimo.rol == Rol::Asistente && ultimo.cuerpo.is_empty() && ultimo.tools.is_empty()
+            if ultimo.rol == Rol::Asistente
+                && ultimo.cuerpo.is_empty()
+                && ultimo.tools.is_empty()
+                && ultimo.razonamiento.is_empty()
             {
                 self.mensajes.pop();
             }
@@ -164,6 +168,7 @@ impl UiEstado {
             rol: Rol::Error,
             cuerpo: texto,
             tools: Vec::new(),
+            razonamiento: String::new(),
         });
         self.estado.clear();
     }
@@ -174,6 +179,7 @@ impl UiEstado {
             rol: Rol::Asistente,
             cuerpo: String::new(),
             tools: Vec::new(),
+            razonamiento: String::new(),
         });
     }
 
@@ -190,6 +196,7 @@ impl UiEstado {
             rol: Rol::Asistente,
             cuerpo: token.to_string(),
             tools: Vec::new(),
+            razonamiento: String::new(),
         });
     }
 
@@ -202,6 +209,7 @@ impl UiEstado {
                 rol: Rol::Asistente,
                 cuerpo: String::new(),
                 tools: Vec::new(),
+                razonamiento: String::new(),
             });
         }
         let bloque = match self.mensajes.last_mut() {
@@ -320,5 +328,66 @@ impl UiEstado {
         paleta::COMANDOS_PALETA
             .get(self.paleta_idx)
             .map(|c| c.comando)
+    }
+
+    /// [V71] Guarda el pensamiento completo del modelo en el bloque del
+    /// asistente en curso (se pinta plegado salvo `Ctrl+R`).
+    pub(super) fn push_razonamiento(&mut self, texto: &str) {
+        let texto = texto.trim();
+        if texto.is_empty() {
+            return;
+        }
+        if !matches!(self.mensajes.last(), Some(b) if b.rol == Rol::Asistente) {
+            self.push_asistente();
+        }
+        let Some(b) = self.mensajes.last_mut() else {
+            return;
+        };
+        if b.rol != Rol::Asistente {
+            return;
+        }
+        if !b.razonamiento.is_empty() {
+            b.razonamiento.push('\n');
+        }
+        b.razonamiento.push_str(texto);
+    }
+
+    /// [V71] Anota un archivo tocado por una tool (sin duplicados) para el
+    /// panel lateral.
+    pub(super) fn registrar_archivo(&mut self, ruta: String) {
+        let ruta = ruta.trim();
+        if ruta.is_empty() || self.archivos.iter().any(|a| a == ruta) {
+            return;
+        }
+        self.archivos.push(ruta.to_string());
+    }
+
+    /// [V71] `Ctrl+R`: pliega o despliega el razonamiento de los bloques.
+    pub(super) fn alternar_razonamiento(&mut self) {
+        self.razonamiento_visible = !self.razonamiento_visible;
+        self.invalidar_cache();
+    }
+
+    /// [V71] `Ctrl+D`: pliega o despliega los diffs de las tools.
+    pub(super) fn alternar_diffs(&mut self) {
+        self.diffs_visibles = !self.diffs_visibles;
+        self.invalidar_cache();
+    }
+
+    /// [V71] `Ctrl+B`: muestra u oculta el panel lateral (>= 120 columnas).
+    pub(super) fn alternar_panel(&mut self) {
+        self.panel_lateral = !self.panel_lateral;
+    }
+
+    /// [V71] Invalida la caché de filas cerradas (cambia el plegado o el
+    /// contenido de la conversación).
+    fn invalidar_cache(&mut self) {
+        self.cache_filas = CacheFilas {
+            ancho: 0,
+            incluidos: 0,
+            filas: Vec::new(),
+            razonamiento_visible: false,
+            diffs_visibles: false,
+        };
     }
 }
