@@ -199,6 +199,7 @@ pub(crate) async fn atender_evento(
 /// redibuja solo cuando algo cambió (evento del worker, tecla/ratón/pegado o
 /// redimensionado). En reposo no se repinta: CPU ~0 % (V61). Sale con
 /// `Ok(())` en `/salir` del worker, Esc sin turno o Ctrl+C.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn bucle_ui(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     mut rx_eventos: tokio::sync::mpsc::UnboundedReceiver<EventoTui>,

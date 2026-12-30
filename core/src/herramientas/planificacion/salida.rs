@@ -67,7 +67,7 @@ pub fn comprimir_salida(salida: &str, tope: usize) -> (String, bool) {
 }
 
 /// Primeras líneas que caben en `presupuesto`; si la primera no cabe, se recorta.
-fn cabecera_de<'a>(lineas: &[&'a str], presupuesto: usize) -> (Vec<String>, usize) {
+fn cabecera_de(lineas: &[&str], presupuesto: usize) -> (Vec<String>, usize) {
     let mut salida: Vec<String> = Vec::new();
     let mut usados = 0usize;
     let mut i = 0usize;
@@ -87,7 +87,7 @@ fn cabecera_de<'a>(lineas: &[&'a str], presupuesto: usize) -> (Vec<String>, usiz
 }
 
 /// Últimas líneas que caben en `presupuesto` sin bajar de `minimo`; si la última no cabe, se recorta.
-fn cola_de<'a>(lineas: &[&'a str], minimo: usize, presupuesto: usize) -> (Vec<String>, usize) {
+fn cola_de(lineas: &[&str], minimo: usize, presupuesto: usize) -> (Vec<String>, usize) {
     let mut salida: Vec<String> = Vec::new();
     let mut usados = 0usize;
     let mut j = lineas.len();
