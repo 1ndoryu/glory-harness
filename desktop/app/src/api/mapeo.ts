@@ -3,6 +3,7 @@ import type {
   MensajeVista,
   ProveedorModelo,
   Proyecto,
+  ResumenUsoSesion,
   Sesion,
   ToolVista,
 } from "./tipos";
@@ -43,12 +44,27 @@ export interface AccionCruda {
   turno_id?: string;
 }
 
+/** Uso/modelo de un turno (`ultimo_uso` de Tauri y web). */
+export interface UsoCrudo {
+  provider?: string | null;
+  modelo?: string | null;
+  tokens_prompt?: number;
+  tokens_complecion?: number;
+}
+
+/** Uso por turno (`usos_turno` de Tauri y web). */
+export interface UsoTurnoCrudo extends UsoCrudo {
+  turno_en?: string;
+}
+
 /** Respuesta de `cargar_conversacion` (Tauri) y `GET …/messages` (web). */
 export interface CargaConversacionCruda {
   id: string;
   titulo: string;
   mensajes?: MensajeCrudo[];
   acciones?: AccionCruda[];
+  ultimo_uso?: UsoCrudo | null;
+  usos_turno?: UsoTurnoCrudo[];
 }
 
 /** Repo del resumen Git de Tauri (`ResumenRepo` en `proyecto/git.rs`). */
@@ -119,6 +135,25 @@ export function aHistorial(carga: CargaConversacionCruda): {
   return {
     mensajes: (carga.mensajes ?? []).map(aMensajeVista),
     tools: (carga.acciones ?? []).map(aToolVista),
+  };
+}
+
+/** Texto no vacío o `null` (provider/modelo del backend pueden venir en blanco). */
+function textoONulo(valor: string | null | undefined): string | null {
+  return valor !== undefined && valor !== null && valor.trim() !== "" ? valor : null;
+}
+
+/** Uso y modelo del último turno → resumen restaurado al abrir sesión. */
+export function aResumenUso(carga: CargaConversacionCruda): ResumenUsoSesion {
+  const turnos = carga.usos_turno ?? [];
+  const ultimo = carga.ultimo_uso ?? turnos[turnos.length - 1] ?? null;
+  const llamadas = turnos.length > 0 ? turnos.length : ultimo === null ? 0 : 1;
+  return {
+    provider: textoONulo(ultimo?.provider),
+    modelo: textoONulo(ultimo?.modelo),
+    prompt: ultimo?.tokens_prompt ?? 0,
+    completacion: ultimo?.tokens_complecion ?? 0,
+    llamadas,
   };
 }
 

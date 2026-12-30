@@ -14,6 +14,7 @@ import type {
 import {
   aHistorial,
   aProveedoresWeb,
+  aResumenUso,
   aProyecto,
   aSesion,
   cuerpoAprobacionHttp,
@@ -176,7 +177,7 @@ async function abrirSesionH(estado: EstadoHttp, sesionId: string): Promise<Sesio
     cache !== undefined
       ? { ...cache, titulo: r.titulo }
       : { id: r.id, proyectoId: estado.activaId ?? "", titulo: r.titulo, actualizada: "" };
-  return { sesion, ...aHistorial(r) };
+  return { sesion, ...aHistorial(r), uso: aResumenUso(r) };
 }
 
 /** Rama del área activa (`GET /git/estado`); vacío si no es repo o falla. */

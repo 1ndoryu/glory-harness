@@ -9,7 +9,7 @@ import type {
   ZonaMovil,
   ZonaPanel,
 } from "../api/tipos";
-import { estadoInicial, type EstadoApp } from "./estado";
+import { estadoInicial, metaInicial, usoInicial, type EstadoApp } from "./estado";
 import { aplicarEvento, type ContextoEventos } from "./eventos";
 
 const transporte = crearTransporte();
@@ -58,6 +58,9 @@ function limpiarTurno(): void {
   setEstado("aviso", null);
   setEstado("seleccion", null);
   setEstado("selectorModeloAbierto", false);
+  setEstado("uso", usoInicial());
+  setEstado("ocupacion", null);
+  setEstado("meta", metaInicial());
 }
 
 async function cargarProveedores(sesionId: string): Promise<void> {
@@ -71,6 +74,15 @@ async function activarSesion(sesionId: string): Promise<void> {
   limpiarTurno();
   setEstado("mensajes", abierta.mensajes);
   setEstado("tools", abierta.tools);
+  setEstado("uso", {
+    prompt: abierta.uso.prompt,
+    completacion: abierta.uso.completacion,
+    cache: 0,
+    llamadas: abierta.uso.llamadas,
+  });
+  if (abierta.uso.provider !== null || abierta.uso.modelo !== null) {
+    setEstado("meta", (m) => ({ ...m, provider: abierta.uso.provider, modelo: abierta.uso.modelo }));
+  }
   setEstado("sesionActivaId", abierta.sesion.id);
   desuscribir = transporte.suscribirEventos(abierta.sesion.id, (evento) =>
     aplicarEvento(evento, contexto),

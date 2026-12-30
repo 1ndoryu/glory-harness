@@ -29,11 +29,21 @@ export interface Sesion {
   actualizada: string;
 }
 
-/** Sesión abierta con su historial persistido (mensajes y tools). */
+/** Uso y modelo del último turno de una sesión (restaurado al abrirla). */
+export interface ResumenUsoSesion {
+  provider: string | null;
+  modelo: string | null;
+  prompt: number;
+  completacion: number;
+  llamadas: number;
+}
+
+/** Sesión abierta con su historial persistido (mensajes, tools y uso). */
 export interface SesionAbierta {
   sesion: Sesion;
   mensajes: MensajeVista[];
   tools: ToolVista[];
+  uso: ResumenUsoSesion;
 }
 
 export interface UsoTokens {

@@ -46,6 +46,23 @@ export interface EstadoApp {
   paletaAbierta: boolean;
 }
 
+/** Contadores de uso en cero (estado inicial y cambio de sesión). */
+export function usoInicial(): UsoTokens {
+  return { prompt: 0, completacion: 0, cache: 0, llamadas: 0 };
+}
+
+/** Meta de sesión vacía (estado inicial y cambio de sesión). */
+export function metaInicial(): MetaVista {
+  return {
+    provider: null,
+    modelo: null,
+    ocupacion: null,
+    skills: 0,
+    herramientas: [],
+    hallazgosSentinela: 0,
+  };
+}
+
 export function estadoInicial(): EstadoApp {
   return {
     cargando: true,
@@ -58,9 +75,9 @@ export function estadoInicial(): EstadoApp {
     tools: [],
     aprobacion: null,
     aviso: null,
-    uso: { prompt: 0, completacion: 0, cache: 0, llamadas: 0 },
+    uso: usoInicial(),
     ocupacion: null,
-    meta: { provider: null, modelo: null, ocupacion: null, skills: 0, herramientas: [], hallazgosSentinela: 0 },
+    meta: metaInicial(),
     modo: "predeterminado",
     proveedores: [],
     seleccion: null,

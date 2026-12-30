@@ -164,7 +164,12 @@ function crearSesion(sala: Sala, proyectoId: string, titulo: string): Sesion {
 function abrirSesion(sesionId: string): SesionAbierta {
   const sesion = SESIONES.find((s) => s.id === sesionId);
   if (sesion === undefined) throw new Error(`sesión desconocida: ${sesionId}`);
-  return { sesion: { ...sesion }, mensajes: [], tools: [] };
+  return {
+    sesion: { ...sesion },
+    mensajes: [],
+    tools: [],
+    uso: { provider: null, modelo: null, prompt: 0, completacion: 0, llamadas: 0 },
+  };
 }
 
 export function crearTransporteMock(): TransporteApp {

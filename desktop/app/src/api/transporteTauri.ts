@@ -14,6 +14,7 @@ import type {
 import {
   aHistorial,
   aProyecto,
+  aResumenUso,
   aSesion,
   mensajeDe,
   ramaDeResumen,
@@ -125,7 +126,7 @@ async function abrirSesionT(estado: EstadoTauri, sesionId: string): Promise<Sesi
     cache !== undefined
       ? { ...cache, titulo: cargada.titulo }
       : { id: cargada.id, proyectoId: estado.activaId ?? "", titulo: cargada.titulo, actualizada: "" };
-  return { sesion, ...aHistorial(cargada) };
+  return { sesion, ...aHistorial(cargada), uso: aResumenUso(cargada) };
 }
 
 /** Rama del repo raíz del área activa; vacío si no es repo o Git falla. */
