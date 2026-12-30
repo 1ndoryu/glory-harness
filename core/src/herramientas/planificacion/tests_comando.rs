@@ -482,3 +482,69 @@ async fn fondo_duplicado_reutiliza_viva_misma_conversacion() {
         r2.contenido
     );
 }
+
+/// [V69] Runner con salida larga: la tool comprime a 4 KB con cabeza, cola y errores.
+struct EjecutorLargo;
+
+#[async_trait]
+impl EjecutorComando for EjecutorLargo {
+    async fn ejecutar(&self, comando: &str, _fondo: bool) -> Result<ResultadoEjecucionComando> {
+        Ok(resultado_largo(comando))
+    }
+    async fn ejecutar_en_vivo(
+        &self,
+        id: &str,
+        comando: &str,
+        _conversacion_id: Uuid,
+        _fondo: bool,
+        _chunks: tokio::sync::mpsc::UnboundedSender<ChunkConsola>,
+    ) -> Result<ResultadoEjecucionComando> {
+        let mut r = self.ejecutar(comando, false).await?;
+        r.id_ejecucion = id.to_string();
+        Ok(r)
+    }
+    async fn estado(&self, _id: &str) -> Result<ResultadoEjecucionComando> {
+        Err(Error::Validacion("sin estado".into()))
+    }
+    async fn matar(&self, _id: &str) -> Result<()> {
+        Ok(())
+    }
+}
+
+fn resultado_largo(comando: &str) -> ResultadoEjecucionComando {
+    let mut salida = String::from("inicio de la salida\n");
+    for i in 0..300 {
+        salida.push_str(&format!("ruido {i}\n"));
+    }
+    salida.push_str("error[E0308]: tipos incompatibles\n");
+    for i in 300..600 {
+        salida.push_str(&format!("ruido {i}\n"));
+    }
+    salida.push_str("FAILED (failures=1)\n");
+    ResultadoEjecucionComando {
+        codigo_salida: Some(1),
+        salida,
+        truncada: false,
+        fondo: false,
+        id_fondo: None,
+        comando: comando.to_string(),
+        id_ejecucion: "x".into(),
+    }
+}
+
+#[tokio::test]
+async fn v69_salida_larga_se_comprime_con_cabeza_cola_y_errores() {
+    let mock = PersistenciaMock::default();
+    let tool = ToolComando {
+        ejecutor: Arc::new(EjecutorLargo) as Arc<dyn EjecutorComando>,
+    };
+    let r = tool
+        .ejecutar(&ctx(&mock), json!({"comando": "prueba"}))
+        .await
+        .unwrap();
+    assert!(r.contenido.contains("inicio de la salida"), "{}", r.contenido);
+    assert!(r.contenido.contains("error[E0308]"), "{}", r.contenido);
+    assert!(r.contenido.contains("FAILED (failures=1)"), "{}", r.contenido);
+    assert!(r.contenido.contains("salida comprimida a 4 KB"), "{}", r.contenido);
+    assert!(r.contenido.len() < 5 * 1024, "largo {}", r.contenido.len());
+}

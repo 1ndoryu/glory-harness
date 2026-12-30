@@ -24,6 +24,7 @@ mod auditoria;
 mod cierre;
 mod estado;
 mod lote;
+mod paralelo;
 mod permisos;
 
 ///  - `estado`: tipos del turno (`EstadoTurno`, `PasoIteracion`, `PasoTool`,

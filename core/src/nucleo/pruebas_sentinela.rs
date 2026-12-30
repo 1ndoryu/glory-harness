@@ -210,3 +210,48 @@ fn v64_filtra_a_lineas_tocadas_deduplica_y_cuenta_resueltos() {
         .expect("aviso");
     assert_eq!((aviso.mostrados, aviso.resueltos), (0, 1), "{aviso:?}");
 }
+#[test]
+fn v69_error_silenciado_no_marca_aserccion_con_else_raise() {
+    let config = SentinelaConfig {
+        habilitada: true,
+        ..SentinelaConfig::default()
+    };
+    // Idioma de aserción: el `except` vacío es el caso esperado y el `else` relanza.
+    let asercion = "try:\n    crear(0)\nexcept ErrorCache:\n    pass\nelse:\n    raise AssertionError('aceptado')\n";
+    let mut turno = SentinelaTurno::default();
+    let aviso = config
+        .analizar_archivo_con("verificar.py", asercion, None, &mut turno)
+        .expect("aviso");
+    assert_eq!(aviso.mostrados, 0, "{aviso:?}");
+    // Sin `else` que relance, el `except: pass` sigue siendo un error tragado.
+    let tragado = "try:\n    crear(0)\nexcept ErrorCache:\n    pass\n";
+    let aviso = config
+        .analizar_archivo_con("modulo.py", tragado, None, &mut turno)
+        .expect("aviso");
+    assert_eq!(aviso.mostrados, 1, "{aviso:?}");
+    assert!(aviso.texto.contains("error-silenciado"), "{}", aviso.texto);
+}
+
+#[test]
+fn v69_ruta_normalizada_dedupe_y_resueltos() {
+    let config = SentinelaConfig {
+        habilitada: true,
+        ..SentinelaConfig::default()
+    };
+    let con_todo = "x = 1\n# TODO: validar\n";
+    let mut turno = SentinelaTurno::default();
+    let aviso = config
+        .analizar_archivo_con("./src/a.py", con_todo, None, &mut turno)
+        .expect("aviso");
+    assert_eq!(aviso.mostrados, 1, "{aviso:?}");
+    // Mismo archivo con otra ortografía: no repite el aviso y el contador es el mismo.
+    let aviso = config
+        .analizar_archivo_con("src\\a.py", con_todo, None, &mut turno)
+        .expect("aviso");
+    assert_eq!((aviso.mostrados, aviso.resueltos), (0, 0), "{aviso:?}");
+    // Limpio con una tercera ortografía: cuenta como resuelto.
+    let aviso = config
+        .analizar_archivo_con("src/a.py", "x = 1\n", None, &mut turno)
+        .expect("aviso");
+    assert_eq!((aviso.mostrados, aviso.resueltos), (0, 1), "{aviso:?}");
+}

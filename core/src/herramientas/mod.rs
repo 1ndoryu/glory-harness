@@ -15,4 +15,4 @@ pub mod skill;
 pub mod tool;
 
 pub use archivo::{content_search, tools_archivo};
-pub use planificacion::{comando, repo_map, tareas, todo, tools_web};
+pub use planificacion::{comando, repo_map, salida, tareas, todo, tools_web};

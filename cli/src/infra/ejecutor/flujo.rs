@@ -62,44 +62,49 @@ impl EjecutorCliente {
         let mut segmento = Vec::new();
         loop {
             segmento.clear();
-            match lector.read_until(b'\n', &mut segmento).await {
-                Ok(0) => break,
-                Ok(_) => {
-                    crudo.extend_from_slice(&segmento);
-                    let texto = String::from_utf8_lossy(&segmento);
-                    let linea = texto.trim_end_matches(['\r', '\n']);
-                    let recorte: String =
-                        linea.chars().take(LIMITE_LINEA_STREAM).collect();
-                    let recortada = recorte.len() < linea.len();
-                    let mut linea = recorte;
-                    if recortada {
-                        linea.push_str("…(línea recortada)");
-                    }
-                    // [219A-4] Sin `chunks` (consola propia: ningún turno la
-                    // emite) no hay a quién enviar, pero el anillo SÍ se
-                    // empuja: `salida` y la UI lo leen de ahí.
-                    if let Some(tx) = &chunks {
-                        // Turno cerrado o consola desacoplada: no se envía, pero
-                        // la viva sigue visible en `comando_lista` vía su anillo.
-                        let suelta = anillo
-                            .as_ref()
-                            .is_some_and(|v| v.suelta.load(Ordering::Relaxed));
-                        if !tx.is_closed() && !suelta {
-                            let reservado =
-                                presupuesto.fetch_add(linea.len(), Ordering::Relaxed);
-                            if reservado < LIMITE_STREAM_BYTES {
-                                let _ = tx.send(ChunkConsola { flujo, linea: linea.clone() });
-                            }
-                        }
-                    }
-                    if let Some(v) = &anillo {
-                        Self::empujar_anillo(v, flujo, &linea).await;
-                    }
-                }
-                Err(_) => break,
+            let leido = lector.read_until(b'\n', &mut segmento).await;
+            if !matches!(leido, Ok(n) if n > 0) {
+                break;
+            }
+            crudo.extend_from_slice(&segmento);
+            let texto = String::from_utf8_lossy(&segmento);
+            let cruda = texto.trim_end_matches(['\r', '\n']);
+            let mut linea: String = cruda.chars().take(LIMITE_LINEA_STREAM).collect();
+            if linea.len() < cruda.len() {
+                linea.push_str("…(línea recortada)");
+            }
+            Self::reenviar_si_cabe(&chunks, &anillo, &presupuesto, flujo, &linea);
+            if let Some(v) = &anillo {
+                Self::empujar_anillo(v, flujo, &linea).await;
             }
         }
         crudo
+    }
+
+    /// [V69] Reenvía una línea al turno si el canal sigue abierto y queda presupuesto de stream.
+    /// [219A-4] Sin `chunks` (consola propia: ningún turno la emite) no hay a quién enviar, pero
+    /// el anillo se empuja aparte: `salida` y la UI lo leen de ahí. Extraído de `bombear` para
+    /// bajar la anidación.
+    fn reenviar_si_cabe(
+        chunks: &Option<tokio::sync::mpsc::UnboundedSender<ChunkConsola>>,
+        anillo: &Option<Arc<ConsolaViva>>,
+        presupuesto: &AtomicUsize,
+        flujo: FlujoConsola,
+        linea: &str,
+    ) {
+        let Some(tx) = chunks else { return };
+        // Turno cerrado o consola desacoplada: no se envía, pero
+        // la viva sigue visible en `comando_lista` vía su anillo.
+        let suelta = anillo
+            .as_ref()
+            .is_some_and(|v| v.suelta.load(Ordering::Relaxed));
+        if tx.is_closed() || suelta {
+            return;
+        }
+        let reservado = presupuesto.fetch_add(linea.len(), Ordering::Relaxed);
+        if reservado < LIMITE_STREAM_BYTES {
+            let _ = tx.send(ChunkConsola { flujo, linea: linea.to_string() });
+        }
     }
 
     /// [209A-1 F2] Empuja una línea al anillo, descartando las más antiguas
@@ -128,18 +133,10 @@ impl EjecutorCliente {
     /// (`dir`, `ping`…) llega con tildes/ñ que `from_utf8_lossy` convierte
     /// en `�` (3 bytes); contar chars dejaba pasar hasta 3× el límite y
     /// rompía el contrato de 8 KB. El corte respeta borde de char.
+    /// [V69] Cabeza + cola + errores reales: el final (donde fallan tests y
+    /// compiladores) ya no se pierde en el primer corte.
     pub(super) fn truncar(salida: &[u8]) -> (String, bool) {
         let texto = String::from_utf8_lossy(salida);
-        if texto.len() <= LIMITE_SALIDA {
-            (texto.into_owned(), false)
-        } else {
-            let mut fin = LIMITE_SALIDA;
-            while !texto.is_char_boundary(fin) {
-                fin -= 1;
-            }
-            let mut cortado: String = texto[..fin].to_string();
-            cortado.push_str("\n…(salida truncada por límite del harness)");
-            (cortado, true)
-        }
+        glory_harness_core::salida::comprimir_salida(&texto, LIMITE_SALIDA)
     }
 }

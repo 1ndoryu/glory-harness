@@ -253,14 +253,27 @@ impl SentinelaTurno {
         format!("{}:{}", h.linea, h.regla)
     }
 
+    /// [V69] Clave del archivo dentro del turno: separadores `/` y sin `./` inicial. El mismo
+    /// archivo escrito como `./a/b.py` y `a\b.py` comparte contador (antes repetía el aviso y
+    /// no contaba los resueltos).
+    fn ruta_normalizada(ruta: &str) -> String {
+        let mut normal = ruta.replace('\\', "/");
+        while let Some(resto) = normal.strip_prefix("./") {
+            normal = resto.to_owned();
+        }
+        normal
+    }
+
     /// ¿Es nuevo en el turno? Lo anota si lo es.
     fn anotar(&mut self, ruta: &str, h: &Hallazgo) -> bool {
-        self.vistos.entry(ruta.to_owned()).or_default().insert(Self::clave(h))
+        let clave = Self::ruta_normalizada(ruta);
+        self.vistos.entry(clave).or_default().insert(Self::clave(h))
     }
 
     /// Hallazgos vistos antes en `ruta` que ya no están en `actuales`: se quitan y se cuentan.
     fn resolver(&mut self, ruta: &str, actuales: &[Hallazgo]) -> u32 {
-        let Some(vistos) = self.vistos.get_mut(ruta) else {
+        let clave = Self::ruta_normalizada(ruta);
+        let Some(vistos) = self.vistos.get_mut(&clave) else {
             return 0;
         };
         let ahora: HashSet<String> = actuales.iter().map(Self::clave).collect();

@@ -8,6 +8,7 @@
 
 pub mod comando;
 pub mod repo_map;
+pub mod salida;
 pub mod tareas;
 pub mod todo;
 pub mod tools_web;

@@ -67,11 +67,34 @@ fn analizar_py(ruta: &str, vista: &Vista) -> Vec<Hallazgo> {
             cuerpo.iter().all(|(_, l)| matches!(l.trim(), "pass" | "..."))
         };
         if !vacio { continue; }
+        // [V69] `try/except/else` de aserción: el `except` vacío es el caso esperado y el
+        // `else` relanza si la excepción no ocurrió. No silencia nada: comprueba que falla.
+        if else_relanza(&lineas, i, cabeza.indent) { continue; }
         let ln = cuerpo.first().map_or(ln_except, |(n, _)| *n);
         if e.en_test(ln) || apoyo::suprimida(ruta, vista, "error-silenciado", ln) { continue; }
         salida.push(Hallazgo::nuevo("error-silenciado", ruta, ln, "el `except` no deja rastro del fallo"));
     }
     salida
+}
+
+/// [V69] ¿El `try` de este `except` tiene un `else` que relanza? Es el idioma de aserción
+/// (`try: f()\nexcept Error: pass\nelse: raise AssertionError(...)`): el `pass` no esconde el
+/// fallo, lo convierte en prueba.
+fn else_relanza(lineas: &[&str], i_except: usize, indent: usize) -> bool {
+    let mut j = i_except + 1;
+    while let Some(texto) = lineas.get(j) {
+        let t = texto.trim();
+        if t.is_empty() { j += 1; continue; }
+        let ind = crate::estructura::indentacion(texto);
+        if ind > indent { j += 1; continue; }
+        if ind < indent { return false; }
+        let Some(resto) = t.strip_prefix("else") else { return false };
+        if !resto.trim_start().starts_with(':') { return false; }
+        return apoyo::cuerpo_py(lineas, j, ind)
+            .iter()
+            .any(|(_, l)| l.trim_start().starts_with("raise"));
+    }
+    false
 }
 
 #[cfg(test)]
@@ -87,6 +110,16 @@ mod pruebas {
         assert_eq!(cuenta_py("try:\n    leer()\nexcept Exception:\n    pass\n"), 1);
         assert_eq!(cuenta_py("try:\n    leer()\nexcept Exception:\n    ...\n"), 1);
         assert_eq!(cuenta_py("try:\n    leer()\nexcept Exception: pass\n"), 1);
+    }
+
+    /// [V69] El `pass` de un `try/except/else` que relanza en el `else` es una aserción, no un
+    /// error tragado: el patrón apareció en los scripts de verificación del agente (A/B V66).
+    #[test]
+    fn py_el_except_pass_de_una_aserccion_con_else_raise_calla() {
+        let asercion = "try:\n    crear(0)\nexcept ErrorCache:\n    pass\nelse:\n    raise AssertionError('aceptado')\n";
+        assert_eq!(cuenta_py(asercion), 0);
+        let sin_raise = "try:\n    crear(0)\nexcept ErrorCache:\n    pass\nelse:\n    print('ok')\n";
+        assert_eq!(cuenta_py(sin_raise), 1);
     }
 
     #[test]

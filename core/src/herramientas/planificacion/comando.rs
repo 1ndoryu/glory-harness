@@ -7,6 +7,7 @@
 use crate::bash_clasificar::{clasificar_comando, NivelRiesgo};
 use crate::error::{Error, Result};
 use crate::evento::AgenteEvento;
+use super::salida;
 use crate::ports::{ChunkConsola, EjecutorComando, ResultadoEjecucionComando};
 use crate::tool::{AgentTool, AgentToolContext, AgentToolResult};
 use async_trait::async_trait;
@@ -91,13 +92,17 @@ fn contenido_resultado(resultado: &ResultadoEjecucionComando, clave_riesgo: &str
             "[FONDO id={id}] riesgo {clave_riesgo}\nLanzado en background; NO lo relances, consulta con comando_status (id={id})."
         ),
         None => {
+            let (texto, comprimida) =
+                salida::comprimir_salida(&resultado.salida, salida::TOPE_SALIDA_AGENTE);
             let mut s = format!(
-                "código de salida: {}\nriesgo clasificado: {clave_riesgo}\n{}",
+                "código de salida: {}\nriesgo clasificado: {clave_riesgo}\n{texto}",
                 resultado
                     .codigo_salida
                     .map_or_else(|| "n/a".to_string(), |c| c.to_string()),
-                resultado.salida
             );
+            if comprimida {
+                s.push_str("\n[AVISO: salida comprimida a 4 KB (cabeza + cola + errores)]");
+            }
             if resultado.truncada {
                 s.push_str("\n[AVISO: salida truncada a 8 KB]");
             }
@@ -131,7 +136,11 @@ fn contenido_estado_fondo(id: &str, codigo: Option<i32>, salida: &str, truncada:
     let Some(c) = codigo else {
         return format!("[FONDO id={id}] en ejecución");
     };
-    let mut s = format!("[FONDO id={id}] terminado con código {c}\n{salida}");
+    let (texto, comprimida) = salida::comprimir_salida(salida, salida::TOPE_SALIDA_AGENTE);
+    let mut s = format!("[FONDO id={id}] terminado con código {c}\n{texto}");
+    if comprimida {
+        s.push_str("\n[AVISO: salida comprimida a 4 KB (cabeza + cola + errores)]");
+    }
     if truncada {
         s.push_str("\n[AVISO: salida truncada a 8 KB]");
     }
