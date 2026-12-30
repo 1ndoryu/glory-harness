@@ -1,0 +1,284 @@
+import type { TransporteApp } from "./transporteApp";
+import type {
+  AgenteEvento,
+  DecisionAprobacion,
+  ModoAgente,
+  OpcionesTurno,
+  Proyecto,
+  Sesion,
+} from "./tipos";
+import {
+  aProyecto,
+  aSesion,
+  cuerpoAprobacionHttp,
+  mensajeDe,
+  type ConversacionCruda,
+  type WorkspaceCrudo,
+} from "./mapeo";
+
+/**
+ * Adaptador REST + SSE contra `glory-harness web` (`cli/src/comandos/web/`)
+ * para controlar desde el móvil/PWA los agentes que corren en PC o VPS
+ * (24CA-1 F1).
+ *
+ * Sesión web: `GET /api/v1/session/actual` reanuda la de la cookie
+ * `gh_sesion`; si no existe, `POST /api/v1/session` crea una. El servidor
+ * sirve la app en el mismo origen (o `vite` proxya `/api`), así que la cookie
+ * `HttpOnly` viaja sola en `fetch` y en `EventSource`.
+ */
+
+interface EstadoHttp {
+  base: string;
+  sesion: string | null;
+  proyectos: Map<string, Proyecto>;
+  activaId: string | null;
+  sesiones: Map<string, Sesion>;
+  /** Último modo aplicado con `PATCH /config`; `null` = desconocido. */
+  modo: ModoAgente | null;
+  errorVisto: boolean;
+  fuentes: Set<EventSource>;
+}
+
+interface RespuestaApi {
+  ok?: boolean;
+  code?: string;
+  message?: string;
+}
+
+function normalizarBase(servidor: string): string {
+  return servidor.trim().replace(/\/+$/, "");
+}
+
+/** Tope por petición REST (los turnos corren en segundo plano en el servidor). */
+const TIEMPO_ESPERA_MS = 15_000;
+
+async function pedir<T extends RespuestaApi>(
+  estado: EstadoHttp,
+  metodo: string,
+  ruta: string,
+  cuerpo?: unknown,
+): Promise<T> {
+  const opciones: RequestInit = { method: metodo, credentials: "include" };
+  if (cuerpo !== undefined) {
+    opciones.headers = { "Content-Type": "application/json" };
+    opciones.body = JSON.stringify(cuerpo);
+  }
+  const respuesta = await fetch(`${estado.base}${ruta}`, {
+    ...opciones,
+    signal: AbortSignal.timeout(TIEMPO_ESPERA_MS),
+  });
+  const texto = await respuesta.text();
+  let datos: T;
+  try {
+    datos = JSON.parse(texto) as T;
+  } catch {
+    throw new Error(`respuesta no JSON del servidor (${respuesta.status})`);
+  }
+  if (!respuesta.ok || datos.ok === false) {
+    throw new Error(datos.message ?? `error del servidor (${respuesta.status})`);
+  }
+  return datos;
+}
+
+async function asegurarSesion(estado: EstadoHttp): Promise<string> {
+  if (estado.sesion !== null) return estado.sesion;
+  try {
+    const actual = await pedir<RespuestaApi & { session_id: string }>(
+      estado,
+      "GET",
+      "/api/v1/session/actual",
+    );
+    estado.sesion = actual.session_id;
+  } catch {
+    const nueva = await pedir<RespuestaApi & { session_id: string }>(estado, "POST", "/api/v1/session");
+    estado.sesion = nueva.session_id;
+  }
+  return estado.sesion;
+}
+
+async function pedirSesion<T extends RespuestaApi>(
+  estado: EstadoHttp,
+  metodo: string,
+  ruta: string,
+  cuerpo?: unknown,
+): Promise<T> {
+  const sesion = await asegurarSesion(estado);
+  return pedir<T>(estado, metodo, `/api/v1/session/${sesion}${ruta}`, cuerpo);
+}
+
+async function listarProyectosH(estado: EstadoHttp): Promise<Proyecto[]> {
+  const r = await pedirSesion<RespuestaApi & { workspaces: WorkspaceCrudo[]; activa: WorkspaceCrudo | null }>(
+    estado,
+    "GET",
+    "/workspaces",
+  );
+  estado.proyectos = new Map(r.workspaces.map((w) => [w.id, aProyecto(w)]));
+  estado.activaId = r.activa?.id ?? null;
+  return [...estado.proyectos.values()];
+}
+
+/** La sesión web tiene UN área activa: cambiarla antes de listar/crear/turnear. */
+async function asegurarProyectoH(estado: EstadoHttp, proyectoId: string): Promise<void> {
+  if (estado.activaId === proyectoId) return;
+  if (!estado.proyectos.has(proyectoId)) await listarProyectosH(estado);
+  const proyecto = estado.proyectos.get(proyectoId);
+  if (proyecto === undefined) throw new Error(`proyecto desconocido: ${proyectoId}`);
+  await pedirSesion(estado, "POST", "/workspace", { ruta: proyecto.ruta });
+  estado.activaId = proyectoId;
+  estado.modo = null;
+}
+
+async function listarSesionesH(estado: EstadoHttp, proyectoId: string): Promise<Sesion[]> {
+  await asegurarProyectoH(estado, proyectoId);
+  const r = await pedirSesion<RespuestaApi & { conversaciones: ConversacionCruda[] }>(
+    estado,
+    "GET",
+    "/conversations",
+  );
+  const lista = r.conversaciones
+    .filter((c) => c.archivada !== true)
+    .map((c) => aSesion(c, proyectoId));
+  for (const sesion of lista) estado.sesiones.set(sesion.id, sesion);
+  return lista;
+}
+
+async function crearSesionH(estado: EstadoHttp, proyectoId: string, titulo: string): Promise<Sesion> {
+  await asegurarProyectoH(estado, proyectoId);
+  const r = await pedirSesion<RespuestaApi & { conversacion: ConversacionCruda }>(
+    estado,
+    "POST",
+    "/conversations",
+    { titulo },
+  );
+  const sesion = aSesion(r.conversacion, proyectoId);
+  estado.sesiones.set(sesion.id, sesion);
+  return sesion;
+}
+
+async function abrirSesionH(estado: EstadoHttp, sesionId: string): Promise<Sesion> {
+  const r = await pedirSesion<RespuestaApi & { id: string; titulo: string }>(
+    estado,
+    "GET",
+    `/conversations/${encodeURIComponent(sesionId)}/messages`,
+  );
+  const cache = estado.sesiones.get(sesionId);
+  if (cache !== undefined) return { ...cache, titulo: r.titulo };
+  return { id: r.id, proyectoId: estado.activaId ?? "", titulo: r.titulo, actualizada: "" };
+}
+
+async function aplicarModoH(estado: EstadoHttp, modo: ModoAgente): Promise<void> {
+  await pedirSesion(estado, "PATCH", "/config", { modo });
+  estado.modo = modo;
+}
+
+async function enviarTurnoH(
+  estado: EstadoHttp,
+  sesionId: string,
+  texto: string,
+  opciones: OpcionesTurno,
+): Promise<string> {
+  if (estado.modo !== opciones.modo) await aplicarModoH(estado, opciones.modo);
+  estado.errorVisto = false;
+  const r = await pedirSesion<RespuestaApi & { turn_id: string }>(estado, "POST", "/turns", {
+    message: texto,
+    conversacion_id: sesionId,
+  });
+  return r.turn_id;
+}
+
+async function cancelarTurnoH(estado: EstadoHttp, turnoId: string): Promise<void> {
+  await pedirSesion(estado, "POST", `/turns/${encodeURIComponent(turnoId)}/cancel`);
+}
+
+async function responderAprobacionH(
+  estado: EstadoHttp,
+  aprobacionId: string,
+  decision: DecisionAprobacion,
+): Promise<void> {
+  await pedirSesion(
+    estado,
+    "POST",
+    `/approvals/${encodeURIComponent(aprobacionId)}`,
+    cuerpoAprobacionHttp(decision),
+  );
+}
+
+function leerEvento(ev: Event): MessageEvent<string> {
+  return ev as MessageEvent<string>;
+}
+
+function suscribirEventosH(
+  estado: EstadoHttp,
+  _sesionId: string,
+  alRecibir: (evento: AgenteEvento) => void,
+): () => void {
+  let fuente: EventSource | null = null;
+  let cancelado = false;
+  const enganchar = (es: EventSource): void => {
+    es.addEventListener("agent.event", (ev) => {
+      const evento = JSON.parse(leerEvento(ev).data) as AgenteEvento;
+      if (evento.tipo === "error") estado.errorVisto = true;
+      alRecibir(evento);
+    });
+    es.addEventListener("turn.finished", (ev) => {
+      const datos = JSON.parse(leerEvento(ev).data) as { ok: boolean; error?: string | null };
+      const error = datos.error ?? "";
+      if (!datos.ok && error.length > 0 && !estado.errorVisto) {
+        alRecibir({ tipo: "error", mensaje: error, retryable: true });
+      }
+    });
+  };
+  const abrir = async (): Promise<void> => {
+    const sesion = await asegurarSesion(estado);
+    if (cancelado) return;
+    const es = new EventSource(`${estado.base}/api/v1/session/${sesion}/events`, {
+      withCredentials: true,
+    });
+    fuente = es;
+    estado.fuentes.add(es);
+    enganchar(es);
+  };
+  void abrir().catch((error: unknown) => {
+    if (!cancelado) alRecibir({ tipo: "error", mensaje: mensajeDe(error), retryable: true });
+  });
+  return () => {
+    cancelado = true;
+    if (fuente !== null) {
+      estado.fuentes.delete(fuente);
+      fuente.close();
+      fuente = null;
+    }
+  };
+}
+
+function cerrarH(estado: EstadoHttp): void {
+  for (const fuente of estado.fuentes) fuente.close();
+  estado.fuentes.clear();
+}
+
+export function crearTransporteHttpSse(servidor: string): TransporteApp {
+  const estado: EstadoHttp = {
+    base: normalizarBase(servidor),
+    sesion: null,
+    proyectos: new Map(),
+    activaId: null,
+    sesiones: new Map(),
+    modo: null,
+    errorVisto: false,
+    fuentes: new Set(),
+  };
+  return {
+    nombre: "http-sse",
+    listarProyectos: () => listarProyectosH(estado),
+    listarSesiones: (proyectoId) => listarSesionesH(estado, proyectoId),
+    crearSesion: (proyectoId, titulo = "Nueva sesión") => crearSesionH(estado, proyectoId, titulo),
+    abrirSesion: (sesionId) => abrirSesionH(estado, sesionId),
+    enviarTurno: (sesionId, texto, opciones) => enviarTurnoH(estado, sesionId, texto, opciones),
+    cancelarTurno: (_sesionId, turnoId) => cancelarTurnoH(estado, turnoId),
+    responderAprobacion: (_sesionId, aprobacionId, decision) =>
+      responderAprobacionH(estado, aprobacionId, decision),
+    suscribirEventos: (sesionId, alRecibir) => suscribirEventosH(estado, sesionId, alRecibir),
+    cambiarModo: (_sesionId, modo) => aplicarModoH(estado, modo),
+    cerrar: () => cerrarH(estado),
+  };
+}

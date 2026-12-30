@@ -27,7 +27,9 @@ export function BarraLateral() {
                 onClick={() => void acciones.seleccionarProyecto(proyecto.id)}
               >
                 <span class="fila-nombre">{proyecto.nombre}</span>
-                <span class="fila-detalle">{proyecto.rama}</span>
+                <Show when={proyecto.rama.length > 0}>
+                  <span class="fila-detalle">{proyecto.rama}</span>
+                </Show>
               </Boton>
             )}
           </For>
