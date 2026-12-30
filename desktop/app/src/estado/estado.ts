@@ -11,6 +11,7 @@ import type {
   TareaVisible,
   ToolVista,
   UsoTokens,
+  UsoTurnoVista,
   ZonaMovil,
   ZonaPanel,
 } from "../api/tipos";
@@ -25,6 +26,8 @@ export interface EstadoApp {
   sesionActivaId: string | null;
   mensajes: MensajeVista[];
   tools: ToolVista[];
+  /** Uso y modelo persistidos por turno (pie de cada respuesta al recargar). */
+  usosTurno: UsoTurnoVista[];
   aprobacion: AprobacionVista | null;
   aviso: AvisoVista | null;
   uso: UsoTokens;
@@ -73,6 +76,7 @@ export function estadoInicial(): EstadoApp {
     sesionActivaId: null,
     mensajes: [],
     tools: [],
+    usosTurno: [],
     aprobacion: null,
     aviso: null,
     uso: usoInicial(),

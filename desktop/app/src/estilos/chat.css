@@ -93,6 +93,25 @@
   color: var(--color-texto-tenue);
 }
 
+/* Pie de uso y modelo de cada respuesta persistida */
+
+.pie-turno {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-xs);
+  max-width: var(--ancho-max-chat);
+  margin-top: calc(-1 * var(--espacio-sm));
+  padding-left: var(--espacio-xs);
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+}
+
+.pie-modelo {
+  color: var(--color-acento);
+}
+
 /* Bloques de código */
 
 .bloque-codigo {

@@ -38,12 +38,22 @@ export interface ResumenUsoSesion {
   llamadas: number;
 }
 
-/** Sesión abierta con su historial persistido (mensajes, tools y uso). */
+/** Uso y modelo persistidos de un turno (ancla del pie de cada respuesta). */
+export interface UsoTurnoVista {
+  turnoEn: string;
+  provider: string | null;
+  modelo: string | null;
+  prompt: number;
+  completacion: number;
+}
+
+/** Sesión abierta con su historial persistido (mensajes, tools, uso y usos por turno). */
 export interface SesionAbierta {
   sesion: Sesion;
   mensajes: MensajeVista[];
   tools: ToolVista[];
   uso: ResumenUsoSesion;
+  usosTurno: UsoTurnoVista[];
 }
 
 export interface UsoTokens {
@@ -197,6 +207,8 @@ export interface MensajeVista {
   texto: string;
   razonamiento: string;
   enCurso: boolean;
+  /** `creado_en` persistido; ausente en mensajes vivos de la sesión. */
+  creadoEn?: string;
 }
 
 /** Tarjeta de una tool dentro del turno visible. */
@@ -207,6 +219,8 @@ export interface ToolVista {
   resumen: string;
   diff: string;
   argumentos: string;
+  /** `turno_en` persistido; ausente en tools vivas de la sesión. */
+  turnoEn?: string;
 }
 
 /** Aprobación inline pendiente de respuesta (`y`/`a`/`n`). */

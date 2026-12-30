@@ -49,6 +49,7 @@ function desuscribirActual(): void {
 function limpiarTurno(): void {
   setEstado("mensajes", []);
   setEstado("tools", []);
+  setEstado("usosTurno", []);
   setEstado("aprobacion", null);
   setEstado("tareas", []);
   setEstado("consola", []);
@@ -74,6 +75,7 @@ async function activarSesion(sesionId: string): Promise<void> {
   limpiarTurno();
   setEstado("mensajes", abierta.mensajes);
   setEstado("tools", abierta.tools);
+  setEstado("usosTurno", abierta.usosTurno);
   setEstado("uso", {
     prompt: abierta.uso.prompt,
     completacion: abierta.uso.completacion,

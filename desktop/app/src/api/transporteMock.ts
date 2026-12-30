@@ -169,6 +169,7 @@ function abrirSesion(sesionId: string): SesionAbierta {
     mensajes: [],
     tools: [],
     uso: { provider: null, modelo: null, prompt: 0, completacion: 0, llamadas: 0 },
+    usosTurno: [],
   };
 }
 

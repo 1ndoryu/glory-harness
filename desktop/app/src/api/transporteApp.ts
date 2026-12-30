@@ -24,7 +24,7 @@ export interface TransporteApp {
   listarProyectos(): Promise<Proyecto[]>;
   listarSesiones(proyectoId: string): Promise<Sesion[]>;
   crearSesion(proyectoId: string, titulo?: string): Promise<Sesion>;
-  /** Carga la sesión con su historial (mensajes, tools y uso del último turno). */
+  /** Carga la sesión con su historial (mensajes, tools, uso y usos por turno). */
   abrirSesion(sesionId: string): Promise<SesionAbierta>;
   /** Rama Git del proyecto activo; cadena vacía si no es repo o falla. */
   ramaActiva(): Promise<string>;

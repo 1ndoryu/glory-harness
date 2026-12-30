@@ -6,6 +6,7 @@ import type {
   ResumenUsoSesion,
   Sesion,
   ToolVista,
+  UsoTurnoVista,
 } from "./tipos";
 
 /**
@@ -32,6 +33,8 @@ export interface MensajeCrudo {
   id: string;
   rol: string;
   contenido: string;
+  /** `creado_en` ISO del mensaje (ancla de tools y pies al recargar). */
+  creado_en?: string;
 }
 
 /** Acción (tool) recuperada de la conversación (`AccionRecuperada`). */
@@ -41,6 +44,8 @@ export interface AccionCruda {
   resumen: string;
   argumentos_json?: string | null;
   diff?: string | null;
+  /** `creado_en` del turno al que pertenece la acción. */
+  turno_en?: string;
   turno_id?: string;
 }
 
@@ -112,6 +117,7 @@ export function aMensajeVista(mensaje: MensajeCrudo): MensajeVista {
     texto: mensaje.contenido,
     razonamiento: "",
     enCurso: false,
+    creadoEn: mensaje.creado_en,
   };
 }
 
@@ -124,17 +130,39 @@ export function aToolVista(accion: AccionCruda, indice: number): ToolVista {
     resumen: accion.resumen,
     diff: accion.diff ?? "",
     argumentos: accion.argumentos_json ?? "",
+    turnoEn: accion.turno_en,
   };
 }
 
-/** Historial crudo (Tauri o web) → mensajes y tools visibles al abrir sesión. */
+/** Uso persistido de un turno → uso visible (vacíos del backend → `null`). */
+export function aUsoTurnoVista(uso: UsoTurnoCrudo): UsoTurnoVista {
+  return {
+    turnoEn: uso.turno_en ?? "",
+    provider: textoONulo(uso.provider),
+    modelo: textoONulo(uso.modelo),
+    prompt: uso.tokens_prompt ?? 0,
+    completacion: uso.tokens_complecion ?? 0,
+  };
+}
+
+/** Historial crudo (Tauri o web) → mensajes, tools y usos por turno. */
 export function aHistorial(carga: CargaConversacionCruda): {
   mensajes: MensajeVista[];
   tools: ToolVista[];
+  usosTurno: UsoTurnoVista[];
 } {
+  const mensajes = (carga.mensajes ?? []).map(aMensajeVista);
+  const usosTurno = (carga.usos_turno ?? []).map(aUsoTurnoVista);
+  // Backend antiguo sin `usos_turno`: el `ultimo_uso` se ancla a la última
+  // respuesta persistida para que su pie conserve tokens y modelo.
+  if (carga.usos_turno === undefined && carga.ultimo_uso !== undefined && carga.ultimo_uso !== null) {
+    const ultima = [...mensajes].reverse().find((m) => m.rol === "agente" && m.creadoEn !== undefined);
+    usosTurno.push(aUsoTurnoVista({ ...carga.ultimo_uso, turno_en: ultima?.creadoEn ?? "" }));
+  }
   return {
-    mensajes: (carga.mensajes ?? []).map(aMensajeVista),
+    mensajes,
     tools: (carga.acciones ?? []).map(aToolVista),
+    usosTurno,
   };
 }
 
