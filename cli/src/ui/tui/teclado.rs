@@ -35,6 +35,14 @@ pub(crate) async fn manejar_tecla(
     tx_cancelar: &tokio::sync::mpsc::Sender<()>,
     k: crossterm::event::KeyEvent,
 ) -> bool {
+    /* [V68] Popups primero: selector emergente (`/modelo`, `/sesiones`) y
+     * tarjeta de aprobación tienen prioridad sobre la entrada y la paleta. */
+    if ui.selector.is_some() {
+        return manejar_tecla_selector(ui, tx_entrada, k).await;
+    }
+    if ui.aprobacion.is_some() {
+        return manejar_tecla_aprobacion(ui, tx_entrada, k).await;
+    }
     if ui.paleta_abierta {
         return manejar_tecla_paleta(ui, tx_entrada, k).await;
     }
@@ -183,6 +191,54 @@ async fn manejar_tecla_paleta(
         KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => return false,
         _ => {}
     }
+    true
+}
+
+/// [V68] Teclas con un selector emergente abierto (`/modelo`, `/sesiones`):
+/// `↑↓` mueven, `Enter` reenvía el comando de la opción activa y `Esc` cierra
+/// sin ejecutar nada. `Ctrl+C` sale.
+async fn manejar_tecla_selector(
+    ui: &mut UiEstado,
+    tx_entrada: &tokio::sync::mpsc::Sender<String>,
+    k: crossterm::event::KeyEvent,
+) -> bool {
+    match k.code {
+        KeyCode::Esc => ui.cerrar_selector(),
+        KeyCode::Up => ui.selector_arriba(),
+        KeyCode::Down => ui.selector_abajo(),
+        KeyCode::Enter => {
+            if let Some(cmd) = ui.comando_selector_actual() {
+                ui.cerrar_selector();
+                let _ = tx_entrada.send(cmd).await;
+            }
+        }
+        KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => return false,
+        _ => {}
+    }
+    true
+}
+
+/// [V68] Teclas con la tarjeta de aprobación visible: `y` permite una vez,
+/// `a` permite siempre en la sesión, `n` rechaza y `Esc` cancela la espera
+/// (la petición sigue pendiente). Otras teclas se ignoran.
+async fn manejar_tecla_aprobacion(
+    ui: &mut UiEstado,
+    tx_entrada: &tokio::sync::mpsc::Sender<String>,
+    k: crossterm::event::KeyEvent,
+) -> bool {
+    let decision = match k.code {
+        KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => return false,
+        KeyCode::Esc => super::gate::CANCELAR_APROBACION,
+        KeyCode::Char('y') | KeyCode::Char('Y') => "y",
+        KeyCode::Char('a') | KeyCode::Char('A') => "siempre",
+        KeyCode::Char('n') | KeyCode::Char('N') => "n",
+        _ => return true,
+    };
+    ui.aprobacion = None;
+    if decision == super::gate::CANCELAR_APROBACION {
+        ui.estado = "aprobación cancelada — la petición sigue pendiente".to_string();
+    }
+    let _ = tx_entrada.send(decision.to_string()).await;
     true
 }
 

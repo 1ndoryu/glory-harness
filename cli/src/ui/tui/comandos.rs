@@ -18,6 +18,9 @@ pub(crate) struct SesionTui {
     pub modo: String,
     /// Checkpoints de la sesión para `/undo` (mismo store que el REPL).
     pub historial: HistorialCompartido,
+    /// [V68] `/modelo` cambió proveedor/modelo/razonamiento: el worker
+    /// descarta el harness perezoso y lo reconstruye con las opciones nuevas.
+    pub reconstruir_harness: bool,
 }
 
 impl SesionTui {
@@ -27,6 +30,7 @@ impl SesionTui {
             transcripcion: Vec::new(),
             modo,
             historial: historial_compartido(),
+            reconstruir_harness: false,
         }
     }
 }

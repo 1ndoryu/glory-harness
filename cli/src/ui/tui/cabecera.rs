@@ -15,9 +15,21 @@ const RESERVA_INDICADOR: usize = 3;
 const MIN_CABECERA: usize = 10;
 
 /// Spans de la cabecera para un ancho dado (puro: lo cubren los tests).
-/// Orden: `gh`, badge del modo, `modelo · ruta` (acortada), rama git, `%` de
-/// contexto y el indicador `▍` si el worker está ocupado.
+/// Orden: `gh`, badge del modo, `modelo · ruta` (acortada), rama git, `rz`
+/// (si `/modelo` fijó razonamiento), `%` de contexto y el indicador `▍` si
+/// el worker está ocupado.
 pub(crate) fn spans_cabecera(ui: &UiEstado, cabecera: &str, ancho: usize) -> Vec<Span<'static>> {
+    /* [V68] `/modelo` sustituye el prefijo `modelo` de `modelo · ruta`; la
+     * ruta (y el resto de la cabecera) se conserva tal cual. */
+    let con_modelo = ui.modelo.as_ref().map(|modelo| {
+        let ruta = cabecera.split_once(" · ").map(|(_, r)| r).unwrap_or("");
+        if ruta.is_empty() {
+            modelo.clone()
+        } else {
+            format!("{modelo} · {ruta}")
+        }
+    });
+    let cabecera = con_modelo.as_deref().unwrap_or(cabecera);
     let etiqueta = etiqueta_modo(&ui.modo);
     // `gh` (2) + espacio (1) + ` ETIQUETA ` (ancho + 2) + espacio (1).
     let fijo = 6 + UnicodeWidthStr::width(etiqueta);
@@ -45,6 +57,11 @@ pub(crate) fn spans_cabecera(ui: &UiEstado, cabecera: &str, ancho: usize) -> Vec
         let texto = format!("git:{rama}");
         ancho_piezas += 2 + UnicodeWidthStr::width(texto.as_str());
         piezas.push((texto, INFO));
+    }
+    if let Some(nivel) = &ui.razonamiento {
+        let texto = format!("rz:{nivel}");
+        ancho_piezas += 2 + UnicodeWidthStr::width(texto.as_str());
+        piezas.push((texto, TENUE));
     }
     if let Some(pct) = ui.contexto_pct {
         let texto = format!("ctx {:.0}%", pct);

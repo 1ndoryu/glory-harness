@@ -67,7 +67,9 @@ mod entrada;
 mod estado;
 mod gate;
 mod paleta;
+mod popups;
 mod render;
+mod selector;
 mod teclado;
 mod texto;
 mod worker;
@@ -151,6 +153,25 @@ struct ToolLinea {
     diff: Option<String>,
 }
 
+/// [V68] Opción de un selector emergente (`/modelo`, `/sesiones`): la UI la
+/// pinta y, al elegirla, reenvía `comando` al worker como si se hubiera
+/// tecleado (mismo camino que la paleta).
+#[derive(Debug, Clone)]
+struct OpcionSelector {
+    etiqueta: String,
+    detalle: String,
+    comando: String,
+}
+
+/// [V68] Selector emergente dirigido por el worker: `↑↓` mueven, `Enter`
+/// envía el comando de la opción activa, `Esc` cierra sin ejecutar.
+#[derive(Debug)]
+struct SelectorTui {
+    titulo: String,
+    opciones: Vec<OpcionSelector>,
+    idx: usize,
+}
+
 /// Eventos del worker del turno hacia la UI. Canal sin límite.
 enum EventoTui {
     /// Eco del texto que el usuario envió (se pinta como bloque del usuario).
@@ -186,6 +207,18 @@ enum EventoTui {
     Aviso(String),
     /// `/nuevo`: vacía la conversación visible y vuelve al final.
     NuevaConversacion,
+    /// [V68] Abre un selector emergente (`/modelo`, `/sesiones`).
+    Selector(SelectorTui),
+    /// [V68] Petición de aprobación pendiente: la UI pinta la tarjeta
+    /// interactiva (`y` una vez, `a` sesión, `n` rechazar, `Esc` cancelar).
+    Aprobacion(glory_harness_core::aprobacion::PeticionAprobacion),
+    /// [V68] `/sesiones <id>`: sustituye la conversación visible por la
+    /// cargada de SQLite.
+    CargarConversacion(Vec<Bloque>),
+    /// [V68] `/modelo`: proveedor y modelo elegidos (cabecera).
+    Modelo(String, String),
+    /// [V68] `/modelo … razonamiento`: nivel elegido (`None` = default).
+    Razonamiento(Option<String>),
     /// El turno terminó (cierra el bloque del asistente y libera el estado).
     FinTurno,
     /// El worker terminó la sesión (comando `/salir` o canal cerrado).
@@ -246,6 +279,18 @@ struct UiEstado {
     /// [V63] Ocupación de la ventana de contexto (%) que reporta el runtime
     /// en cada llamada (`DesgloseContexto`); `None` hasta la primera.
     contexto_pct: Option<f32>,
+    /// [V68] Selector emergente abierto (`/modelo`, `/sesiones`); tiene
+    /// prioridad de teclado sobre la entrada y la paleta.
+    selector: Option<SelectorTui>,
+    /// [V68] Tarjeta de aprobación visible: la UI espera `y`/`a`/`n`/`Esc`
+    /// mientras el gate del worker está bloqueado en `rx_entrada`.
+    aprobacion: Option<glory_harness_core::aprobacion::PeticionAprobacion>,
+    /// [V68] `proveedor/modelo` aplicado por `/modelo`: la cabecera sustituye
+    /// el prefijo `modelo` de la cabecera base.
+    modelo: Option<String>,
+    /// [V68] Nivel de razonamiento aplicado por `/modelo` (`rz:n` en la
+    /// cabecera); `None` = default del proveedor.
+    razonamiento: Option<String>,
     /// Caché de filas pre-envueltas de los bloques **cerrados** (inmutables).
     /// [059A-S6] `a_lineas` re-envolvía TODO el historial en cada frame (~20
     /// fps): 4,8 ms/frame en release con 1.440 filas y creciendo lineal con la

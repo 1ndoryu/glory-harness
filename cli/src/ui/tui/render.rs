@@ -6,6 +6,7 @@ use super::bloques::filas_de_bloque;
 use super::cabecera::pintar_cabecera;
 use super::entrada::{cursor_en_filas, filas_de_entrada};
 use super::paleta::*;
+use super::popups::{pintar_aprobacion, pintar_paleta, pintar_selector};
 use super::texto::recortar_ancho;
 use super::*;
 
@@ -222,9 +223,9 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
     };
     f.render_widget(Paragraph::new(lineas), interior);
     // Cursor en la fila/columna del carácter (sin sumar otra vez el prefijo
-    // `> `, que ya ocupa 2 columnas del área interior). Con la paleta abierta
-    // no se sitúa (ratatui lo oculta): el foco está en el popup.
-    if !ui.paleta_abierta {
+    // `> `, que ya ocupa 2 columnas del área interior). Con un popup abierto
+    // (paleta, selector o aprobación) no se sitúa: el foco está en el popup.
+    if !ui.paleta_abierta && ui.selector.is_none() && ui.aprobacion.is_none() {
         let max_x = area.x + area.width.saturating_sub(2);
         let x = (area.x + 3 + col_cursor as u16).min(max_x);
         let y = area.y + 1 + (fila_cursor - scroll) as u16;
@@ -300,59 +301,10 @@ fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str, uso: &UsoTurno) 
     f.render_widget(Paragraph::new(barra), area);
 }
 
-/// Paleta de comandos (`Ctrl+P`) centrada sobre la conversación, con pie de
-/// teclas para navegarla.
-fn pintar_paleta(f: &mut Frame, area: Rect, ui: &UiEstado) {
-    let ancho = area.width.clamp(20, 64);
-    let alto = (COMANDOS_PALETA.len() as u16 + 3).min(area.height);
-    let x = area.x + area.width.saturating_sub(ancho) / 2;
-    let y = area.y + area.height.saturating_sub(alto) / 2;
-    let popup = Rect {
-        x,
-        y,
-        width: ancho,
-        height: alto,
-    };
-    f.render_widget(Clear, popup);
-    let bloque = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(BORDE_ACTIVO))
-        .style(Style::default().bg(PANEL))
-        .title(Span::styled(
-            " comandos ",
-            Style::default()
-                .fg(PRIMARIO)
-                .add_modifier(Modifier::BOLD),
-        ));
-    let mut filas = Vec::new();
-    for (i, cmd) in COMANDOS_PALETA.iter().enumerate() {
-        let estilo = if i == ui.paleta_idx {
-            Style::default()
-                .fg(FONDO)
-                .bg(PRIMARIO)
-                .add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(TEXTO).bg(PANEL)
-        };
-        filas.push(Line::from(Span::styled(
-            format!(" {:<16} {}", cmd.etiqueta, cmd.descripcion),
-            estilo,
-        )));
-    }
-    let pie = recortar_ancho(
-        " ↑↓ mover · Enter ejecutar · Esc cerrar",
-        ancho.saturating_sub(2) as usize,
-    );
-    filas.push(Line::from(Span::styled(
-        pie,
-        Style::default().fg(TENUE).bg(PANEL),
-    )));
-    f.render_widget(Paragraph::new(filas).block(bloque), popup);
-}
-
 /// Redibuja la pantalla completa de la TUI. Fondo uniforme primero (para que el
 /// color por defecto de la terminal no se vea en los huecos, en Windows a veces
-/// pinta azul); luego cabecera, mensajes, prompt, barra de estado y paleta.
+/// pinta azul); luego cabecera, mensajes, prompt, barra de estado y popups
+/// (paleta, selector emergente y tarjeta de aprobación).
 pub(crate) fn dibujar(f: &mut Frame, ui: &mut UiEstado, cabecera: &str, estado: &str) {
     let area = f.area();
     f.render_widget(
@@ -377,5 +329,11 @@ pub(crate) fn dibujar(f: &mut Frame, ui: &mut UiEstado, cabecera: &str, estado: 
     pintar_barra_estado(f, chunks[3], estado, &ui.uso);
     if ui.paleta_abierta {
         pintar_paleta(f, area, ui);
+    }
+    if ui.selector.is_some() {
+        pintar_selector(f, area, ui);
+    }
+    if ui.aprobacion.is_some() {
+        pintar_aprobacion(f, area, ui);
     }
 }

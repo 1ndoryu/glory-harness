@@ -138,6 +138,11 @@ pub(crate) fn aplicar_evento_tui(
         EventoTui::Contexto(pct) => ui.contexto_pct = Some(pct),
         EventoTui::Aviso(t) => ui.push_aviso(t),
         EventoTui::NuevaConversacion => ui.reiniciar_conversacion(),
+        EventoTui::Selector(s) => ui.selector = Some(s),
+        EventoTui::Aprobacion(p) => ui.aprobacion = Some(p),
+        EventoTui::CargarConversacion(bloques) => ui.reemplazar_conversacion(bloques),
+        EventoTui::Modelo(prov, modelo) => ui.modelo = Some(format!("{prov}/{modelo}")),
+        EventoTui::Razonamiento(nivel) => ui.razonamiento = nivel,
         EventoTui::FinTurno => {
             ui.ocupado = false;
             /* El aviso de razonamiento y el de cancelación son transitorios

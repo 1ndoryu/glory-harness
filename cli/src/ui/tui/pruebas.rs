@@ -1832,3 +1832,246 @@ fn undo_sin_checkpoint_avisa_sin_error() {
     assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
     assert!(matches!(rx.try_recv(), Ok(EventoTui::Aviso(t)) if t.contains("no hay checkpoint")));
 }
+
+/// [V68] InfoConversacion mínima para probar el selector de `/sesiones`.
+fn conversacion_info(id: Uuid, titulo: &str, archivada: bool) -> crate::InfoConversacion {
+    let ahora = chrono::Utc::now();
+    crate::InfoConversacion {
+        id,
+        titulo: titulo.to_string(),
+        archivada,
+        creada_en: ahora,
+        actualizada_en: ahora,
+        workspace_id: None,
+        workspace_nombre: None,
+    }
+}
+
+#[test]
+fn selector_modelos_incluye_catalogo_y_marca_actual() {
+    let opciones = OpcionesRun::default();
+    let sel = crate::tui::selector::selector_modelos(&opciones);
+    assert_eq!(sel.titulo, "modelo");
+    assert!(sel.opciones.len() >= 5, "catálogo: {}", sel.opciones.len());
+    let activa = &sel.opciones[sel.idx];
+    assert_eq!(activa.etiqueta, "opencode-go/hy4-flash");
+    assert_eq!(activa.detalle, "actual");
+    assert!(sel.opciones.iter().all(|o| o.comando.starts_with("/modelo ")));
+    assert!(sel.opciones.iter().all(|o| !o.comando.contains("glory")));
+}
+
+#[test]
+fn selector_razonamiento_marca_actual_y_default() {
+    let sel = crate::tui::selector::selector_razonamiento(Some("medium"));
+    assert_eq!(sel.opciones[sel.idx].etiqueta, "medium");
+    assert_eq!(sel.opciones.last().map(|o| o.etiqueta.as_str()), Some("default"));
+    let por_defecto = crate::tui::selector::selector_razonamiento(None);
+    assert_eq!(por_defecto.opciones[por_defecto.idx].etiqueta, "default");
+}
+
+#[test]
+fn comando_modelo_aplica_y_pide_razonamiento() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut sesion = crate::tui::comandos::SesionTui::nueva("predeterminado".into());
+    let mut opciones = OpcionesRun::default();
+    let mut ctx = ctx_comando(&tx, &mut sesion, &mut opciones, &None);
+    let r = crate::tui::worker::manejar_comando_tui("/modelo deepseek deepseek-v4-flash", &mut ctx);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
+    assert!(sesion.reconstruir_harness);
+    assert_eq!(opciones.provider.as_deref(), Some("deepseek"));
+    assert_eq!(opciones.modelo.as_deref(), Some("deepseek-v4-flash"));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Modelo(p, m)) if p == "deepseek" && m == "deepseek-v4-flash"));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Estado(e)) if e.contains("modelo: deepseek/deepseek-v4-flash")));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Selector(s)) if s.titulo == "razonamiento"));
+}
+
+#[test]
+fn comando_modelo_razonamiento_actualiza_opciones() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut sesion = crate::tui::comandos::SesionTui::nueva("predeterminado".into());
+    let mut opciones = OpcionesRun::default();
+    let mut ctx = ctx_comando(&tx, &mut sesion, &mut opciones, &None);
+    let r = crate::tui::worker::manejar_comando_tui("/modelo razonamiento high", &mut ctx);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
+    assert_eq!(opciones.razonamiento.as_deref(), Some("high"));
+    assert!(sesion.reconstruir_harness);
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Razonamiento(Some(n))) if n == "high"));
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Estado(e)) if e.contains("razonamiento: high")));
+}
+
+#[test]
+fn comando_modelo_rechaza_modelo_fuera_del_catalogo() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut sesion = crate::tui::comandos::SesionTui::nueva("predeterminado".into());
+    let mut opciones = OpcionesRun::default();
+    let mut ctx = ctx_comando(&tx, &mut sesion, &mut opciones, &None);
+    let r = crate::tui::worker::manejar_comando_tui("/modelo nadie inventado", &mut ctx);
+    assert!(matches!(r, crate::tui::worker::ComandoTui::Descartar));
+    assert!(!sesion.reconstruir_harness);
+    assert!(opciones.provider.is_none());
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Estado(e)) if e.starts_with("✗ modelo desconocido")));
+}
+
+#[test]
+fn selector_modelo_pinta_opciones_y_navega() {
+    let mut ui = UiEstado::nuevo();
+    let opciones = OpcionesRun::default();
+    ui.selector = Some(crate::tui::selector::selector_modelos(&opciones));
+    let antes = ui.selector.as_ref().map(|s| s.idx).unwrap_or(0);
+    ui.selector_arriba();
+    assert_eq!(ui.selector.as_ref().map(|s| s.idx).unwrap_or(0), antes.saturating_sub(1));
+    ui.selector_abajo();
+    assert_eq!(ui.selector.as_ref().map(|s| s.idx).unwrap_or(0), antes);
+    assert!(ui.comando_selector_actual().map(|c| c.starts_with("/modelo ")).unwrap_or(false));
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains(" modelo "), "pantalla: {pantalla}");
+    assert!(pantalla.contains("opencode-go/hy4-flash"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("Enter elegir"), "pantalla: {pantalla}");
+}
+
+#[test]
+fn selector_de_sesiones_lista_nueva_y_marca_actual() {
+    let actual = Uuid::new_v4();
+    let otra = Uuid::new_v4();
+    let lista = vec![
+        conversacion_info(actual, "charla actual", false),
+        conversacion_info(otra, "", true),
+    ];
+    let ops = crate::tui::selector::opciones_sesiones(&lista, actual);
+    assert_eq!(ops.len(), 3);
+    assert_eq!(ops[0].comando, "/nuevo");
+    assert_eq!(ops[1].comando, format!("/sesiones {actual}"));
+    assert!(ops[1].detalle.contains("actual"));
+    assert_eq!(ops[2].etiqueta, "(sin título)");
+    assert!(ops[2].detalle.contains("archivada"));
+    let mut ui = UiEstado::nuevo();
+    ui.selector = Some(SelectorTui {
+        titulo: "sesiones".into(),
+        opciones: ops,
+        idx: 1,
+    });
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains("sesiones"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("charla actual"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("Nueva conversación"), "pantalla: {pantalla}");
+}
+
+#[test]
+fn tarjeta_aprobacion_pinta_preview_y_teclas() {
+    let mut ui = UiEstado::nuevo();
+    ui.aprobacion = Some(glory_harness_core::aprobacion::PeticionAprobacion::nueva(
+        "p1",
+        "file_write",
+        serde_json::json!({"ruta": "src/main.rs", "diff": "+hola\n-mundo"}),
+        "escritura:src/**",
+    ));
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains("permiso requerido"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("file_write"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("src/main.rs"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("+hola"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("[y]") && pantalla.contains("[a]") && pantalla.contains("[n]"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("[Esc]"), "pantalla: {pantalla}");
+}
+
+#[test]
+fn preview_aprobacion_topa_filas_y_envuelve() {
+    let largo = "x".repeat(400);
+    let args = serde_json::json!({"comando": largo});
+    let filas = crate::tui::popups::preview_aprobacion(&args, 30);
+    assert!(filas.len() <= 8, "filas: {}", filas.len());
+    assert!(filas.last().map(|f| f.starts_with('…')).unwrap_or(false), "filas: {filas:?}");
+    let vacio = crate::tui::popups::preview_aprobacion(&serde_json::json!({}), 30);
+    assert_eq!(vacio, vec!["(sin argumentos)".to_string()]);
+}
+
+#[tokio::test]
+async fn teclas_de_aprobacion_responden_y_limpian_tarjeta() {
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(4);
+    let (txc, _rxc) = tokio::sync::mpsc::channel::<()>(1);
+    let mut ui = UiEstado::nuevo();
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0usize;
+    ui.aprobacion = Some(glory_harness_core::aprobacion::PeticionAprobacion::nueva(
+        "p1",
+        "file_write",
+        serde_json::json!({}),
+        "escritura:*",
+    ));
+    let y = crossterm::event::KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, y).await);
+    assert!(ui.aprobacion.is_none());
+    assert_eq!(rx.recv().await.as_deref(), Some("y"));
+
+    ui.aprobacion = Some(glory_harness_core::aprobacion::PeticionAprobacion::nueva(
+        "p2",
+        "file_write",
+        serde_json::json!({}),
+        "escritura:*",
+    ));
+    let a = crossterm::event::KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, a).await);
+    assert_eq!(rx.recv().await.as_deref(), Some("siempre"));
+
+    ui.aprobacion = Some(glory_harness_core::aprobacion::PeticionAprobacion::nueva(
+        "p3",
+        "file_write",
+        serde_json::json!({}),
+        "escritura:*",
+    ));
+    let n = crossterm::event::KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, n).await);
+    assert_eq!(rx.recv().await.as_deref(), Some("n"));
+
+    ui.aprobacion = Some(glory_harness_core::aprobacion::PeticionAprobacion::nueva(
+        "p4",
+        "file_write",
+        serde_json::json!({}),
+        "escritura:*",
+    ));
+    let esc = crossterm::event::KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, esc).await);
+    assert!(ui.aprobacion.is_none());
+    assert_eq!(rx.recv().await.as_deref(), Some(crate::tui::gate::CANCELAR_APROBACION));
+}
+
+#[tokio::test]
+async fn teclas_de_selector_envian_comando_y_esc_cierra() {
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(4);
+    let (txc, _rxc) = tokio::sync::mpsc::channel::<()>(1);
+    let mut ui = UiEstado::nuevo();
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0usize;
+    ui.selector = Some(crate::tui::selector::selector_modelos(&OpcionesRun::default()));
+    let enter = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, enter).await);
+    assert!(ui.selector.is_none());
+    let enviado = rx.recv().await.unwrap_or_default();
+    assert_eq!(enviado, "/modelo opencode-go hy4-flash");
+
+    ui.selector = Some(crate::tui::selector::selector_razonamiento(None));
+    let esc = crossterm::event::KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+    assert!(crate::tui::teclado::manejar_tecla(&mut ui, &mut historial, &mut idx, &tx, &txc, esc).await);
+    assert!(ui.selector.is_none());
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn cargar_conversacion_reemplaza_bloques_y_cabecera_usa_modelo_y_rz() {
+    let mut ui = UiEstado::nuevo();
+    let mut historial: Vec<String> = Vec::new();
+    let mut idx = 0usize;
+    let bloques = vec![
+        Bloque { rol: Rol::Usuario, cuerpo: "hola".into(), tools: Vec::new() },
+        Bloque { rol: Rol::Asistente, cuerpo: "buenas".into(), tools: Vec::new() },
+    ];
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::CargarConversacion(bloques));
+    assert_eq!(ui.mensajes.len(), 2);
+    assert!(ui.siguiendo_final);
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::Modelo("deepseek".into(), "deepseek-v4-flash".into()));
+    crate::tui::bucle::aplicar_evento_tui(&mut ui, &mut historial, &mut idx, EventoTui::Razonamiento(Some("high".into())));
+    let spans = crate::tui::cabecera::spans_cabecera(&ui, "opencode-go/hy4-flash · C:/ws", 120);
+    let texto: String = spans.iter().map(|s| s.content.as_ref()).collect();
+    assert!(texto.contains("deepseek/deepseek-v4-flash · C:/ws"), "cabecera: {texto}");
+    assert!(texto.contains("rz:high"), "cabecera: {texto}");
+}

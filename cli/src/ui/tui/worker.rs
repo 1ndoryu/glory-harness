@@ -58,6 +58,19 @@ pub(crate) fn manejar_comando_tui(texto: &str, ctx: &mut comandos::CtxComando<'_
             comandos::comando_modo(argumento, tx, ctx.sesion, ctx.opciones);
             ComandoTui::Descartar
         }
+        /* [V68] `/modelo [proveedor modelo [razonamiento]]` y
+         * `/modelo razonamiento <nivel>`: selector o cambio directo. */
+        s if s == "/modelo" || s.starts_with("/modelo ") => {
+            let argumento = s.strip_prefix("/modelo").map(str::trim);
+            super::selector::comando_modelo(argumento, tx, ctx.sesion, ctx.opciones);
+            ComandoTui::Descartar
+        }
+        /* [V68] `/sesiones`: lista las conversaciones guardadas (el cambio
+         * `/sesiones <id>` se intercepta async en `spawn_worker`). */
+        "/sesiones" => {
+            super::selector::comando_sesiones(tx, ctx.sesion);
+            ComandoTui::Descartar
+        }
         "/undo" => {
             comandos::comando_undo(tx, ctx.sesion, ctx.workspace);
             ComandoTui::Descartar
@@ -191,6 +204,12 @@ pub(crate) fn spawn_worker(
             if texto.is_empty() {
                 continue;
             }
+            /* [V68] `/sesiones <id>`: el cambio de conversación lee SQLite
+             * (async) y se intercepta antes del despacho síncrono de `/`. */
+            if let Some(id) = texto.strip_prefix("/sesiones ") {
+                super::selector::cambiar_sesion(&mut sesion, id.trim(), &tx_eventos).await;
+                continue;
+            }
             let mut ctx = comandos::CtxComando {
                 tx: &tx_eventos,
                 sesion: &mut sesion,
@@ -203,6 +222,13 @@ pub(crate) fn spawn_worker(
                 let _ = tx_eventos.send(EventoTui::Fin);
                 break;
             };
+            /* [V68] `/modelo` cambió proveedor/modelo/razonamiento: el harness
+             * perezoso se descarta y se reconstruye con las opciones nuevas en
+             * el siguiente turno (la conversación sigue en SQLite). */
+            if sesion.reconstruir_harness {
+                harness = None;
+                sesion.reconstruir_harness = false;
+            }
             let Some(texto) = tras else { continue };
             if !asegurar_harness(&mut harness, &opciones, &tx_eventos).await {
                 continue;

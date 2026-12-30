@@ -90,10 +90,10 @@ pub(crate) const AYUDA_TUI: &str = "\
 comandos:
   /salir   termina la sesión (Esc sin turno o Ctrl+C)
   /nuevo   reinicia la conversación (historial limpio)
-  /modo [plan|predeterminado|autonomo]  ver o cambiar el modo (Tab alterna)
-  /plan    muestra la propuesta del modo plan (aprobar|descartar)
-  /plan aprobar    aplica la propuesta (checkpoint para /undo)
-  /plan descartar  descarta la propuesta sin aplicar
+  /modo [plan|predeterminado|autonomo]  ver o cambiar (Tab alterna)
+  /modelo [proveedor modelo [razonamiento]]  elegir modelo y razonamiento
+  /sesiones [id]  retomar una conversación guardada
+  /plan ver · /plan aprobar|descartar  aplica o descarta (checkpoint)
   /undo    revierte el último plan aprobado (checkpoint)
   /export [archivo]  vuelca la conversación a Markdown
   /ayuda   muestra esta ayuda
@@ -131,6 +131,16 @@ pub(crate) const COMANDOS_PALETA: &[ComandoPaleta] = &[
         etiqueta: "/plan descartar",
         comando: "/plan descartar",
         descripcion: "descartar la propuesta sin aplicar",
+    },
+    ComandoPaleta {
+        etiqueta: "/modelo",
+        comando: "/modelo",
+        descripcion: "elegir proveedor/modelo y razonamiento",
+    },
+    ComandoPaleta {
+        etiqueta: "/sesiones",
+        comando: "/sesiones",
+        descripcion: "retomar una conversación guardada",
     },
     ComandoPaleta {
         etiqueta: "/undo",

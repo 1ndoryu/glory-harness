@@ -24,6 +24,10 @@ impl UiEstado {
             modo: "predeterminado".into(),
             git: None,
             contexto_pct: None,
+            selector: None,
+            aprobacion: None,
+            modelo: None,
+            razonamiento: None,
             cache_filas: CacheFilas {
                 ancho: 0,
                 incluidos: 0,
@@ -94,6 +98,47 @@ impl UiEstado {
         self.siguiendo_final = true;
         self.scroll_manual = 0;
         self.max_scroll = 0;
+    }
+
+    /// [V68] `/sesiones <id>`: sustituye la conversación visible por la
+    /// cargada de SQLite y vuelve a seguir el final (la caché de filas se
+    /// invalida porque los bloques son otros).
+    pub(super) fn reemplazar_conversacion(&mut self, bloques: Vec<Bloque>) {
+        self.mensajes = bloques;
+        self.cache_filas = CacheFilas {
+            ancho: 0,
+            incluidos: 0,
+            filas: Vec::new(),
+        };
+        self.siguiendo_final = true;
+        self.scroll_manual = 0;
+        self.max_scroll = 0;
+    }
+
+    /// [V68] Cierra el selector emergente sin ejecutar nada.
+    pub(super) fn cerrar_selector(&mut self) {
+        self.selector = None;
+    }
+
+    /// [V68] Mueve la selección del selector una posición hacia arriba.
+    pub(super) fn selector_arriba(&mut self) {
+        if let Some(s) = self.selector.as_mut() {
+            s.idx = s.idx.saturating_sub(1);
+        }
+    }
+
+    /// [V68] Mueve la selección del selector una posición hacia abajo.
+    pub(super) fn selector_abajo(&mut self) {
+        if let Some(s) = self.selector.as_mut() {
+            let ultimo = s.opciones.len().saturating_sub(1);
+            s.idx = (s.idx + 1).min(ultimo);
+        }
+    }
+
+    /// [V68] Comando de la opción activa del selector (lo reenvía la UI).
+    pub(super) fn comando_selector_actual(&self) -> Option<String> {
+        let s = self.selector.as_ref()?;
+        s.opciones.get(s.idx).map(|o| o.comando.clone())
     }
 
     /// Añade un aviso del sistema (p. ej. `/ayuda`) como bloque del historial.
