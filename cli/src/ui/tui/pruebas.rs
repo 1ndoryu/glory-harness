@@ -13,6 +13,9 @@ use crate::tui::entrada::inicio_de_linea;
 use crate::tui::texto::envolver_con_prefijo;
 use crate::tui::texto::envolver_linea;
 
+/// [V79] Serializa los tests que tocan `GLORY_TEMA`/`GLORY_TEMA_ARCHIVO`
+/// (variables de entorno compartidas por todo el proceso de test).
+static TEMA_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
     fn entrada_inserta_y_retrocede_con_utf8() {
@@ -1578,6 +1581,11 @@ async fn cancelar_turno_en_curso_corta_el_stream_lento() {
     let runtime = Arc::clone(&harness.runtime);
     let user_id = harness.user_id;
     let (tx_cancelar, rx_cancelar) = tokio::sync::mpsc::channel::<()>(1);
+    /* [V79] Espera al primer `Token` ya consumido por el turno (no solo a que
+     * el mock lo escriba en el socket): cancelar antes dejaba `texto` vacío y
+     * hacía fallar el test por carrera. */
+    let tokens_vistos = Arc::new(AtomicUsize::new(0));
+    let tokens_consumidor = Arc::clone(&tokens_vistos);
     let turno = tokio::spawn(async move {
         let mut rx = rx_cancelar;
         crate::procesar_turno_cancelable(
@@ -1587,13 +1595,17 @@ async fn cancelar_turno_en_curso_corta_el_stream_lento() {
             Vec::new(),
             "hola".into(),
             &mut rx,
-            |_| {},
+            move |evento| {
+                if matches!(evento, AgenteEvento::Token { .. }) {
+                    tokens_consumidor.fetch_add(1, Ordering::SeqCst);
+                }
+            },
         )
         .await
     });
 
     let espera = Instant::now();
-    while enviados.load(Ordering::SeqCst) < 2 {
+    while tokens_vistos.load(Ordering::SeqCst) == 0 {
         assert!(
             espera.elapsed() < Duration::from_secs(10),
             "el turno no arrancó"
@@ -2408,6 +2420,10 @@ fn temas_cambian_paleta_y_diff_usa_verde_y_rojo() {
 #[tokio::test]
 async fn sugerencias_enter_ejecuta_y_tema_se_resuelve_en_la_ui() {
     use crossterm::event::KeyEvent;
+    let _env = TEMA_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let archivo_tema = std::env::temp_dir().join(format!("glory-tema-{}.txt", Uuid::new_v4()));
+    let archivo_previo = std::env::var_os("GLORY_TEMA_ARCHIVO");
+    std::env::set_var("GLORY_TEMA_ARCHIVO", &archivo_tema);
     let mut ui = UiEstado::nuevo();
     let mut hist: Vec<String> = Vec::new();
     let mut hidx = 0usize;
@@ -2437,12 +2453,57 @@ async fn sugerencias_enter_ejecuta_y_tema_se_resuelve_en_la_ui() {
     assert_eq!(crate::tui::paleta::tema_actual().nombre, "claro");
     assert!(ui.estado.contains("tema: claro"), "estado: {:?}", ui.estado);
     assert!(rx.try_recv().is_err(), "/tema no va al worker");
+    assert_eq!(
+        std::fs::read_to_string(&archivo_tema).expect("archivo de tema"),
+        "claro\n"
+    );
     ui.entrada = format!("/tema {antes}");
     ui.cursor = ui.entrada.chars().count();
     crate::tui::teclado::manejar_tecla(&mut ui, &mut hist, &mut hidx, &tx, &txc, k_enter).await;
     assert_eq!(crate::tui::paleta::tema_actual().nombre, antes);
+    assert_eq!(
+        std::fs::read_to_string(&archivo_tema).expect("archivo de tema"),
+        format!("{antes}\n")
+    );
     // Ctrl+T cambia la pestaña activa del panel lateral.
     let k_ctrl_t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
     crate::tui::teclado::manejar_tecla(&mut ui, &mut hist, &mut hidx, &tx, &txc, k_ctrl_t).await;
     assert_eq!(ui.panel_tab, 1);
+    match archivo_previo {
+        Some(v) => std::env::set_var("GLORY_TEMA_ARCHIVO", v),
+        None => std::env::remove_var("GLORY_TEMA_ARCHIVO"),
+    }
+    let _ = std::fs::remove_file(&archivo_tema);
+}
+
+#[test]
+fn tema_persistido_se_restaura_al_iniciar() {
+    use crate::tui::paleta;
+    let _env = TEMA_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let antes_tema = paleta::tema_actual().nombre;
+    let previo_archivo = std::env::var_os("GLORY_TEMA_ARCHIVO");
+    let previo_env = std::env::var_os("GLORY_TEMA");
+    let archivo = std::env::temp_dir().join(format!("glory-tema-{}.txt", Uuid::new_v4()));
+    std::env::set_var("GLORY_TEMA_ARCHIVO", &archivo);
+    std::env::remove_var("GLORY_TEMA");
+    assert_eq!(paleta::iniciar_tema(), "oscuro");
+    paleta::guardar_tema("claro").expect("guardar tema");
+    assert_eq!(std::fs::read_to_string(&archivo).expect("archivo tema"), "claro\n");
+    assert_eq!(paleta::iniciar_tema(), "claro");
+    assert_eq!(paleta::tema_actual().nombre, "claro");
+    // `GLORY_TEMA` manda sobre el archivo, aunque sea inválido (→ oscuro).
+    std::env::set_var("GLORY_TEMA", "contraste");
+    assert_eq!(paleta::iniciar_tema(), "contraste");
+    std::env::set_var("GLORY_TEMA", "inexistente");
+    assert_eq!(paleta::iniciar_tema(), "oscuro");
+    match previo_env {
+        Some(v) => std::env::set_var("GLORY_TEMA", v),
+        None => std::env::remove_var("GLORY_TEMA"),
+    }
+    match previo_archivo {
+        Some(v) => std::env::set_var("GLORY_TEMA_ARCHIVO", v),
+        None => std::env::remove_var("GLORY_TEMA_ARCHIVO"),
+    }
+    paleta::fijar_tema(antes_tema);
+    let _ = std::fs::remove_file(&archivo);
 }

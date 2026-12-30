@@ -143,6 +143,7 @@ async fn enviar_comando_ui(
 
 /// [V75] Resuelve `/tema [nombre]` en la UI: sin nombre muestra el tema
 /// vigente y las alternativas; con nombre lo aplica o avisa del error.
+/// [V79] Al aplicarlo lo persiste para las próximas sesiones.
 fn mostrar_o_cambiar_tema(ui: &mut UiEstado, nombre: &str) {
     if nombre.is_empty() {
         ui.estado = format!(
@@ -153,7 +154,12 @@ fn mostrar_o_cambiar_tema(ui: &mut UiEstado, nombre: &str) {
         return;
     }
     match ui.aplicar_tema(nombre) {
-        Ok(canonico) => ui.estado = format!("tema: {canonico}"),
+        Ok(canonico) => {
+            ui.estado = match paleta::guardar_tema(canonico) {
+                Ok(()) => format!("tema: {canonico}"),
+                Err(e) => format!("tema: {canonico} (no se guardó: {e})"),
+            };
+        }
         Err(e) => ui.estado = format!("✗ {e}"),
     }
 }

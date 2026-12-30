@@ -11,7 +11,8 @@ use super::*;
 /// salen con `Ok(())`.
 pub async fn tui(opciones: OpcionesRun) -> Result<(), String> {
     /* [V75] Tema inicial de la TUI: `GLORY_TEMA` (oscuro|claro|contraste);
-     * `/tema` lo cambia en caliente durante la sesión. */
+     * `/tema` lo cambia en caliente y [V79] lo persiste para las próximas
+     * sesiones. */
     super::paleta::iniciar_tema();
     /* [V43] El harness durable (BD sqlite, runtime, tools) se construye en el
      * worker al primer mensaje: la TUI arranca y queda en reposo sin abrirlo

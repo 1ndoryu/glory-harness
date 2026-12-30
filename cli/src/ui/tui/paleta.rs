@@ -4,7 +4,8 @@
 //! TUI se vea igual en terminales de 256 colores o truecolor y no dependa del
 //! esquema del sistema. [V75] añade los temas `claro` y `contraste` (se
 //! eligen con `GLORY_TEMA` al arrancar o `/tema` en caliente) y colores de
-//! diff verde/rojo claros.
+//! diff verde/rojo claros. [V79] `/tema` persiste la elección en un archivo
+//! junto a la BD de la app para las próximas sesiones.
 
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -128,10 +129,41 @@ pub(crate) fn nombres_tema() -> Vec<&'static str> {
     TEMAS.iter().map(|t| t.nombre).collect()
 }
 
-/// Lee `GLORY_TEMA` al arrancar la TUI; si falta o no existe queda `oscuro`.
+/// [V79] Ruta del archivo de tema: `GLORY_TEMA_ARCHIVO` si está definido
+/// (tests y portabilidad) o `tema` junto a la BD de la app.
+fn ruta_tema() -> Option<std::path::PathBuf> {
+    if let Some(ruta) = std::env::var_os("GLORY_TEMA_ARCHIVO") {
+        return Some(std::path::PathBuf::from(ruta));
+    }
+    crate::persistencia_sqlite::PersistenciaSqlite::ruta_bd_app()
+        .and_then(|bd| bd.parent().map(|dir| dir.join("tema")))
+}
+
+/// [V79] Tema guardado por `/tema`; `None` si no hay archivo o no es válido.
+fn tema_guardado() -> Option<String> {
+    let ruta = ruta_tema()?;
+    let texto = std::fs::read_to_string(ruta).ok()?;
+    tema_por_nombre(texto.trim()).map(|t| t.nombre.to_string())
+}
+
+/// [V79] Persiste el tema elegido con `/tema` para las próximas sesiones.
+pub(crate) fn guardar_tema(nombre: &str) -> Result<(), String> {
+    let ruta = ruta_tema()
+        .ok_or_else(|| "sin directorio de app (APPDATA/HOME ausente)".to_string())?;
+    if let Some(dir) = ruta.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&ruta, format!("{nombre}\n")).map_err(|e| e.to_string())
+}
+
+/// Lee el tema inicial de la TUI: `GLORY_TEMA` manda si está definido (si es
+/// inválido queda `oscuro`); si no, el guardado por `/tema`; si no, `oscuro`.
 pub(crate) fn iniciar_tema() -> &'static str {
-    let pedido = std::env::var("GLORY_TEMA").unwrap_or_default();
-    if let Some(nombre) = fijar_tema(&pedido) {
+    let pedido = std::env::var("GLORY_TEMA")
+        .ok()
+        .filter(|valor| !valor.trim().is_empty());
+    let nombre = pedido.or_else(tema_guardado).unwrap_or_default();
+    if let Some(nombre) = fijar_tema(&nombre) {
         return nombre;
     }
     TEMA_ACTUAL.store(0, Ordering::Relaxed);
