@@ -4,9 +4,12 @@ import type {
   DecisionAprobacion,
   ModoAgente,
   OpcionesTurno,
+  ProveedorModelo,
   Proyecto,
   Sesion,
+  SeleccionModelo,
 } from "./tipos";
+import { PROVEEDORES_CONOCIDOS } from "./mapeo";
 
 type Oyente = (evento: AgenteEvento) => void;
 type Paso = [retraso: number, evento: AgenteEvento];
@@ -21,6 +24,12 @@ const SESIONES: Sesion[] = [
   { id: "s-2", proyectoId: "p-gh", titulo: "Pistas de edición en file_patch", actualizada: "ayer" },
   { id: "s-3", proyectoId: "p-sen", titulo: "Lenguaje::Py en sentinela-core", actualizada: "ayer" },
 ];
+
+const PROVEEDORES_MOCK: ProveedorModelo[] = PROVEEDORES_CONOCIDOS.map((p, i) => ({
+  ...p,
+  modelos: [...p.modelos],
+  claves: i < 2 ? 1 : 0,
+}));
 
 const DIFF_EJEMPLO = "@@ -12,3 +12,4 @@\n-const viejo = 1;\n+const nuevo = 1;\n+const extra = 2;";
 
@@ -166,6 +175,11 @@ export function crearTransporteMock(): TransporteApp {
     },
     suscribirEventos: (sesionId: string, alRecibir: Oyente) => suscribir(sala, sesionId, alRecibir),
     cambiarModo: async (_sesionId: string, _modo: ModoAgente) => undefined,
+    listarProveedores: async (_sesionId: string) =>
+      PROVEEDORES_MOCK.map((p) => ({ ...p, modelos: [...p.modelos] })),
+    cambiarModelo: async (_sesionId: string, _seleccion: SeleccionModelo) => undefined,
+    compactar: async (_sesionId: string) =>
+      "contexto compactado: 1840 → 620 tokens (ahorro 66%) · ctx 12%",
     cerrar: () => {
       for (const sesionId of [...sala.temporizadores.keys()]) limpiar(sala, sesionId);
       sala.oyentes.clear();

@@ -1,6 +1,13 @@
 import { createStore } from "solid-js/store";
 import { crearTransporte } from "../api/transporte";
-import type { DecisionAprobacion, ModoAgente, ZonaMovil, ZonaPanel } from "../api/tipos";
+import type {
+  DecisionAprobacion,
+  ModoAgente,
+  NivelRazonamiento,
+  SeleccionModelo,
+  ZonaMovil,
+  ZonaPanel,
+} from "../api/tipos";
 import { estadoInicial, type EstadoApp } from "./estado";
 import { aplicarEvento, type ContextoEventos } from "./eventos";
 
@@ -48,6 +55,13 @@ function limpiarTurno(): void {
   setEstado("turnoActivo", false);
   setEstado("turnoId", null);
   setEstado("aviso", null);
+  setEstado("seleccion", null);
+  setEstado("selectorModeloAbierto", false);
+}
+
+async function cargarProveedores(sesionId: string): Promise<void> {
+  const lista = await conAviso(() => transporte.listarProveedores(sesionId));
+  if (lista !== undefined) setEstado("proveedores", lista);
 }
 
 async function activarSesion(sesionId: string): Promise<void> {
@@ -56,6 +70,7 @@ async function activarSesion(sesionId: string): Promise<void> {
   limpiarTurno();
   setEstado("sesionActivaId", sesion.id);
   desuscribir = transporte.suscribirEventos(sesion.id, (evento) => aplicarEvento(evento, contexto));
+  void cargarProveedores(sesion.id);
 }
 
 async function activarProyecto(proyectoId: string): Promise<void> {
@@ -155,6 +170,45 @@ async function ciclarModo(): Promise<void> {
   if (siguiente !== undefined) await cambiarModo(siguiente);
 }
 
+function seleccionBase(): SeleccionModelo {
+  if (estado.seleccion !== null) return { ...estado.seleccion };
+  return { provider: estado.meta.provider, modelo: estado.meta.modelo, razonamiento: null };
+}
+
+async function aplicarSeleccion(seleccion: SeleccionModelo): Promise<void> {
+  setEstado("seleccion", seleccion);
+  setEstado("selectorModeloAbierto", false);
+  const sesionId = estado.sesionActivaId;
+  if (sesionId !== null) await conAviso(() => transporte.cambiarModelo(sesionId, seleccion));
+}
+
+async function cambiarModelo(provider: string, modelo: string): Promise<void> {
+  await aplicarSeleccion({ ...seleccionBase(), provider, modelo });
+}
+
+async function cambiarRazonamiento(nivel: NivelRazonamiento | null): Promise<void> {
+  await aplicarSeleccion({ ...seleccionBase(), razonamiento: nivel });
+}
+
+async function compactar(): Promise<void> {
+  const sesionId = estado.sesionActivaId;
+  if (sesionId === null || estado.turnoActivo) return;
+  const resumen = await conAviso(() => transporte.compactar(sesionId));
+  if (resumen !== undefined) setEstado("aviso", { tipo: "info", texto: resumen });
+}
+
+function abrirSelectorModelo(): void {
+  setEstado("selectorModeloAbierto", true);
+}
+
+function cerrarSelectorModelo(): void {
+  setEstado("selectorModeloAbierto", false);
+}
+
+function alternarSelectorModelo(): void {
+  setEstado("selectorModeloAbierto", !estado.selectorModeloAbierto);
+}
+
 function alternarPanel(): void {
   const abierto = !estado.panelAbierto;
   setEstado("panelAbierto", abierto);
@@ -213,6 +267,12 @@ export const acciones = {
   responder,
   cambiarModo,
   ciclarModo,
+  cambiarModelo,
+  cambiarRazonamiento,
+  compactar,
+  abrirSelectorModelo,
+  cerrarSelectorModelo,
+  alternarSelectorModelo,
   alternarPanel,
   abrirPanel,
   cambiarZonaPanel,

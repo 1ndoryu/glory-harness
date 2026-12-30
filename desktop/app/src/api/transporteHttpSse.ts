@@ -4,15 +4,19 @@ import type {
   DecisionAprobacion,
   ModoAgente,
   OpcionesTurno,
+  ProveedorModelo,
   Proyecto,
   Sesion,
+  SeleccionModelo,
 } from "./tipos";
 import {
+  aProveedoresWeb,
   aProyecto,
   aSesion,
   cuerpoAprobacionHttp,
   mensajeDe,
   type ConversacionCruda,
+  type ProveedorWebCrudo,
   type WorkspaceCrudo,
 } from "./mapeo";
 
@@ -171,6 +175,36 @@ async function aplicarModoH(estado: EstadoHttp, modo: ModoAgente): Promise<void>
   estado.modo = modo;
 }
 
+async function listarProveedoresH(estado: EstadoHttp): Promise<ProveedorModelo[]> {
+  const r = await pedirSesion<RespuestaApi & { proveedores: ProveedorWebCrudo[] }>(
+    estado,
+    "GET",
+    "/providers",
+  );
+  return aProveedoresWeb(r.proveedores);
+}
+
+function cuerpoModelo(seleccion: SeleccionModelo): Record<string, string> {
+  const cuerpo: Record<string, string> = {};
+  if (seleccion.provider !== null) cuerpo.provider = seleccion.provider;
+  if (seleccion.modelo !== null) cuerpo.modelo = seleccion.modelo;
+  /* PATCH /config solo acepta low|medium|high; none/null conserva el actual. */
+  if (seleccion.razonamiento !== null && seleccion.razonamiento !== "none") {
+    cuerpo.razonamiento = seleccion.razonamiento;
+  }
+  return cuerpo;
+}
+
+async function cambiarModeloH(estado: EstadoHttp, seleccion: SeleccionModelo): Promise<void> {
+  const cuerpo = cuerpoModelo(seleccion);
+  if (Object.keys(cuerpo).length === 0) return;
+  await pedirSesion(estado, "PATCH", "/config", cuerpo);
+}
+
+async function compactarH(): Promise<string> {
+  throw new Error("compactar no está disponible en modo web todavía");
+}
+
 async function enviarTurnoH(
   estado: EstadoHttp,
   sesionId: string,
@@ -279,6 +313,9 @@ export function crearTransporteHttpSse(servidor: string): TransporteApp {
       responderAprobacionH(estado, aprobacionId, decision),
     suscribirEventos: (sesionId, alRecibir) => suscribirEventosH(estado, sesionId, alRecibir),
     cambiarModo: (_sesionId, modo) => aplicarModoH(estado, modo),
+    listarProveedores: () => listarProveedoresH(estado),
+    cambiarModelo: (_sesionId, seleccion) => cambiarModeloH(estado, seleccion),
+    compactar: () => compactarH(),
     cerrar: () => cerrarH(estado),
   };
 }

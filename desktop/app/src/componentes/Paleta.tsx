@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For } from "solid-js";
-import type { ModoAgente, ZonaPanel } from "../api/tipos";
-import { acciones } from "../estado/tienda";
+import type { ModoAgente, NivelRazonamiento, ZonaPanel } from "../api/tipos";
+import { acciones, estado } from "../estado/tienda";
 import { AreaTexto } from "./AreaTexto";
 import { Boton } from "./Boton";
 
@@ -9,6 +9,50 @@ interface ComandoPaleta {
   etiqueta: string;
   detalle: string;
   ejecutar: () => void;
+}
+
+function comandosContexto(): ComandoPaleta[] {
+  return [
+    {
+      id: "compactar",
+      etiqueta: "Compactar contexto",
+      detalle: "resume el historial para liberar ventana",
+      ejecutar: () => void acciones.compactar(),
+    },
+    {
+      id: "selector-modelo",
+      etiqueta: "Elegir modelo y razonamiento",
+      detalle: "abre el selector del composer",
+      ejecutar: () => acciones.abrirSelectorModelo(),
+    },
+  ];
+}
+
+function comandosRazonamiento(): ComandoPaleta[] {
+  const niveles: Array<{ nivel: NivelRazonamiento | null; etiqueta: string }> = [
+    { nivel: null, etiqueta: "Razonamiento automático" },
+    { nivel: "none", etiqueta: "Razonamiento none" },
+    { nivel: "low", etiqueta: "Razonamiento low" },
+    { nivel: "medium", etiqueta: "Razonamiento medium" },
+    { nivel: "high", etiqueta: "Razonamiento high" },
+  ];
+  return niveles.map(({ nivel, etiqueta }) => ({
+    id: "rz-" + (nivel ?? "auto"),
+    etiqueta,
+    detalle: "fija el nivel de razonamiento",
+    ejecutar: () => void acciones.cambiarRazonamiento(nivel),
+  }));
+}
+
+function comandosModelos(): ComandoPaleta[] {
+  return estado.proveedores.flatMap((proveedor) =>
+    proveedor.modelos.map((modelo) => ({
+      id: "modelo-" + proveedor.id + "-" + modelo,
+      etiqueta: "Modelo: " + proveedor.id + "/" + modelo,
+      detalle: "cambia el modelo del turno",
+      ejecutar: () => void acciones.cambiarModelo(proveedor.id, modelo),
+    })),
+  );
 }
 
 function comandosBase(): ComandoPaleta[] {
@@ -59,7 +103,7 @@ function comandosBase(): ComandoPaleta[] {
       ejecutar: () => acciones.abrirPanel(zona.id),
     });
   }
-  return comandos;
+  return [...comandos, ...comandosContexto(), ...comandosRazonamiento(), ...comandosModelos()];
 }
 
 export function Paleta() {

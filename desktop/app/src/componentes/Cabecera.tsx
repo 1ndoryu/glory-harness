@@ -26,8 +26,12 @@ function etiquetaOcupacion(): string {
 }
 
 function etiquetaModelo(): string {
-  const partes = [estado.meta.provider, estado.meta.modelo].filter((x) => x !== null);
-  return partes.length === 0 ? "sin modelo" : partes.join(" · ");
+  const provider = estado.seleccion?.provider ?? estado.meta.provider;
+  const modelo = estado.seleccion?.modelo ?? estado.meta.modelo;
+  const nivel = estado.seleccion?.razonamiento ?? null;
+  const partes = [provider, modelo].filter((x) => x !== null);
+  const base = partes.length === 0 ? "modelo auto" : partes.join(" · ");
+  return nivel === null ? base : base + " · rz " + nivel;
 }
 
 export function Cabecera() {

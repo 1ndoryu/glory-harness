@@ -1,4 +1,4 @@
-import type { DecisionAprobacion, Proyecto, Sesion } from "./tipos";
+import type { DecisionAprobacion, ProveedorModelo, Proyecto, Sesion } from "./tipos";
 
 /**
  * Formas crudas que comparten Tauri (`desktop/src-tauri`) y el servidor web
@@ -73,4 +73,30 @@ export function cuerpoAprobacionHttp(decision: DecisionAprobacion): {
     approved: decision !== "rechazar",
     siempre: decision === "permitir_siempre",
   };
+}
+
+
+/** Catálogo de modelos que conoce el front; respaldo web mientras
+ * GET /providers no incluya modelos (el mock también lo usa). */
+export const PROVEEDORES_CONOCIDOS: ProveedorModelo[] = [
+  { id: "opencode-go", modelos: ["hy4-flash", "hy4-pro"], claves: 0 },
+  { id: "deepseek", modelos: ["deepseek-v4-flash"], claves: 0 },
+  { id: "groq", modelos: ["qwen/qwen3.8-27b"], claves: 0 },
+];
+
+export interface ProveedorWebCrudo {
+  nombre: string;
+  disponible: boolean;
+}
+
+/** GET /providers web → catálogo con modelos del respaldo conocido. */
+export function aProveedoresWeb(crudos: ProveedorWebCrudo[]): ProveedorModelo[] {
+  return crudos.map((p) => {
+    const conocido = PROVEEDORES_CONOCIDOS.find((k) => k.id === p.nombre);
+    return {
+      id: p.nombre,
+      modelos: conocido !== undefined ? [...conocido.modelos] : [],
+      claves: p.disponible ? 1 : 0,
+    };
+  });
 }

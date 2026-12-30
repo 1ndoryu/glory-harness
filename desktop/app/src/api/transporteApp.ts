@@ -3,8 +3,10 @@ import type {
   DecisionAprobacion,
   ModoAgente,
   OpcionesTurno,
+  ProveedorModelo,
   Proyecto,
   Sesion,
+  SeleccionModelo,
 } from "./tipos";
 
 /**
@@ -32,5 +34,9 @@ export interface TransporteApp {
   /** Suscribe a los eventos de la sesión; devuelve la función que desuscribe. */
   suscribirEventos(sesionId: string, alRecibir: (evento: AgenteEvento) => void): () => void;
   cambiarModo(sesionId: string, modo: ModoAgente): Promise<void>;
+  listarProveedores(sesionId: string): Promise<ProveedorModelo[]>;
+  cambiarModelo(sesionId: string, seleccion: SeleccionModelo): Promise<void>;
+  /** Compacta el contexto y devuelve el resumen legible para el aviso. */
+  compactar(sesionId: string): Promise<string>;
   cerrar(): void;
 }

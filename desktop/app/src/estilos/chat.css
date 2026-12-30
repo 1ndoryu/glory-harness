@@ -226,6 +226,7 @@
 /* Composer */
 
 .composer {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--espacio-xs);
@@ -236,15 +237,70 @@
 
 .composer-pie {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--espacio-sm);
+}
+
+.composer-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-xs);
 }
 
 .composer-acciones {
   display: flex;
   align-items: center;
   gap: var(--espacio-sm);
+}
+
+.selector-modelo {
+  position: absolute;
+  left: var(--espacio-lg);
+  bottom: calc(100% + var(--espacio-xs));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+  width: min(420px, calc(100% - 2 * var(--espacio-lg)));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--espacio-md);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-lg);
+  background: var(--color-superficie);
+  box-shadow: var(--sombra-paleta);
+}
+
+.selector-titulo {
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+  text-transform: uppercase;
+}
+
+.selector-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+}
+
+.selector-proveedor {
+  font-size: var(--texto-sm);
+  color: var(--color-texto-suave);
+}
+
+.selector-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-xs);
+}
+
+.selector-pie {
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
 }
 
 .area-texto {

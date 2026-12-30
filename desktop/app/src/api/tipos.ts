@@ -40,6 +40,22 @@ export interface OpcionesTurno {
   modo: ModoAgente;
 }
 
+export type NivelRazonamiento = "none" | "low" | "medium" | "high";
+
+/** Proveedor y modelos reales del catálogo (proveedores_disponibles / web). */
+export interface ProveedorModelo {
+  id: string;
+  modelos: string[];
+  claves: number;
+}
+
+/** Selección de modelo/razonamiento; null = conservar el valor vigente. */
+export interface SeleccionModelo {
+  provider: string | null;
+  modelo: string | null;
+  razonamiento: NivelRazonamiento | null;
+}
+
 export interface TelemetriaTool {
   tool: string;
   usos: number;

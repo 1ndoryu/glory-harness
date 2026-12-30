@@ -4,8 +4,10 @@ import type {
   DecisionAprobacion,
   ModoAgente,
   OpcionesTurno,
+  ProveedorModelo,
   Proyecto,
   Sesion,
+  SeleccionModelo,
 } from "./tipos";
 import {
   aProyecto,
@@ -115,6 +117,53 @@ async function abrirSesionT(estado: EstadoTauri, sesionId: string): Promise<Sesi
   return { id: cargada.id, proyectoId: estado.activaId ?? "", titulo: cargada.titulo, actualizada: "" };
 }
 
+interface ProveedorTauri {
+  id: string;
+  modelos: string[];
+  claves: number;
+}
+
+interface ResumenCompactacion {
+  compactado: boolean;
+  motivo: string | null;
+  tokens_antes: number;
+  tokens_despues: number;
+  ahorro_pct: number;
+  ocupacion_pct: number;
+  tramos: number;
+}
+
+async function listarProveedoresT(): Promise<ProveedorModelo[]> {
+  const lista = await invocar<ProveedorTauri[]>("proveedores_disponibles");
+  return lista.map((p) => ({ id: p.id, modelos: [...p.modelos], claves: p.claves }));
+}
+
+/** None conserva el valor vigente en reconfigurar del servicio. */
+async function cambiarModeloT(seleccion: SeleccionModelo): Promise<void> {
+  await invocar("reconfigurar_sesion", {
+    provider: seleccion.provider,
+    modelo: seleccion.modelo,
+    modo: null,
+    razonamiento: seleccion.razonamiento,
+  });
+}
+
+function textoCompactacion(r: ResumenCompactacion): string {
+  if (!r.compactado) return "sin compactar: " + (r.motivo ?? "sin cambios");
+  const ahorro = Math.round(r.ahorro_pct);
+  const ocupacion = Math.round(r.ocupacion_pct);
+  return "contexto compactado: " + r.tokens_antes + " → " + r.tokens_despues +
+    " tokens (ahorro " + ahorro + "%) · ctx " + ocupacion + "%";
+}
+
+async function compactarT(): Promise<string> {
+  const r = await invocar<ResumenCompactacion>("compactar_conversacion", {
+    panelId: PANEL,
+    instruccion: null,
+  });
+  return textoCompactacion(r);
+}
+
 async function aplicarModoT(estado: EstadoTauri, modo: ModoAgente): Promise<void> {
   await invocar("reconfigurar_sesion", {
     provider: null,
@@ -214,6 +263,9 @@ export function crearTransporteTauri(): TransporteApp {
       responderAprobacionT(estado, aprobacionId, decision),
     suscribirEventos: (sesionId, alRecibir) => suscribirEventosT(estado, sesionId, alRecibir),
     cambiarModo: (_sesionId, modo) => aplicarModoT(estado, modo),
+    listarProveedores: () => listarProveedoresT(),
+    cambiarModelo: (_sesionId, seleccion) => cambiarModeloT(seleccion),
+    compactar: () => compactarT(),
     cerrar: () => cerrarT(estado),
   };
 }

@@ -4,7 +4,9 @@ import type {
   MensajeVista,
   MetaVista,
   ModoAgente,
+  ProveedorModelo,
   Proyecto,
+  SeleccionModelo,
   Sesion,
   TareaVisible,
   ToolVista,
@@ -29,6 +31,9 @@ export interface EstadoApp {
   ocupacion: number | null;
   meta: MetaVista;
   modo: ModoAgente;
+  proveedores: ProveedorModelo[];
+  seleccion: SeleccionModelo | null;
+  selectorModeloAbierto: boolean;
   turnoId: string | null;
   turnoActivo: boolean;
   tareas: TareaVisible[];
@@ -57,6 +62,9 @@ export function estadoInicial(): EstadoApp {
     ocupacion: null,
     meta: { provider: null, modelo: null, ocupacion: null, skills: 0, herramientas: [], hallazgosSentinela: 0 },
     modo: "predeterminado",
+    proveedores: [],
+    seleccion: null,
+    selectorModeloAbierto: false,
     turnoId: null,
     turnoActivo: false,
     tareas: [],
