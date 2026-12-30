@@ -1,0 +1,228 @@
+import { createStore } from "solid-js/store";
+import { crearTransporte } from "../api/transporte";
+import type { DecisionAprobacion, ModoAgente, ZonaMovil, ZonaPanel } from "../api/tipos";
+import { estadoInicial, type EstadoApp } from "./estado";
+import { aplicarEvento, type ContextoEventos } from "./eventos";
+
+const transporte = crearTransporte();
+const [estado, setEstado] = createStore<EstadoApp>(estadoInicial());
+export { estado };
+
+const ORDEN_MODOS: ModoAgente[] = ["plan", "predeterminado", "autonomo"];
+let secuencia = 0;
+let desuscribir: (() => void) | null = null;
+
+const siguienteId = (prefijo: string): string => {
+  secuencia += 1;
+  return `${prefijo}-${secuencia}`;
+};
+
+const contexto: ContextoEventos = { estado, setEstado, siguienteId };
+
+function setError(error: unknown): void {
+  const texto = error instanceof Error ? error.message : String(error);
+  setEstado("aviso", { tipo: "error", texto });
+}
+
+async function conAviso<T>(tarea: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await tarea();
+  } catch (error) {
+    setError(error);
+    return undefined;
+  }
+}
+
+function desuscribirActual(): void {
+  if (desuscribir !== null) desuscribir();
+  desuscribir = null;
+}
+
+function limpiarTurno(): void {
+  setEstado("mensajes", []);
+  setEstado("tools", []);
+  setEstado("aprobacion", null);
+  setEstado("tareas", []);
+  setEstado("consola", []);
+  setEstado("archivo", null);
+  setEstado("turnoActivo", false);
+  setEstado("turnoId", null);
+  setEstado("aviso", null);
+}
+
+async function activarSesion(sesionId: string): Promise<void> {
+  const sesion = await transporte.abrirSesion(sesionId);
+  desuscribirActual();
+  limpiarTurno();
+  setEstado("sesionActivaId", sesion.id);
+  desuscribir = transporte.suscribirEventos(sesion.id, (evento) => aplicarEvento(evento, contexto));
+}
+
+async function activarProyecto(proyectoId: string): Promise<void> {
+  setEstado("proyectoActivoId", proyectoId);
+  const sesiones = await transporte.listarSesiones(proyectoId);
+  setEstado("sesiones", sesiones);
+  const primera = sesiones[0];
+  if (primera !== undefined) {
+    await activarSesion(primera.id);
+    return;
+  }
+  desuscribirActual();
+  limpiarTurno();
+  setEstado("sesionActivaId", null);
+}
+
+async function iniciar(): Promise<void> {
+  setEstado("cargando", true);
+  await conAviso(async () => {
+    const proyectos = await transporte.listarProyectos();
+    setEstado("proyectos", proyectos);
+    const fijado = proyectos.find((p) => p.fijado) ?? proyectos[0];
+    if (fijado !== undefined) await activarProyecto(fijado.id);
+  });
+  setEstado("cargando", false);
+}
+
+async function seleccionarProyecto(proyectoId: string): Promise<void> {
+  if (proyectoId === estado.proyectoActivoId) return;
+  await conAviso(() => activarProyecto(proyectoId));
+}
+
+async function seleccionarSesion(sesionId: string): Promise<void> {
+  if (sesionId === estado.sesionActivaId) return;
+  await conAviso(() => activarSesion(sesionId));
+}
+
+async function nuevaSesion(): Promise<void> {
+  const proyectoId = estado.proyectoActivoId;
+  if (proyectoId === null) return;
+  await conAviso(async () => {
+    const sesion = await transporte.crearSesion(proyectoId, "Nueva sesión");
+    const sesiones = await transporte.listarSesiones(proyectoId);
+    setEstado("sesiones", sesiones);
+    await activarSesion(sesion.id);
+  });
+}
+
+async function enviar(texto: string): Promise<void> {
+  const limpio = texto.trim();
+  const sesionId = estado.sesionActivaId;
+  if (limpio.length === 0 || sesionId === null || estado.turnoActivo) return;
+  const id = siguienteId("u");
+  const mensaje = { id, rol: "usuario" as const, texto: limpio, razonamiento: "", enCurso: false };
+  setEstado("mensajes", (lista) => [...lista, mensaje]);
+  setEstado("turnoActivo", true);
+  setEstado("aviso", null);
+  setEstado("aprobacion", null);
+  try {
+    const turnoId = await transporte.enviarTurno(sesionId, limpio, { modo: estado.modo });
+    setEstado("turnoId", turnoId);
+  } catch (error) {
+    setEstado("turnoActivo", false);
+    setError(error);
+  }
+}
+
+async function cancelar(): Promise<void> {
+  const sesionId = estado.sesionActivaId;
+  const turnoId = estado.turnoId;
+  if (sesionId === null || turnoId === null) {
+    setEstado("turnoActivo", false);
+    return;
+  }
+  await conAviso(() => transporte.cancelarTurno(sesionId, turnoId));
+  setEstado("turnoActivo", false);
+  setEstado("turnoId", null);
+}
+
+async function responder(decision: DecisionAprobacion): Promise<void> {
+  const sesionId = estado.sesionActivaId;
+  const aprobacion = estado.aprobacion;
+  if (sesionId === null || aprobacion === null) return;
+  setEstado("aprobacion", null);
+  await conAviso(() => transporte.responderAprobacion(sesionId, aprobacion.id, decision));
+}
+
+async function cambiarModo(modo: ModoAgente): Promise<void> {
+  setEstado("modo", modo);
+  const sesionId = estado.sesionActivaId;
+  if (sesionId !== null) await conAviso(() => transporte.cambiarModo(sesionId, modo));
+}
+
+async function ciclarModo(): Promise<void> {
+  const actual = ORDEN_MODOS.indexOf(estado.modo);
+  const siguiente = ORDEN_MODOS[(actual + 1) % ORDEN_MODOS.length];
+  if (siguiente !== undefined) await cambiarModo(siguiente);
+}
+
+function alternarPanel(): void {
+  const abierto = !estado.panelAbierto;
+  setEstado("panelAbierto", abierto);
+  setEstado("zonaMovil", abierto ? "panel" : "chat");
+}
+
+function abrirPanel(zona: ZonaPanel): void {
+  setEstado("zonaPanel", zona);
+  setEstado("panelAbierto", true);
+  setEstado("zonaMovil", "panel");
+}
+
+function cambiarZonaPanel(zona: ZonaPanel): void {
+  setEstado("zonaPanel", zona);
+  setEstado("panelAbierto", true);
+}
+
+function cerrarPanel(): void {
+  setEstado("panelAbierto", false);
+  setEstado("zonaMovil", "chat");
+}
+
+function cambiarZonaMovil(zona: ZonaMovil): void {
+  setEstado("zonaMovil", zona);
+  if (zona === "panel" && !estado.panelAbierto) setEstado("panelAbierto", true);
+}
+
+function abrirPaleta(): void {
+  setEstado("paletaAbierta", true);
+}
+
+function cerrarPaleta(): void {
+  setEstado("paletaAbierta", false);
+}
+
+function fijarBusqueda(texto: string): void {
+  setEstado("busqueda", texto);
+}
+
+function cerrarAviso(): void {
+  setEstado("aviso", null);
+}
+
+function detener(): void {
+  desuscribirActual();
+  transporte.cerrar();
+}
+
+export const acciones = {
+  iniciar,
+  seleccionarProyecto,
+  seleccionarSesion,
+  nuevaSesion,
+  enviar,
+  cancelar,
+  responder,
+  cambiarModo,
+  ciclarModo,
+  alternarPanel,
+  abrirPanel,
+  cambiarZonaPanel,
+  cerrarPanel,
+  cambiarZonaMovil,
+  abrirPaleta,
+  cerrarPaleta,
+  fijarBusqueda,
+  cerrarAviso,
+  detener,
+};
+
+export const NOMBRE_TRANSPORTE = transporte.nombre;

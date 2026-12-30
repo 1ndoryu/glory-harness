@@ -1,0 +1,71 @@
+import type {
+  AprobacionVista,
+  AvisoVista,
+  MensajeVista,
+  MetaVista,
+  ModoAgente,
+  Proyecto,
+  Sesion,
+  TareaVisible,
+  ToolVista,
+  UsoTokens,
+  ZonaMovil,
+  ZonaPanel,
+} from "../api/tipos";
+
+/** Forma completa del estado de la app (un solo store de Solid). */
+export interface EstadoApp {
+  cargando: boolean;
+  transporte: string;
+  proyectos: Proyecto[];
+  proyectoActivoId: string | null;
+  sesiones: Sesion[];
+  sesionActivaId: string | null;
+  mensajes: MensajeVista[];
+  tools: ToolVista[];
+  aprobacion: AprobacionVista | null;
+  aviso: AvisoVista | null;
+  uso: UsoTokens;
+  ocupacion: number | null;
+  meta: MetaVista;
+  modo: ModoAgente;
+  turnoId: string | null;
+  turnoActivo: boolean;
+  tareas: TareaVisible[];
+  consola: string[];
+  archivo: { ruta: string; descripcion: string } | null;
+  busqueda: string;
+  panelAbierto: boolean;
+  zonaPanel: ZonaPanel;
+  zonaMovil: ZonaMovil;
+  paletaAbierta: boolean;
+}
+
+export function estadoInicial(): EstadoApp {
+  return {
+    cargando: true,
+    transporte: "mock",
+    proyectos: [],
+    proyectoActivoId: null,
+    sesiones: [],
+    sesionActivaId: null,
+    mensajes: [],
+    tools: [],
+    aprobacion: null,
+    aviso: null,
+    uso: { prompt: 0, completacion: 0, cache: 0, llamadas: 0 },
+    ocupacion: null,
+    meta: { provider: null, modelo: null, ocupacion: null, skills: 0, herramientas: [], hallazgosSentinela: 0 },
+    modo: "predeterminado",
+    turnoId: null,
+    turnoActivo: false,
+    tareas: [],
+    consola: [],
+    archivo: null,
+    busqueda: "",
+    panelAbierto: false,
+    zonaPanel: "cambios",
+    zonaMovil: "chat",
+    paletaAbierta: false,
+  };
+}

@@ -1,0 +1,56 @@
+/* Tokens del front nuevo (24CA-1 F0). Única fuente de color, tipografía y medidas.
+   El tema claro u otro acento se cambia redefiniendo estos valores en :root. */
+:root {
+  --color-fondo: #0e1116;
+  --color-superficie: #141922;
+  --color-superficie-alta: #1a212c;
+  --color-superficie-activa: #222b39;
+  --color-codigo: #0b0e13;
+  --color-borde: #263041;
+  --color-borde-suave: #1c2431;
+  --color-texto: #e7ebf2;
+  --color-texto-suave: #a3adc0;
+  --color-texto-tenue: #6f7a90;
+  --color-acento: #58a6ff;
+  --color-acento-fuerte: #79b8ff;
+  --color-acento-suave: rgba(88, 166, 255, 0.16);
+  --color-ok: #3fb950;
+  --color-ok-suave: rgba(63, 185, 80, 0.14);
+  --color-aviso: #d29922;
+  --color-aviso-suave: rgba(210, 153, 34, 0.16);
+  --color-peligro: #f85149;
+  --color-peligro-suave: rgba(248, 81, 73, 0.14);
+  --color-sombra: rgba(0, 0, 0, 0.45);
+  --color-velo: rgba(4, 7, 12, 0.62);
+
+  --fuente-ui: "Inter", "Segoe UI", system-ui, sans-serif;
+  --fuente-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+
+  --texto-xs: 0.6875rem;
+  --texto-sm: 0.75rem;
+  --texto-md: 0.875rem;
+  --texto-lg: 1rem;
+  --texto-xl: 1.25rem;
+
+  --radio-sm: 0.25rem;
+  --radio-md: 0.5rem;
+  --radio-lg: 0.625rem;
+  --radio-redondo: 999px;
+
+  --sombra-panel: 0 8px 24px var(--color-sombra);
+  --sombra-paleta: 0 18px 48px var(--color-sombra);
+  --transicion: 120ms ease;
+
+  --ancho-lateral: 260px;
+  --ancho-panel: 340px;
+  --ancho-max-chat: 820px;
+  --ancho-max-paleta: 560px;
+  --alto-cabecera: 48px;
+  --alto-barra-movil: 52px;
+
+  --espacio-xs: 4px;
+  --espacio-sm: 8px;
+  --espacio-md: 12px;
+  --espacio-lg: 16px;
+  --espacio-xl: 24px;
+}

@@ -1,0 +1,183 @@
+/**
+ * Contrato del front nuevo (24CA-1 F0).
+ *
+ * `AgenteEvento` es el espejo TypeScript de `core/src/contrato/evento.rs`
+ * (`#[serde(tag = "tipo", rename_all = "snake_case")]`): mismos nombres de
+ * variante y de campo. Cualquier cambio en el enum Rust se refleja aquí.
+ */
+
+export type ModoAgente = "plan" | "predeterminado" | "autonomo";
+export type ZonaPanel = "cambios" | "archivos" | "terminal" | "meta";
+export type ZonaMovil = "lateral" | "chat" | "panel";
+export type EstadoTurno = "inactivo" | "recibiendo" | "error";
+export type DecisionAprobacion = "permitir" | "permitir_siempre" | "rechazar";
+export type FlujoConsola = "stdout" | "stderr";
+export type EstadoTareaVisible = "pendiente" | "en_curso" | "completada";
+
+export interface Proyecto {
+  id: string;
+  nombre: string;
+  ruta: string;
+  rama: string;
+  fijado: boolean;
+}
+
+export interface Sesion {
+  id: string;
+  proyectoId: string;
+  titulo: string;
+  actualizada: string;
+}
+
+export interface UsoTokens {
+  prompt: number;
+  completacion: number;
+  cache: number;
+  llamadas: number;
+}
+
+export interface OpcionesTurno {
+  modo: ModoAgente;
+}
+
+export interface TelemetriaTool {
+  tool: string;
+  usos: number;
+  fallos: number;
+  duracion_ms_total: number;
+}
+
+export interface TareaVisible {
+  id: number;
+  texto: string;
+  estado: EstadoTareaVisible;
+}
+
+/** Evento de un turno (contrato estable core/CLI/daemon/app). */
+export type AgenteEvento =
+  | { tipo: "token"; texto: string }
+  | { tipo: "razonamiento"; texto: string }
+  | { tipo: "razonamiento_delta"; texto: string }
+  | { tipo: "tool_start"; tool: string; argumentos: Record<string, unknown> }
+  | {
+      tipo: "tool_result";
+      tool: string;
+      ok: boolean;
+      resumen: string;
+      diff?: string;
+      consola_id?: string;
+    }
+  | { tipo: "requiere_aprobacion"; tool: string; argumentos: Record<string, unknown> }
+  | {
+      tipo: "peticion_aprobacion";
+      id: string;
+      tool: string;
+      argumentos: Record<string, unknown>;
+      clasificacion: string;
+    }
+  | { tipo: "pregunta"; id: string; texto: string; opciones?: string[] }
+  | { tipo: "permiso_denegado"; tool: string; motivo: string }
+  | { tipo: "subagente_inicio"; perfil: string; instruccion: string }
+  | { tipo: "plan_propuesto"; cambios: number; resumen: string }
+  | { tipo: "subagente_fin"; resumen: string; ok: boolean; parcial: boolean }
+  | {
+      tipo: "usage";
+      tokens_prompt: number;
+      tokens_complecion: number;
+      ocupacion_pct?: number;
+      provider?: string;
+      modelo?: string;
+    }
+  | { tipo: "usage_cache"; tokens_cache: number }
+  | { tipo: "contexto"; skills: number }
+  | {
+      tipo: "contexto_detalle";
+      max_ventana: number;
+      reserva_salida: number;
+      system_instrucciones: number;
+      definiciones_tools: number;
+      mensajes: number;
+      resultados_tools: number;
+      total_entrada: number;
+      ocupacion_pct: number;
+    }
+  | {
+      tipo: "telemetria";
+      conversacion_id: string;
+      motivo_cierre: string;
+      compactaciones: number;
+      denegaciones: number;
+      subagentes_parciales: number;
+      reintentos_sin_edicion: number;
+      sentinela_bloqueos: number;
+      sentinela_hallazgos: number;
+      sentinela_resueltos: number;
+      herramientas: TelemetriaTool[];
+    }
+  | { tipo: "error"; mensaje: string; retryable: boolean }
+  | { tipo: "done"; turno_id: string }
+  | {
+      tipo: "tool_navegador";
+      accion: string;
+      ok: boolean;
+      url?: string;
+      selector?: string;
+      captura_base64?: string;
+      descripcion: string;
+    }
+  | { tipo: "mostrar_archivo"; ruta: string; descripcion: string }
+  | { tipo: "tareas_actualizadas"; items: TareaVisible[] }
+  | { tipo: "meta_lograda"; meta: string; lograda_en: string; elapsed_ms: number; turno_id: string }
+  | { tipo: "meta_pausada_por_bloqueo"; motivo: string; turnos: number }
+  | { tipo: "consola_inicio"; id_ejecucion: string; comando: string; conversacion_id: string }
+  | { tipo: "consola_chunk"; id_ejecucion: string; flujo: FlujoConsola; linea: string }
+  | {
+      tipo: "consola_fin";
+      id_ejecucion: string;
+      codigo: number | null;
+      truncada: boolean;
+      duracion_ms: number;
+    };
+
+/** Mensaje tal como lo pinta la vista (usuario o agente). */
+export interface MensajeVista {
+  id: string;
+  rol: "usuario" | "agente";
+  texto: string;
+  razonamiento: string;
+  enCurso: boolean;
+}
+
+/** Tarjeta de una tool dentro del turno visible. */
+export interface ToolVista {
+  id: string;
+  tool: string;
+  estado: "iniciada" | "ok" | "fallo" | "aprobacion";
+  resumen: string;
+  diff: string;
+  argumentos: string;
+}
+
+/** Aprobación inline pendiente de respuesta (`y`/`a`/`n`). */
+export interface AprobacionVista {
+  id: string;
+  tool: string;
+  clasificacion: string;
+  argumentos: string;
+}
+
+/** Aviso visible encima del chat (error de turno o nota informativa). */
+export interface AvisoVista {
+  tipo: "error" | "info";
+  texto: string;
+}
+
+/** Entrada del panel «meta»: uso del turno y del contexto. */
+export interface MetaVista {
+  provider: string | null;
+  modelo: string | null;
+  ocupacion: number | null;
+  skills: number;
+  herramientas: TelemetriaTool[];
+  hallazgosSentinela: number;
+}
