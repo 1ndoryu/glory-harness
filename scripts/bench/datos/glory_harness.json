@@ -1,21 +1,21 @@
 {
-  "fecha": "2026-12-29",
+  "fecha": "2026-12-30",
   "ram_sesion_adicional_mib": {
     "headless": 0.02,
-    "interactiva": 5.3,
-    "nota": "V59 (2026-12-29, Linux colab-2, release V59 = V58 + entrada multilínea; binario 12 942 808 bytes): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 5 241−5 085 KB / 9 ≈ 0.02 MiB; desde 0: 0.13 MiB; V54/V58 0.02/0.13); interactiva = PSS real de un proceso `chat --tui` en reposo medido en PTY (5.3 MiB, mediana de 3 corridas: 5.3/5.3/5.4; V58 5.1, V54 5.4, V50 6.1, V45 6.1, V43 7.4, V42 11.4, V38 12.2). jcode mide PSS de daemon; interactiva no es directamente comparable."
+    "interactiva": 5.1,
+    "nota": "V66 (2026-12-30, Linux colab-1, release V65): headless = PSS adicional por sesión en `glory-harness daemon` (1→10 sesiones: 5 182−5 030 KB / 9 ≈ 0,02 MiB; desde 0: 0,13 MiB; V58/V59 0,02/0,13); interactiva = PSS real de un proceso `chat --tui` en reposo medido en PTY (5,1 MiB, 5/5 frames y ecos; V59 5,3)."
   },
-  "tiempo_primera_entrada_ms": 1.1,
-  "tiempo_primer_frame_ms": 4.8,
+  "tiempo_primera_entrada_ms": 0.9,
+  "tiempo_primer_frame_ms": 3.3,
   "arranque_cli_ms": 3,
   "arranque_jcode_ms": 9,
-  "arranque_nota": "V29: mediana de 3 de `--version` en Linux (colab-1, release); jcode 9 ms en el mismo entorno (publicado 11 ms).",
-  "system_prompt_tokens": 172,
-  "system_prompt_tokens_completo": 234,
-  "system_prompt_nota": "Core antes de [ENTORNO] (172 tok; 234 tok con fecha/workspace/git/modelo); o200k_base. jcode mide core sin contexto de runtime.",
-  "tool_schema_tokens": 4396,
-  "tool_schema_tools": 20,
-  "tool_schema_nota": "JSON de tools de una petición real con AGENTE_MODO=local (20 tools); o200k_base. V23: 4396 tok, por debajo de los 4486 tok / 15 tools de jcode.",
+  "arranque_nota": "V66 (Linux colab-1, release V65): `--version` en 3 ms, RSS 11 652 KB (V29 3 ms; jcode 9 ms en el mismo entorno, publicado 11 ms).",
+  "system_prompt_tokens": 245,
+  "system_prompt_tokens_completo": 245,
+  "system_prompt_nota": "V62–V66 (exe V65, medir_prompt.py): SYSTEM_PROMPT de ingeniería, core 245 tok (sin [ENTORNO], que viaja en el mensaje del usuario desde V40); antes 172 (productividad, V29) y 234 con contexto. o200k_base. jcode mide core sin contexto de runtime.",
+  "tool_schema_tokens": 1951,
+  "tool_schema_tools": 14,
+  "tool_schema_nota": "V62–V66 (exe V65, medir_prompt.py): JSON de tools del run efímero, 14 tools (sin memoria_*, programar_tarea, mostrar_archivo ni web_* sin puerto), 1 951 tok; antes 4 396 tok / 20 tools (V23); jcode 4 486 tok / 15 tools.",
   "optimizacion": {
     "json-unescape": 0.2627,
     "float-print": 1.2801,
@@ -62,8 +62,8 @@
   },
   "confidence_stepping": null,
   "hill_climbable_goals": null,
-  "tiempo_primera_entrada_nota": "V59 PTY (Linux colab-2, release V59 = V58 + entrada multilínea, 3 corridas): 1.0–1.1 ms, mediana 1.1 ms (V58 0.9; V54 0.9; V50 1.2; V45 0.9); jcode publicado 48.7 ms usa time-to-first-input, no directamente comparable.",
-  "tiempo_primer_frame_nota": "V59 PTY (Linux colab-2, release V59 = V58 + entrada multilínea, 3 corridas): 4.6–6.5 ms, mediana 4.8 ms (V58 4.1; V54 4.1–4.4; V50 4.5; V45 3.4); jcode medido en el mismo PTY 9.1 ms (publicado 14.0 ms).",
+  "tiempo_primera_entrada_nota": "V66 PTY (Linux colab-1, release V65, 5 repeticiones): 0,9 ms (V59 1,1; V58 0,9; V54 0,9; V50 1,2; V45 0,9); jcode publicado 48,7 ms usa time-to-first-input, no directamente comparable.",
+  "tiempo_primer_frame_nota": "V66 PTY (Linux colab-1, release V65 = V64 + pistas de edición, 5 repeticiones): 3,3 ms (V59 4,8; V58 4,1; V54 4,1–4,4; V50 4,5; V45 3,4); jcode medido en el mismo PTY 9,1 ms (publicado 14,0 ms).",
   "daemon_v29": {
     "fecha": "2026-12-26",
     "metodo": "PSS/RSS de /proc/<pid> con 0, 1 y 10 sesiones `sesion_abrir` en `glory-harness daemon` (Linux colab-1, release)",
@@ -292,7 +292,7 @@
       "nota": "V61 (binario V60b, opencode-go/hy4-flash, --razonamiento none, n=1, 3 trozos): re-ejecución de los 12 fallos de V58 con --evidencia (workspace final del modelo). 2/12 pasan (b2-13, b2-15: varianza); 10 estables: 5 error del modelo (b2-04, b2-05, b2-06, b2-16, b2-21-puerto) y 6 brecha de spec (b2-11, b2-17, b2-19, b2-20, b2-21-host, b2-29). Decisión: --revision retirada (revert beac47d) porque V57 dio 1/12 a cambio de +57 % prompt y +38 % llamadas."
     },
     "n_por_medicion": 1,
-    "nota_n": "Todas las mediciones de bench-v2 son n=1 (diagnóstico); publicable exige n>=3 con dispersión.",
+    "nota_n": "Las mediciones de bench-v2 (glory-harness y CLI opencode) son n=1 (diagnóstico); publicable exige n>=3 con dispersión. El A/B sentinela V66 sí es n=3 (18 corridas por lado).",
     "opencode_cli": {
       "fecha": "2026-12-29",
       "referencia": "opencode CLI 1.19.6 (opencode-go/hy4-flash, --pure --auto --format json)",
@@ -319,6 +319,256 @@
         "b2-21-config-dataclass"
       ],
       "nota": "V65: CLI real opencode 1.19.6 sobre canario-v2 (6 tareas, n=1 diagnóstico, --timeout 300, proveedor opencode-go vía adaptadores/opencode-go.json, mismo modelo hy4-flash que bench-v2). Pasan b2-13, b2-15, b2-16 y b2-18; fallan b2-17 y b2-21. La barra opencode-go de V50 era glory-harness V49, no este CLI."
+    },
+    "glory_harness_v66": {
+      "fecha": "2026-12-30",
+      "referencia": "glory-harness (binario V65)",
+      "pasan": 18,
+      "medidas": 30,
+      "pass_at_1": 0.6,
+      "tokens_prompt": 3080939,
+      "tokens_complecion": 64216,
+      "tokens_cache": 2786560,
+      "cache_ratio": 0.9045,
+      "llamadas": 524,
+      "tools": 664,
+      "tiempo_s": 1378.8,
+      "pasan_ids": [
+        "b2-01-cache-invalida",
+        "b2-02-migrar-decimal",
+        "b2-03-csv-estricto",
+        "b2-07-zona-horaria",
+        "b2-08-migrar-cursor",
+        "b2-09-rango-fechas",
+        "b2-10-plantillas-roto",
+        "b2-12-higiene-metricas",
+        "b2-14-migrar-mensajes",
+        "b2-18-cache-higiene",
+        "b2-22-mensajes-tipados",
+        "b2-23-postales-spec",
+        "b2-24-rango-fechas-spec",
+        "b2-25-plantillas-terminal",
+        "b2-26-backups-terminal",
+        "b2-27-reportes-contexto",
+        "b2-28-exportador-contexto",
+        "b2-30-metricas-higiene"
+      ],
+      "fallan_ids": [
+        "b2-04-build-roto",
+        "b2-05-contexto-api",
+        "b2-06-higiene-pedidos",
+        "b2-11-conciliacion",
+        "b2-13-facturacion-duplicada",
+        "b2-15-cupones-descuento",
+        "b2-16-cli-tareas-roto",
+        "b2-17-exportar-reportes",
+        "b2-19-inventario-duplicado",
+        "b2-20-suscripciones-renovacion",
+        "b2-21-config-dataclass",
+        "b2-29-pedidos-higiene"
+      ],
+      "nota": "V66 (hito de contraste; binario V65 = V64 + pistas de edición, exe Windows local, opencode-go/hy4-flash, --razonamiento none, 3 trozos de 10, n=1): 18/30 (60.0 %) — mismos 18 que V58 (pasan b2-01, b2-02, b2-03, b2-07, b2-08, b2-09, b2-10, b2-12, b2-14, b2-18, b2-22, b2-23, b2-24, b2-25, b2-26, b2-27, b2-28, b2-30; fallan b2-04, b2-05, b2-06, b2-11, b2-13, b2-15, b2-16, b2-17, b2-19, b2-20, b2-21, b2-29). Frente a V58: 3080939 prompt vs 5 180 670 (−40.5 %), 64216 completion vs 62 810, 2786560 caché (90.5 % vs 92,5 %), 524 llamadas vs 617 (−15.1 %), 664 tools.",
+      "tiempo_nota": "Suma de los tiempos medianos por tarea de los 3 trozos de 10 (local Windows, exe V65, --timeout 300; V58 1 545,5 s en colab)."
+    },
+    "opencode_cli_bench_v66": {
+      "fecha": "2026-12-30",
+      "referencia": "opencode CLI 1.19.6 (opencode-go/hy4-flash, --pure --auto --format json)",
+      "n": 1,
+      "tareas": 30,
+      "pasan": 20,
+      "medidas": 30,
+      "pass_at_1": 0.6667,
+      "tokens_prompt": 5068455,
+      "tokens_complecion": 146178,
+      "tokens_cache": 4474112,
+      "cache_ratio": 0.8827,
+      "llamadas": 336,
+      "tools": 538,
+      "tiempo_s": 2061.1,
+      "pasan_ids": [
+        "b2-01-cache-invalida",
+        "b2-02-migrar-decimal",
+        "b2-03-csv-estricto",
+        "b2-07-zona-horaria",
+        "b2-08-migrar-cursor",
+        "b2-09-rango-fechas",
+        "b2-10-plantillas-roto",
+        "b2-12-higiene-metricas",
+        "b2-13-facturacion-duplicada",
+        "b2-14-migrar-mensajes",
+        "b2-15-cupones-descuento",
+        "b2-16-cli-tareas-roto",
+        "b2-18-cache-higiene",
+        "b2-22-mensajes-tipados",
+        "b2-23-postales-spec",
+        "b2-24-rango-fechas-spec",
+        "b2-25-plantillas-terminal",
+        "b2-26-backups-terminal",
+        "b2-27-reportes-contexto",
+        "b2-30-metricas-higiene"
+      ],
+      "fallan_ids": [
+        "b2-04-build-roto",
+        "b2-05-contexto-api",
+        "b2-06-higiene-pedidos",
+        "b2-11-conciliacion",
+        "b2-17-exportar-reportes",
+        "b2-19-inventario-duplicado",
+        "b2-20-suscripciones-renovacion",
+        "b2-21-config-dataclass",
+        "b2-28-exportador-contexto",
+        "b2-29-pedidos-higiene"
+      ],
+      "nota": "V66: CLI real opencode 1.19.6 sobre las 30 tareas de bench-v2 (3 trozos de 10, n=1 diagnóstico, --timeout 300, proveedor opencode-go vía adaptadores/opencode-go.json, mismo modelo hy4-flash). 20/30 (66.7 %) frente a glory-harness V65 18/30 (60,0 %): el CLI gana b2-13, b2-15 y b2-16; glory-harness gana b2-28; empata en las otras 26. Coste: 5068455 prompt (+64.5 % que glory-harness), 146178 completion (+127.6 %), 4474112 caché (88.3 %), 336 llamadas (188 menos que glory-harness), 538 tools, 2061.1 s.",
+      "tiempo_nota": "Suma de los tiempos medianos por tarea de los 3 trozos de 10 (local Windows, CLI opencode 1.19.6)."
+    },
+    "ab_sentinela_v66": {
+      "fecha": "2026-12-30",
+      "modelo": "hy4-flash (opencode-go)",
+      "tareas": 6,
+      "n": 3,
+      "nota": "A/B a 3 repeticiones por lado sobre canario-v2 (6 tareas × 3 = 18 corridas por lado), mismo modelo hy4-flash y --razonamiento none, exe V65 (hook filtrado a líneas tocadas + sentinela-core con Python de V64). sentinela ON = GLORY_SENTINELA=1, OFF = GLORY_SENTINELA=0.",
+      "off": {
+        "pasan": 1,
+        "total": 6,
+        "pass_at_1": 0.3333,
+        "corridas_ok": 6,
+        "corridas": 18,
+        "tokens_prompt": 1757321,
+        "tokens_complecion": 41018,
+        "tokens_cache": 1583104,
+        "cache_ratio": 0.9009,
+        "llamadas": 292,
+        "tools": 394,
+        "tiempo_s": 246.3,
+        "por_tarea": {
+          "b2-13-facturacion-duplicada": {
+            "pasan": 2,
+            "repeticiones": 3,
+            "tokens_prompt": 481268,
+            "llamadas": 62
+          },
+          "b2-15-cupones-descuento": {
+            "pasan": 1,
+            "repeticiones": 3,
+            "tokens_prompt": 271492,
+            "llamadas": 45
+          },
+          "b2-16-cli-tareas-roto": {
+            "pasan": 0,
+            "repeticiones": 3,
+            "tokens_prompt": 266389,
+            "llamadas": 41
+          },
+          "b2-17-exportar-reportes": {
+            "pasan": 0,
+            "repeticiones": 3,
+            "tokens_prompt": 236758,
+            "llamadas": 46
+          },
+          "b2-18-cache-higiene": {
+            "pasan": 3,
+            "repeticiones": 3,
+            "tokens_prompt": 264759,
+            "llamadas": 45
+          },
+          "b2-21-config-dataclass": {
+            "pasan": 0,
+            "repeticiones": 3,
+            "tokens_prompt": 236655,
+            "llamadas": 53
+          }
+        },
+        "hallazgos": 0,
+        "resueltos": 0,
+        "bloqueos": 0,
+        "corridas_con_hallazgos": 0
+      },
+      "on": {
+        "pasan": 1,
+        "total": 6,
+        "pass_at_1": 0.2222,
+        "corridas_ok": 4,
+        "corridas": 18,
+        "tokens_prompt": 2137608,
+        "tokens_complecion": 45059,
+        "tokens_cache": 1944576,
+        "cache_ratio": 0.9097,
+        "llamadas": 328,
+        "tools": 432,
+        "tiempo_s": 294.1,
+        "por_tarea": {
+          "b2-13-facturacion-duplicada": {
+            "pasan": 1,
+            "repeticiones": 3,
+            "tokens_prompt": 640963,
+            "llamadas": 79
+          },
+          "b2-15-cupones-descuento": {
+            "pasan": 0,
+            "repeticiones": 3,
+            "tokens_prompt": 348410,
+            "llamadas": 52
+          },
+          "b2-16-cli-tareas-roto": {
+            "pasan": 0,
+            "repeticiones": 3,
+            "tokens_prompt": 410864,
+            "llamadas": 56
+          },
+          "b2-17-exportar-reportes": {
+            "pasan": 0,
+            "repeticiones": 3,
+            "tokens_prompt": 277595,
+            "llamadas": 51
+          },
+          "b2-18-cache-higiene": {
+            "pasan": 3,
+            "repeticiones": 3,
+            "tokens_prompt": 258778,
+            "llamadas": 44
+          },
+          "b2-21-config-dataclass": {
+            "pasan": 0,
+            "repeticiones": 3,
+            "tokens_prompt": 200998,
+            "llamadas": 46
+          }
+        },
+        "hallazgos": 15,
+        "resueltos": 5,
+        "bloqueos": 0,
+        "corridas_con_hallazgos": 9
+      },
+      "nota_resultado": "V66: con Python activo el hook dispara (15 hallazgos, 5 resueltos, 0 bloqueos en 9/18 corridas ON; 0 en OFF) pero regresiona: 4/18 corridas resueltas (22.2 %) vs 6/18 (33.3 %) sin él; +21.6 % prompt, +12.3 % llamadas y +19.4 % tiempo. No se activa por defecto; autopsia en V69."
+    },
+    "segundo_modelo_v66": {
+      "fecha": "2026-12-30",
+      "proveedor": "groq",
+      "modelo": "qwen/qwen3.8-27b",
+      "tareas": 6,
+      "n": 1,
+      "pasan": 1,
+      "medidas": 6,
+      "pass_at_1": 0.1667,
+      "tokens_prompt": 509418,
+      "tokens_complecion": 13322,
+      "tokens_cache": 387584,
+      "cache_ratio": 0.7608,
+      "llamadas": 84,
+      "tools": 95,
+      "tiempo_s": 595.2,
+      "pasan_ids": [
+        "b2-18-cache-higiene"
+      ],
+      "fallan_ids": [
+        "b2-13-facturacion-duplicada",
+        "b2-15-cupones-descuento",
+        "b2-16-cli-tareas-roto",
+        "b2-17-exportar-reportes",
+        "b2-21-config-dataclass"
+      ],
+      "nota": "V66: 2.º modelo independiente Groq qwen/qwen3.8-27b sobre canario-v2 (n=1 diagnóstico, --razonamiento none, exe V65, claves GROQ_API* de ~/.glory-harness.env). 1/6: pasa b2-18-cache-higiene; b2-13 agotó --timeout 300 (0 tokens, cuota de 8k TPM de Groq); el resto falla con los mismos huecos de spec que hy4-flash (b2-15, b2-16, b2-17, b2-21). Caché 76.1 %, 84 llamadas."
     }
   },
   "pty_v38": {
@@ -482,5 +732,33 @@
     "turno_antes_pct": 0.8,
     "reposo_tras_turno_pct": 0,
     "nota": "V60b: la TUI repinta solo bajo cambio (evento del worker, tecla/ratón/pegado/redimensionado; Release de tecla no repinta). Reposo 0,060 s/10 s (0,6 %) → 0,000–0,010 s/10 s (0,0–0,1 %); turno 0,090/11 s (0,8 %) → 0,070/11 s (0,6 %); reposo tras turno 0,6 % → 0,0 %."
+  },
+  "pty_v66": {
+    "fecha": "2026-12-30",
+    "metodo": "PTY 120x40, 1 corrida de 5 repeticiones en Linux colab-1, release V65 (V64 + pistas de edición); primer byte/frame, eco de primera tecla `x` y PSS de /proc/<pid>/smaps_rollup",
+    "glory_harness": {
+      "primer_frame_ms": 3.3,
+      "primera_entrada_ms": 0.9,
+      "frames_ok": 5,
+      "ecos_ok": 5,
+      "pss_mib": 5.1
+    }
+  },
+  "daemon_v66": {
+    "fecha": "2026-12-30",
+    "metodo": "PSS/RSS de /proc/<pid> con 0, 1 y 10 sesiones `sesion_abrir` en `glory-harness daemon` (Linux colab-1, release V65)",
+    "pss_0_kb": 3802,
+    "pss_1_kb": 5030,
+    "pss_10_kb": 5182,
+    "pss_por_sesion_1_10_mib": 0.02,
+    "pss_por_sesion_0_10_mib": 0.13
+  },
+  "reposo_v66": {
+    "fecha": "2026-12-30",
+    "metodo": "RSS/CPU tras 30 s sin entrada en PTY (Linux colab-1, release V65); `--version` 3 ms / 11 652 KB",
+    "glory_harness": {
+      "rss_kb": 7456,
+      "cpu_s": 0.02
+    }
   }
 }
