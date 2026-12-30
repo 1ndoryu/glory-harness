@@ -1,12 +1,14 @@
 //! Renderizado de la TUI: caché de filas, ventana visible, layout (cabecera,
 //! conversación, prompt, barra de estado) y paleta de comandos. Los bloques
-//! visuales viven en `bloques.rs` y la paleta en `paleta.rs`.
+//! visuales viven en `bloques.rs`, el panel lateral en `panel.rs` y la paleta
+//! en `paleta.rs`.
 
-use super::bloques::{filas_bienvenida, filas_de_bloque, pintar_panel};
+use super::bloques::{filas_bienvenida, filas_de_bloque};
 use super::cabecera::pintar_cabecera;
 use super::entrada::{cursor_en_filas, filas_de_entrada};
 use super::paleta::*;
-use super::popups::{pintar_aprobacion, pintar_paleta, pintar_selector};
+use super::panel::pintar_panel;
+use super::popups::{pintar_aprobacion, pintar_paleta, pintar_selector, pintar_sugerencias};
 use super::texto::recortar_ancho;
 use super::*;
 
@@ -81,7 +83,7 @@ pub(crate) fn a_lineas(ui: &mut UiEstado, ancho: usize) -> Vec<Line<'static>> {
     if salida.is_empty() {
         salida.push(Line::from(Span::styled(
             "escribe un mensaje y pulsa Enter (o /ayuda).",
-            Style::default().fg(TENUE),
+            Style::default().fg(tenue()),
         )));
     }
     salida
@@ -139,8 +141,8 @@ fn pintar_mensajes(f: &mut Frame, area: Rect, ui: &mut UiEstado, cabecera: &str)
     let titulo = titulo_conversacion(ui, total, visibles.len());
     let bloque = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(BORDE))
-        .title(Span::styled(titulo, Style::default().fg(TENUE)));
+        .border_style(Style::default().fg(borde()))
+        .title(Span::styled(titulo, Style::default().fg(tenue())));
     let filas = if visibles.is_empty() && total == 0 {
         // [V71] Sin mensajes todavía: bienvenida con workspace, git, modo y
         // atajos (estilo opencode).
@@ -185,12 +187,12 @@ pub(crate) fn alto_prompt(entrada: &str, ancho_area: u16) -> u16 {
 fn pintar_prompt(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
     /* [V63] El borde, el título del bloque y el prefijo `> ` llevan el color
      * del modo (badge también en el prompt); con el turno en curso el borde
-     * pasa a AVISO para señalar actividad. */
+     * pasa a aviso() para señalar actividad. */
     let color = color_modo(&ui.modo);
     let bloque_prompt = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(if ui.ocupado { AVISO } else { color }))
-        .style(Style::default().bg(PANEL))
+        .border_style(Style::default().fg(if ui.ocupado { aviso() } else { color }))
+        .style(Style::default().bg(panel()))
         .title(Span::styled(
             format!(" {} ", etiqueta_modo(&ui.modo)),
             Style::default().fg(color).add_modifier(Modifier::BOLD),
@@ -209,7 +211,7 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
         0
     };
     let mut lineas: Vec<Line<'static>> = Vec::with_capacity(visibles);
-    for (i, (texto, _)) in filas.iter().enumerate().skip(scroll).take(visibles) {
+    for (i, (contenido, _)) in filas.iter().enumerate().skip(scroll).take(visibles) {
         let prefijo = if i == 0 {
             Span::styled(
                 "> ",
@@ -220,7 +222,7 @@ fn pintar_prompt(f: &mut Frame, area: Rect, ui: &mut UiEstado) {
         };
         lineas.push(Line::from(vec![
             prefijo,
-            Span::styled(texto.clone(), Style::default().fg(TEXTO)),
+            Span::styled(contenido.clone(), Style::default().fg(texto())),
         ]));
     }
     let interior = Rect {
@@ -291,20 +293,20 @@ fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str, uso: &UsoTurno) 
         let visible = recortar_ancho(estado, ancho);
         let mut spans = vec![Span::styled(
             visible.clone(),
-            Style::default().fg(if es_error { ERROR } else { AVISO }),
+            Style::default().fg(if es_error { error() } else { aviso() }),
         )];
         if let Some(u) = uso_txt {
             if UnicodeWidthStr::width(visible.as_str()) + 5 + UnicodeWidthStr::width(u.as_str())
                 <= ancho
             {
-                spans.push(Span::styled(format!("  ·  {u}"), Style::default().fg(TENUE)));
+                spans.push(Span::styled(format!("  ·  {u}"), Style::default().fg(tenue())));
             }
         }
         Line::from(spans)
     } else if let Some(u) = uso_txt {
-        Line::from(Span::styled(u, Style::default().fg(TENUE)))
+        Line::from(Span::styled(u, Style::default().fg(tenue())))
     } else {
-        Line::from(Span::styled(ayuda_barra(ancho), Style::default().fg(TENUE)))
+        Line::from(Span::styled(ayuda_barra(ancho), Style::default().fg(tenue())))
     };
     f.render_widget(Paragraph::new(barra), area);
 }
@@ -316,7 +318,7 @@ fn pintar_barra_estado(f: &mut Frame, area: Rect, estado: &str, uso: &UsoTurno) 
 pub(crate) fn dibujar(f: &mut Frame, ui: &mut UiEstado, cabecera: &str, estado: &str) {
     let area = f.area();
     f.render_widget(
-        Block::default().style(Style::default().bg(FONDO)),
+        Block::default().style(Style::default().bg(fondo())),
         area,
     );
 
@@ -345,6 +347,10 @@ pub(crate) fn dibujar(f: &mut Frame, ui: &mut UiEstado, cabecera: &str, estado: 
     }
     pintar_prompt(f, chunks[2], ui);
     pintar_barra_estado(f, chunks[3], estado, &ui.uso);
+    /* [V75] Sugerencias `/` encima del prompt; los demás popups las tapan. */
+    if !ui.paleta_abierta && ui.selector.is_none() && ui.aprobacion.is_none() {
+        pintar_sugerencias(f, chunks[2], ui);
+    }
     if ui.paleta_abierta {
         pintar_paleta(f, area, ui);
     }

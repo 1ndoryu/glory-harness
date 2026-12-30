@@ -21,6 +21,8 @@ impl UiEstado {
             ancho_entrada: 80,
             paleta_abierta: false,
             paleta_idx: 0,
+            sugerencia_idx: 0,
+            sugerencias_ocultas: false,
             modo: "predeterminado".into(),
             git: None,
             contexto_pct: None,
@@ -31,6 +33,7 @@ impl UiEstado {
             razonamiento_visible: false,
             diffs_visibles: false,
             panel_lateral: true,
+            panel_tab: 0,
             workspace: None,
             archivos: Vec::new(),
             cache_filas: CacheFilas {
@@ -45,6 +48,7 @@ impl UiEstado {
 
     /// Inserta un carácter en la posición del cursor (índice de chars).
     pub(super) fn insertar(&mut self, c: char) {
+        self.reiniciar_sugerencias();
         let idx = byte_index(&self.entrada, self.cursor);
         self.entrada.insert(idx, c);
         self.cursor += 1;
@@ -52,6 +56,7 @@ impl UiEstado {
 
     /// Borra el carácter anterior al cursor (índice de chars).
     pub(super) fn retroceder(&mut self) {
+        self.reiniciar_sugerencias();
         if self.cursor > 0 {
             self.cursor -= 1;
             let idx = byte_index(&self.entrada, self.cursor);
@@ -61,6 +66,7 @@ impl UiEstado {
 
     /// Borra el carácter en la posición del cursor (tecla Delete).
     pub(super) fn borrar_adelante(&mut self) {
+        self.reiniciar_sugerencias();
         if self.cursor < self.entrada.chars().count() {
             let idx = byte_index(&self.entrada, self.cursor);
             self.entrada.remove(idx);
@@ -79,6 +85,7 @@ impl UiEstado {
         if limpio.is_empty() {
             return;
         }
+        self.reiniciar_sugerencias();
         let idx = byte_index(&self.entrada, self.cursor);
         self.entrada.insert_str(idx, &limpio);
         self.cursor += limpio.chars().count();
@@ -377,6 +384,74 @@ impl UiEstado {
     /// [V71] `Ctrl+B`: muestra u oculta el panel lateral (>= 120 columnas).
     pub(super) fn alternar_panel(&mut self) {
         self.panel_lateral = !self.panel_lateral;
+    }
+
+    /// [V75] `Ctrl+T`: pasa a la siguiente pestaña del panel lateral
+    /// (`Resumen` → `Archivos` → `Tools`) y lo muestra si estaba oculto.
+    pub(super) fn siguiente_tab_panel(&mut self) {
+        self.panel_tab = (self.panel_tab + 1) % paleta::TABS_PANEL.len();
+        self.panel_lateral = true;
+    }
+
+    /// [V75] Índices de `COMANDOS_PALETA` que coinciden con la entrada `/`
+    /// (vacío si no es un comando, ya tiene argumentos o se ocultaron).
+    pub(super) fn sugerencias(&self) -> Vec<usize> {
+        if self.sugerencias_ocultas {
+            return Vec::new();
+        }
+        paleta::sugerencias_para(&self.entrada)
+    }
+
+    /// [V75] Reinicia la navegación de sugerencias al editar la entrada.
+    pub(super) fn reiniciar_sugerencias(&mut self) {
+        self.sugerencia_idx = 0;
+        self.sugerencias_ocultas = false;
+    }
+
+    /// [V75] Mueve la selección de sugerencias una posición hacia arriba.
+    pub(super) fn sugerencia_arriba(&mut self) {
+        self.sugerencia_idx = self.sugerencia_idx.saturating_sub(1);
+    }
+
+    /// [V75] Mueve la selección de sugerencias hacia abajo (tope `total`).
+    pub(super) fn sugerencia_abajo(&mut self, total: usize) {
+        let ultimo = total.saturating_sub(1);
+        self.sugerencia_idx = (self.sugerencia_idx + 1).min(ultimo);
+    }
+
+    /// [V75] Completa la entrada con el comando de la sugerencia `idx`
+    /// (`Tab`); añade un espacio si el comando espera argumentos.
+    pub(super) fn aplicar_sugerencia(&mut self, idx: usize) {
+        let Some(cmd) = paleta::COMANDOS_PALETA.get(idx) else {
+            return;
+        };
+        let mut texto = cmd.comando.to_string();
+        if paleta::comando_lleva_args(cmd.comando) {
+            texto.push(' ');
+        }
+        self.cursor = texto.chars().count();
+        self.entrada = texto;
+        self.reiniciar_sugerencias();
+    }
+
+    /// [V75] Oculta las sugerencias `/` sin cerrar la sesión (`Esc`).
+    pub(super) fn ocultar_sugerencias(&mut self) {
+        self.sugerencias_ocultas = true;
+    }
+
+    /// [V75] `/tema <nombre>`: cambia la paleta en caliente e invalida la
+    /// caché de filas (las filas ya envueltas llevaban los colores viejos).
+    pub(super) fn aplicar_tema(&mut self, nombre: &str) -> Result<&'static str, String> {
+        match paleta::fijar_tema(nombre) {
+            Some(canonico) => {
+                self.invalidar_cache();
+                Ok(canonico)
+            }
+            None => Err(format!(
+                "tema desconocido `{nombre}`: usa {}",
+                paleta::nombres_tema().join(", ")
+            )),
+        }
     }
 
     /// [V71] Invalida la caché de filas cerradas (cambia el plegado o el

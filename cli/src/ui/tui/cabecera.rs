@@ -41,13 +41,13 @@ pub(crate) fn spans_cabecera(ui: &UiEstado, cabecera: &str, ancho: usize) -> Vec
             Span::styled(
                 "gh",
                 Style::default()
-                    .fg(PRIMARIO)
+                    .fg(primario())
                     .add_modifier(Modifier::BOLD),
             ),
             Span::raw(" "),
             Span::styled(
                 texto_cabecera(cabecera, ancho, false),
-                Style::default().fg(TENUE),
+                Style::default().fg(tenue()),
             ),
         ];
     }
@@ -56,12 +56,12 @@ pub(crate) fn spans_cabecera(ui: &UiEstado, cabecera: &str, ancho: usize) -> Vec
     if let Some(rama) = &ui.git {
         let texto = format!("git:{rama}");
         ancho_piezas += 2 + UnicodeWidthStr::width(texto.as_str());
-        piezas.push((texto, INFO));
+        piezas.push((texto, info()));
     }
     if let Some(nivel) = &ui.razonamiento {
         let texto = format!("rz:{nivel}");
         ancho_piezas += 2 + UnicodeWidthStr::width(texto.as_str());
-        piezas.push((texto, TENUE));
+        piezas.push((texto, tenue()));
     }
     if let Some(pct) = ui.contexto_pct {
         let texto = format!("ctx {:.0}%", pct);
@@ -82,19 +82,19 @@ pub(crate) fn spans_cabecera(ui: &UiEstado, cabecera: &str, ancho: usize) -> Vec
         Span::styled(
             "gh",
             Style::default()
-                .fg(PRIMARIO)
+                .fg(primario())
                 .add_modifier(Modifier::BOLD),
         ),
         Span::raw(" "),
         Span::styled(
             format!(" {etiqueta} "),
             Style::default()
-                .fg(FONDO)
+                .fg(fondo())
                 .bg(color_modo(&ui.modo))
                 .add_modifier(Modifier::BOLD),
         ),
         Span::raw(" "),
-        Span::styled(texto, Style::default().fg(TENUE)),
+        Span::styled(texto, Style::default().fg(tenue())),
     ];
     for (texto, color) in piezas {
         spans.push(Span::raw("  "));
@@ -104,7 +104,7 @@ pub(crate) fn spans_cabecera(ui: &UiEstado, cabecera: &str, ancho: usize) -> Vec
         spans.push(Span::styled(
             "  ▍",
             Style::default()
-                .fg(AVISO)
+                .fg(aviso())
                 .add_modifier(Modifier::BOLD),
         ));
     }

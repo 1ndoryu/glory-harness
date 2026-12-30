@@ -1,16 +1,14 @@
 //! Bloques visuales de la conversación (usuario, asistente, razonamiento,
-//! tools, diff, bienvenida y panel lateral). Separado de `render.rs` para
-//! mantener el layout y la caché de filas bajo el tope de líneas efectivas.
+//! tools, diff y bienvenida). Separado de `render.rs` para mantener el
+//! layout y la caché de filas bajo el tope de líneas efectivas; el panel
+//! lateral con pestañas vive en `panel.rs`.
 
 use super::paleta::*;
-use super::render::texto_uso_barra;
 use super::texto::*;
 use super::*;
 
 /// Tope de líneas de diff que se pintan por tool (el resto se resume).
 const MAX_DIFF_LINEAS: usize = 60;
-/// Archivos tocados que se listan en el panel lateral (el resto se cuenta).
-const MAX_ARCHIVOS_PANEL: usize = 10;
 
 /// Genera las filas visuales pre-envueltas de UN bloque. `cursor` pinta el
 /// indicador ▍ en la cabecera del asistente (bloque en streaming).
@@ -27,15 +25,15 @@ pub(crate) fn filas_de_bloque(
     match msg.rol {
         Rol::Usuario => {
             filas.push(Line::from(vec![
-                Span::styled("▌ ", Style::default().fg(PRIMARIO).bg(PANEL)),
+                Span::styled("▌ ", Style::default().fg(primario()).bg(panel())),
                 Span::styled(
                     "tú",
                     Style::default()
-                        .fg(PRIMARIO)
-                        .bg(PANEL)
+                        .fg(primario())
+                        .bg(panel())
                         .add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(" ·", Style::default().fg(TENUE).bg(PANEL)),
+                Span::styled(" ·", Style::default().fg(tenue()).bg(panel())),
             ]));
             filas.extend(filas_de_usuario(&msg.cuerpo, ancho));
         }
@@ -44,16 +42,16 @@ pub(crate) fn filas_de_bloque(
                 Span::styled(
                     "asistente",
                     Style::default()
-                        .fg(EXITO)
+                        .fg(exito())
                         .add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(" ·", Style::default().fg(TENUE)),
+                Span::styled(" ·", Style::default().fg(tenue())),
             ];
             if cursor {
                 cabecera.push(Span::styled(
                     " ▍",
                     Style::default()
-                        .fg(EXITO)
+                        .fg(exito())
                         .add_modifier(Modifier::BOLD),
                 ));
             }
@@ -68,28 +66,28 @@ pub(crate) fn filas_de_bloque(
         }
         Rol::Aviso => {
             filas.push(Line::from(vec![
-                Span::styled("· ", Style::default().fg(INFO)),
+                Span::styled("· ", Style::default().fg(info())),
                 Span::styled(
                     "aviso",
-                    Style::default().fg(INFO).add_modifier(Modifier::BOLD),
+                    Style::default().fg(info()).add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(" ·", Style::default().fg(TENUE)),
+                Span::styled(" ·", Style::default().fg(tenue())),
             ]));
-            filas.extend(filas_de_texto(&msg.cuerpo, ancho, TENUE));
+            filas.extend(filas_de_texto(&msg.cuerpo, ancho, tenue()));
         }
         Rol::Error => {
             filas.push(Line::from(vec![
                 Span::styled(
                     "✗ ",
-                    Style::default().fg(ERROR).add_modifier(Modifier::BOLD),
+                    Style::default().fg(error()).add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(
                     "error",
-                    Style::default().fg(ERROR).add_modifier(Modifier::BOLD),
+                    Style::default().fg(error()).add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(" ·", Style::default().fg(TENUE)),
+                Span::styled(" ·", Style::default().fg(tenue())),
             ]));
-            filas.extend(filas_de_texto(&msg.cuerpo, ancho, ERROR));
+            filas.extend(filas_de_texto(&msg.cuerpo, ancho, error()));
         }
     }
     filas
@@ -108,7 +106,7 @@ fn filas_de_razonamiento(texto: &str, ancho: usize, visible: bool) -> Vec<Line<'
         let resumen = format!("  ↳ razonamiento · {lineas} líneas (Ctrl+R)");
         return vec![Line::from(Span::styled(
             recortar_ancho(&resumen, ancho),
-            Style::default().fg(TENUE),
+            Style::default().fg(tenue()),
         ))];
     }
     let mut filas = vec![Line::from(Span::styled(
@@ -116,17 +114,17 @@ fn filas_de_razonamiento(texto: &str, ancho: usize, visible: bool) -> Vec<Line<'
             &format!("  ↳ razonamiento (Ctrl+R) · {lineas} líneas"),
             ancho,
         ),
-        Style::default().fg(INFO),
+        Style::default().fg(info()),
     ))];
     let ancho_util = ancho.saturating_sub(4).max(1);
-    let estilo = Style::default().fg(TENUE).add_modifier(Modifier::ITALIC);
+    let estilo = Style::default().fg(tenue()).add_modifier(Modifier::ITALIC);
     for linea in texto.lines() {
         if linea.trim().is_empty() {
             continue;
         }
         for fila in envolver_linea(linea, ancho_util) {
             filas.push(Line::from(vec![
-                Span::styled("  ┊ ", Style::default().fg(TENUE)),
+                Span::styled("  ┊ ", Style::default().fg(tenue())),
                 Span::styled(fila, estilo),
             ]));
         }
@@ -163,14 +161,14 @@ fn filas_de_usuario(cuerpo: &str, ancho: usize) -> Vec<Line<'static>> {
         if linea_logica.is_empty() {
             filas.push(Line::from(Span::styled(
                 "▌",
-                Style::default().fg(PRIMARIO).bg(PANEL),
+                Style::default().fg(primario()).bg(panel()),
             )));
             continue;
         }
         for fila in envolver_linea(linea_logica, ancho_util) {
             filas.push(Line::from(vec![
-                Span::styled("▌ ", Style::default().fg(PRIMARIO).bg(PANEL)),
-                Span::styled(fila, Style::default().fg(TEXTO).bg(PANEL)),
+                Span::styled("▌ ", Style::default().fg(primario()).bg(panel())),
+                Span::styled(fila, Style::default().fg(texto()).bg(panel())),
             ]));
         }
     }
@@ -253,25 +251,8 @@ fn fila_grupo_tools(tools: &[ToolLinea], ancho: usize) -> Line<'static> {
     }
     Line::from(Span::styled(
         recortar_ancho(&texto, ancho),
-        Style::default().fg(TENUE).add_modifier(Modifier::BOLD),
+        Style::default().fg(tenue()).add_modifier(Modifier::BOLD),
     ))
-}
-
-/// [V71] Resumen compacto de un diff plegado: `↳ diff +A −R (Ctrl+D)`.
-fn resumen_diff(diff: &str, sangria: &str) -> String {
-    let mut agregadas = 0usize;
-    let mut eliminadas = 0usize;
-    for linea in diff.lines() {
-        if linea.starts_with("+++") || linea.starts_with("---") {
-            continue;
-        }
-        if linea.starts_with('+') {
-            agregadas += 1;
-        } else if linea.starts_with('-') {
-            eliminadas += 1;
-        }
-    }
-    format!("{sangria}↳ diff +{agregadas} −{eliminadas} (Ctrl+D)")
 }
 
 /// Filas de las tools de un bloque del asistente: icono de estado, nombre y
@@ -293,9 +274,9 @@ pub(crate) fn filas_de_tools(
         .max(1);
     for t in tools {
         let (icono, color) = match t.estado {
-            ToolEstado::EnCurso => (Span::styled("→", Style::default().fg(TENUE)), TENUE),
-            ToolEstado::Ok => (Span::styled("✓", Style::default().fg(EXITO)), EXITO),
-            ToolEstado::Error => (Span::styled("✗", Style::default().fg(ERROR)), ERROR),
+            ToolEstado::EnCurso => (Span::styled("→", Style::default().fg(tenue())), tenue()),
+            ToolEstado::Ok => (Span::styled("✓", Style::default().fg(exito())), exito()),
+            ToolEstado::Error => (Span::styled("✗", Style::default().fg(error())), error()),
         };
         let texto = if let Some(r) = &t.resumen {
             format!("{} {}", t.tool, r)
@@ -321,10 +302,8 @@ pub(crate) fn filas_de_tools(
             if diffs_visibles {
                 filas.extend(filas_de_diff(diff, ancho, agrupada));
             } else {
-                filas.push(Line::from(Span::styled(
-                    recortar_ancho(&resumen_diff(diff, sangria), ancho),
-                    Style::default().fg(TENUE),
-                )));
+                /* [V75] Resumen plegado con el conteo `+A` verde y `−R` rojo. */
+                filas.push(recortar_linea(resumen_diff(diff, sangria), ancho));
             }
         }
     }
@@ -336,7 +315,7 @@ pub(crate) fn filas_de_tools(
         };
         filas.push(Line::from(Span::styled(
             recortar_ancho(pista, ancho),
-            Style::default().fg(TENUE),
+            Style::default().fg(tenue()),
         )));
     }
     filas
@@ -345,21 +324,21 @@ pub(crate) fn filas_de_tools(
 /// Estilo de una línea de diff según su prefijo (unified diff).
 fn estilo_diff(linea: &str) -> Style {
     if linea.starts_with("+++") || linea.starts_with("---") {
-        Style::default().fg(TEXTO).add_modifier(Modifier::BOLD)
+        Style::default().fg(texto()).add_modifier(Modifier::BOLD)
     } else if linea.starts_with('+') {
         Style::default()
-            .fg(DIFF_AGREGADO)
-            .bg(DIFF_FONDO_AGREGADO)
+            .fg(diff_agregado())
+            .bg(diff_fondo_agregado())
     } else if linea.starts_with('-') {
         Style::default()
-            .fg(DIFF_ELIMINADO)
-            .bg(DIFF_FONDO_ELIMINADO)
+            .fg(diff_eliminado())
+            .bg(diff_fondo_eliminado())
     } else if linea.starts_with("@@") {
         Style::default()
-            .fg(DIFF_CONTEXTO)
+            .fg(diff_contexto())
             .add_modifier(Modifier::BOLD)
     } else {
-        Style::default().fg(DIFF_CONTEXTO)
+        Style::default().fg(diff_contexto())
     }
 }
 
@@ -389,7 +368,7 @@ fn filas_de_diff(diff: &str, ancho: usize, agrupada: bool) -> Vec<Line<'static>>
     if lineas.len() > MAX_DIFF_LINEAS {
         filas.push(Line::from(Span::styled(
             format!("{sangria}… {} líneas más", lineas.len() - MAX_DIFF_LINEAS),
-            Style::default().fg(TENUE),
+            Style::default().fg(tenue()),
         )));
     }
     filas
@@ -406,16 +385,16 @@ pub(crate) fn filas_bienvenida(
     filas.push(Line::from(vec![
         Span::styled(
             "  glory-harness",
-            Style::default().fg(PRIMARIO).add_modifier(Modifier::BOLD),
+            Style::default().fg(primario()).add_modifier(Modifier::BOLD),
         ),
-        Span::styled("  ·  agente en tu terminal", Style::default().fg(TENUE)),
+        Span::styled("  ·  agente en tu terminal", Style::default().fg(tenue())),
     ]));
     filas.push(Line::default());
     let ruta = ui.workspace.as_deref().unwrap_or("(sin workspace)");
     let ruta_corta = acortar_ruta(ruta, ancho.saturating_sub(14).max(8));
-    filas.push(fila_dato("workspace", &ruta_corta, TEXTO, ancho));
+    filas.push(fila_dato("workspace", &ruta_corta, texto(), ancho));
     let git = ui.git.as_deref().unwrap_or("(sin repo)");
-    let color_git = if ui.git.is_some() { INFO } else { TENUE };
+    let color_git = if ui.git.is_some() { info() } else { tenue() };
     filas.push(fila_dato("git", git, color_git, ancho));
     let modo = format!("{} — {}", etiqueta_modo(&ui.modo), descripcion_modo(&ui.modo));
     filas.push(fila_dato("modo", &modo, color_modo(&ui.modo), ancho));
@@ -425,80 +404,33 @@ pub(crate) fn filas_bienvenida(
             .map(|(m, _)| m.to_string())
             .unwrap_or_else(|| cabecera.to_string())
     });
-    filas.push(fila_dato("modelo", &modelo, TEXTO, ancho));
+    filas.push(fila_dato("modelo", &modelo, texto(), ancho));
     filas.push(Line::default());
     filas.push(Line::from(Span::styled(
         recortar_ancho(
             "  escribe un mensaje y pulsa Enter · /ayuda para comandos",
             ancho,
         ),
-        Style::default().fg(TEXTO),
+        Style::default().fg(texto()),
     )));
-    let atajos =
-        "  Tab modo · Ctrl+P paleta · Ctrl+R razonamiento · Ctrl+D diffs · Ctrl+B panel";
-    filas.push(Line::from(Span::styled(
-        recortar_ancho(atajos, ancho),
-        Style::default().fg(TENUE),
-    )));
+    let atajos = [
+        "  Tab modo · Ctrl+P paleta · Ctrl+R razonamiento · Ctrl+D diffs",
+        "  Ctrl+B panel · Ctrl+T pestaña · / comandos · Ctrl+G inicio/final",
+    ];
+    for linea in atajos {
+        filas.push(Line::from(Span::styled(
+            recortar_ancho(linea, ancho),
+            Style::default().fg(tenue()),
+        )));
+    }
     filas
 }
 
-/// Fila `etiqueta  valor` de la bienvenida y del panel lateral.
-fn fila_dato(etiqueta: &str, valor: &str, color: Color, ancho: usize) -> Line<'static> {
+/// Fila `etiqueta  valor` de la bienvenida y del panel lateral (`panel.rs`).
+pub(crate) fn fila_dato(etiqueta: &str, valor: &str, color: Color, ancho: usize) -> Line<'static> {
     let util = ancho.saturating_sub(13).max(1);
     Line::from(vec![
-        Span::styled(format!("  {etiqueta:<10} "), Style::default().fg(TENUE)),
+        Span::styled(format!("  {etiqueta:<10} "), Style::default().fg(tenue())),
         Span::styled(recortar_ancho(valor, util), Style::default().fg(color)),
     ])
-}
-
-/// [V71] Panel lateral derecho (`Ctrl+B`, solo con >= 120 columnas):
-/// contexto, uso de tokens y archivos tocados por las tools.
-pub(crate) fn pintar_panel(f: &mut Frame, area: Rect, ui: &UiEstado) {
-    let bloque = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(BORDE))
-        .title(Span::styled(" panel · Ctrl+B ", Style::default().fg(TENUE)));
-    let ancho = area.width.saturating_sub(2).max(1) as usize;
-    let mut filas: Vec<Line<'static>> = Vec::new();
-    let ctx = match ui.contexto_pct {
-        Some(p) => format!("{p:.0}% {}", barra_contexto(p)),
-        None => "—".to_string(),
-    };
-    let color_ctx = ui.contexto_pct.map_or(TENUE, color_contexto);
-    filas.push(fila_dato("contexto", &ctx, color_ctx, ancho));
-    let uso = texto_uso_barra(&ui.uso).unwrap_or_else(|| "sin llamadas".to_string());
-    filas.push(fila_dato("uso", &uso, TENUE, ancho));
-    filas.push(Line::default());
-    filas.push(Line::from(Span::styled(
-        recortar_ancho(&format!("  archivos tocados ({})", ui.archivos.len()), ancho),
-        Style::default().fg(TEXTO).add_modifier(Modifier::BOLD),
-    )));
-    if ui.archivos.is_empty() {
-        filas.push(Line::from(Span::styled(
-            recortar_ancho("  (ninguno todavía)", ancho),
-            Style::default().fg(TENUE),
-        )));
-    }
-    let ocultos = ui.archivos.len().saturating_sub(MAX_ARCHIVOS_PANEL);
-    for ruta in ui.archivos.iter().skip(ocultos) {
-        let corta = acortar_ruta(ruta, ancho.saturating_sub(4).max(8));
-        filas.push(Line::from(Span::styled(
-            recortar_ancho(&format!("  · {corta}"), ancho),
-            Style::default().fg(INFO),
-        )));
-    }
-    if ocultos > 0 {
-        filas.push(Line::from(Span::styled(
-            recortar_ancho(&format!("  … {ocultos} anteriores"), ancho),
-            Style::default().fg(TENUE),
-        )));
-    }
-    f.render_widget(Paragraph::new(filas).block(bloque), area);
-}
-
-/// Barra de ocupación de contexto de 10 celdas (`████░░░░░░`).
-fn barra_contexto(pct: f32) -> String {
-    let llenas = ((pct.clamp(0.0, 100.0) / 10.0).round() as usize).min(10);
-    format!("{}{}", "█".repeat(llenas), "░".repeat(10 - llenas))
 }

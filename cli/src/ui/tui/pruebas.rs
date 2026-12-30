@@ -669,7 +669,7 @@ use crate::tui::texto::envolver_linea;
                 if !s.content.trim().is_empty() {
                     assert_eq!(
                         s.style.fg,
-                        Some(crate::tui::paleta::EXITO),
+                        Some(crate::tui::paleta::exito()),
                         "span sin verde de código: {:?}",
                         s.content
                     );
@@ -708,7 +708,7 @@ fn diff_se_pinta_con_colores_y_sin_desbordar() {
         .unwrap();
     assert_eq!(
         fila_mas.spans.last().unwrap().style.fg,
-        Some(crate::tui::paleta::DIFF_AGREGADO)
+        Some(crate::tui::paleta::diff_agregado())
     );
     let fila_menos = filas
         .iter()
@@ -716,7 +716,7 @@ fn diff_se_pinta_con_colores_y_sin_desbordar() {
         .unwrap();
     assert_eq!(
         fila_menos.spans.last().unwrap().style.fg,
-        Some(crate::tui::paleta::DIFF_ELIMINADO)
+        Some(crate::tui::paleta::diff_eliminado())
     );
 }
 
@@ -1820,7 +1820,7 @@ fn paleta_incluye_modo_plan_y_undo() {
         .iter()
         .map(|c| c.comando)
         .collect();
-    for esperado in ["/ayuda", "/modo", "/plan", "/plan aprobar", "/plan descartar", "/undo", "/nuevo", "/export", "/salir"] {
+    for esperado in ["/ayuda", "/modo", "/plan", "/plan aprobar", "/plan descartar", "/undo", "/nuevo", "/export", "/tema", "/salir"] {
         assert!(nombres.contains(&esperado), "falta {esperado}: {nombres:?}");
     }
 }
@@ -2116,6 +2116,7 @@ fn bienvenida_muestra_workspace_git_modo_modelo_y_atajos() {
     assert!(pantalla.contains("Ctrl+R razonamiento"), "pantalla: {pantalla}");
     assert!(pantalla.contains("Ctrl+D diffs"), "pantalla: {pantalla}");
     assert!(pantalla.contains("Ctrl+B panel"), "pantalla: {pantalla}");
+    assert!(pantalla.contains("Ctrl+T pestaña"), "pantalla: {pantalla}");
 }
 
 #[test]
@@ -2197,15 +2198,47 @@ fn panel_lateral_aparece_en_120_columnas_y_no_en_80() {
     ui.registrar_archivo("cli/src/ui/tui/render.rs".into());
     ui.push_usuario("hola".into());
     let ancha = pantalla_de(&mut ui, 130, 30, "");
-    assert!(ancha.contains("panel · Ctrl+B"), "ancha: {ancha}");
+    /* [V75] Panel con pestañas: la tira `Resumen │ Archivos │ Tools` y la
+     * pestaña activa (Resumen: contexto y uso) se pintan desde 120 columnas. */
+    assert!(
+        ancha.contains("Resumen") && ancha.contains("Archivos") && ancha.contains("Tools"),
+        "ancha: {ancha}"
+    );
     assert!(ancha.contains("contexto") && ancha.contains("42%"), "ancha: {ancha}");
-    assert!(ancha.contains("archivos tocados (1)"), "ancha: {ancha}");
-    assert!(ancha.contains("render.rs"), "ancha: {ancha}");
+    assert!(!ancha.contains("archivos tocados (1)"), "Resumen no muestra archivos: {ancha}");
     let estrecha = pantalla_80x24(&mut ui, "");
-    assert!(!estrecha.contains("panel · Ctrl+B"), "estrecha: {estrecha}");
+    assert!(!estrecha.contains("Archivos"), "estrecha: {estrecha}");
     ui.alternar_panel();
     let apagado = pantalla_de(&mut ui, 130, 30, "");
-    assert!(!apagado.contains("panel · Ctrl+B"), "apagado: {apagado}");
+    assert!(!apagado.contains("Archivos"), "apagado: {apagado}");
+}
+
+#[test]
+fn panel_tabs_cambian_con_ctrl_t_y_muestran_archivos_y_tools() {
+    let mut ui = UiEstado::nuevo();
+    ui.contexto_pct = Some(42.0);
+    ui.registrar_archivo("cli/src/ui/tui/panel.rs".into());
+    ui.push_asistente();
+    ui.tool_inicio("file_read".into());
+    ui.tool_fin("file_read", true, Some("120 líneas".into()), None);
+    ui.tool_inicio("file_read".into());
+    ui.tool_fin("file_read", true, Some("80 líneas".into()), None);
+    ui.tool_inicio("file_patch".into());
+    ui.tool_fin("file_patch", false, Some("falló".into()), None);
+    let resumen = pantalla_de(&mut ui, 130, 30, "");
+    assert!(resumen.contains("contexto"), "resumen: {resumen}");
+    ui.siguiente_tab_panel();
+    let archivos = pantalla_de(&mut ui, 130, 30, "");
+    assert!(archivos.contains("archivos tocados (1)"), "archivos: {archivos}");
+    assert!(archivos.contains("panel.rs"), "archivos: {archivos}");
+    assert!(!archivos.contains("contexto"), "archivos sin resumen: {archivos}");
+    ui.siguiente_tab_panel();
+    let tools = pantalla_de(&mut ui, 130, 30, "");
+    assert!(tools.contains("tools de la sesión (3)"), "tools: {tools}");
+    assert!(tools.contains("file_read ×2 ✓2"), "tools: {tools}");
+    assert!(tools.contains("file_patch ×1 ✗1"), "tools: {tools}");
+    ui.siguiente_tab_panel();
+    assert_eq!(ui.panel_tab, 0, "Ctrl+T vuelve a Resumen");
 }
 
 #[test]
@@ -2255,4 +2288,161 @@ fn ayuda_tui_cabe_en_16_lineas_y_78_columnas() {
         let ancho = UnicodeWidthStr::width(*l);
         assert!(ancho <= 78, "línea larga ({ancho}): {l}");
     }
+}
+
+#[test]
+fn sugerencias_slash_filtran_y_completan() {
+    use crate::tui::paleta::{sugerencias_para, COMANDOS_PALETA};
+    assert_eq!(sugerencias_para("/").len(), COMANDOS_PALETA.len());
+    let modo: Vec<&str> = sugerencias_para("/mod")
+        .iter()
+        .map(|&i| COMANDOS_PALETA[i].comando)
+        .collect();
+    assert!(modo.contains(&"/modo") && modo.contains(&"/modelo"), "modo: {modo:?}");
+    let plan: Vec<&str> = sugerencias_para("/plan")
+        .iter()
+        .map(|&i| COMANDOS_PALETA[i].comando)
+        .collect();
+    assert!(plan.contains(&"/plan aprobar"), "plan: {plan:?}");
+    assert!(sugerencias_para("/modelo deepseek").is_empty());
+    assert!(sugerencias_para("hola").is_empty());
+    assert!(sugerencias_para("").is_empty());
+}
+
+#[test]
+fn sugerencias_navegan_completan_y_se_ocultan() {
+    let mut ui = UiEstado::nuevo();
+    for c in "/mo".chars() {
+        ui.insertar(c);
+    }
+    let s = ui.sugerencias();
+    assert!(s.len() >= 2, "sugerencias: {s:?}");
+    ui.sugerencia_abajo(s.len());
+    ui.sugerencia_arriba();
+    assert_eq!(ui.sugerencia_idx, 0);
+    let idx = s[0];
+    ui.aplicar_sugerencia(idx);
+    let cmd = crate::tui::paleta::COMANDOS_PALETA[idx].comando;
+    assert!(
+        ui.entrada == cmd || ui.entrada == format!("{cmd} "),
+        "entrada: {:?}",
+        ui.entrada
+    );
+    assert!(ui.sugerencias().is_empty(), "tras completar no hay sugerencias");
+    ui.entrada.clear();
+    ui.cursor = 0;
+    ui.insertar('/');
+    assert!(!ui.sugerencias().is_empty());
+    ui.ocultar_sugerencias();
+    assert!(ui.sugerencias().is_empty(), "Esc oculta");
+    ui.insertar('a');
+    assert!(!ui.sugerencias().is_empty(), "editar reactiva las sugerencias");
+}
+
+#[test]
+fn sugerencias_se_pintan_encima_del_prompt_y_esc_las_oculta() {
+    let mut ui = UiEstado::nuevo();
+    ui.insertar('/');
+    let pantalla = pantalla_80x24(&mut ui, "");
+    assert!(pantalla.contains("sugerencias"), "pantalla: {pantalla}");
+    assert!(
+        pantalla.contains("/ayuda") && pantalla.contains("/tema"),
+        "pantalla: {pantalla}"
+    );
+    ui.ocultar_sugerencias();
+    let oculta = pantalla_80x24(&mut ui, "");
+    assert!(!oculta.contains("sugerencias"), "oculta: {oculta}");
+}
+
+#[test]
+fn temas_cambian_paleta_y_diff_usa_verde_y_rojo() {
+    use crate::tui::paleta::{diff_agregado, diff_eliminado, tema_actual, tema_por_nombre, TEMAS};
+    assert_eq!(TEMAS.len(), 3);
+    let oscuro = tema_por_nombre("oscuro").expect("tema oscuro");
+    let claro = tema_por_nombre("claro").expect("tema claro");
+    assert_ne!(oscuro.fondo, claro.fondo);
+    assert!(tema_por_nombre("inexistente").is_none());
+    let Color::Rgb(r, g, b) = oscuro.diff_agregado else {
+        panic!("diff agregado no es RGB");
+    };
+    assert!(g > r && g > b, "diff agregado debería ser verde: {r},{g},{b}");
+    let Color::Rgb(r, g, b) = oscuro.diff_eliminado else {
+        panic!("diff eliminado no es RGB");
+    };
+    assert!(r > g && r > b, "diff eliminado debería ser rojo: {r},{g},{b}");
+    // El resumen plegado del diff pinta `+A` en verde y `−R` en rojo.
+    let mut ui = UiEstado::nuevo();
+    ui.push_asistente();
+    ui.tool_inicio("file_patch".into());
+    ui.tool_fin("file_patch", true, None, Some("@@ -1 +1 @@\n-viejo\n+nuevo".into()));
+    let bloque = ui.mensajes.last().unwrap();
+    let filas = filas_de_tools(&bloque.tools, 60, false);
+    let resumen = filas
+        .iter()
+        .find(|f| f.to_string().contains("↳ diff"))
+        .expect("fila de resumen de diff");
+    let verde = resumen
+        .spans
+        .iter()
+        .find(|s| s.content.contains("+1"))
+        .expect("span +1");
+    let rojo = resumen
+        .spans
+        .iter()
+        .find(|s| s.content.contains("−1"))
+        .expect("span −1");
+    assert_eq!(verde.style.fg, Some(diff_agregado()));
+    assert_eq!(rojo.style.fg, Some(diff_eliminado()));
+    assert_ne!(verde.style.fg, rojo.style.fg);
+    // `aplicar_tema` cambia el tema vigente, rechaza nombres raros y restaura.
+    let antes = tema_actual().nombre;
+    let otro = if antes == "claro" { "oscuro" } else { "claro" };
+    assert_eq!(ui.aplicar_tema(otro).unwrap(), otro);
+    assert_eq!(tema_actual().nombre, otro);
+    assert!(ui.aplicar_tema("no-existe").is_err());
+    assert_eq!(tema_actual().nombre, otro);
+    assert_eq!(ui.aplicar_tema(antes).unwrap(), antes);
+    assert_eq!(tema_actual().nombre, antes);
+}
+
+#[tokio::test]
+async fn sugerencias_enter_ejecuta_y_tema_se_resuelve_en_la_ui() {
+    use crossterm::event::KeyEvent;
+    let mut ui = UiEstado::nuevo();
+    let mut hist: Vec<String> = Vec::new();
+    let mut hidx = 0usize;
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(8);
+    let (txc, _rxc) = tokio::sync::mpsc::channel::<()>(1);
+    for c in "/mod".chars() {
+        ui.insertar(c);
+    }
+    // Tab completa `/modo ` (con espacio para argumentos).
+    let k_tab = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
+    crate::tui::teclado::manejar_tecla(&mut ui, &mut hist, &mut hidx, &tx, &txc, k_tab).await;
+    assert_eq!(ui.entrada, "/modo ");
+    // Enter con una sugerencia seleccionada envía el comando al worker.
+    ui.entrada.clear();
+    ui.cursor = 0;
+    for c in "/pl".chars() {
+        ui.insertar(c);
+    }
+    let k_enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    crate::tui::teclado::manejar_tecla(&mut ui, &mut hist, &mut hidx, &tx, &txc, k_enter).await;
+    assert_eq!(rx.try_recv().ok().as_deref(), Some("/plan"));
+    // `/tema claro` se aplica en local sin llegar al worker; luego se restaura.
+    let antes = crate::tui::paleta::tema_actual().nombre;
+    ui.entrada = "/tema claro".into();
+    ui.cursor = ui.entrada.chars().count();
+    crate::tui::teclado::manejar_tecla(&mut ui, &mut hist, &mut hidx, &tx, &txc, k_enter).await;
+    assert_eq!(crate::tui::paleta::tema_actual().nombre, "claro");
+    assert!(ui.estado.contains("tema: claro"), "estado: {:?}", ui.estado);
+    assert!(rx.try_recv().is_err(), "/tema no va al worker");
+    ui.entrada = format!("/tema {antes}");
+    ui.cursor = ui.entrada.chars().count();
+    crate::tui::teclado::manejar_tecla(&mut ui, &mut hist, &mut hidx, &tx, &txc, k_enter).await;
+    assert_eq!(crate::tui::paleta::tema_actual().nombre, antes);
+    // Ctrl+T cambia la pestaña activa del panel lateral.
+    let k_ctrl_t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
+    crate::tui::teclado::manejar_tecla(&mut ui, &mut hist, &mut hidx, &tx, &txc, k_ctrl_t).await;
+    assert_eq!(ui.panel_tab, 1);
 }

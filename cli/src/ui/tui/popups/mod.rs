@@ -1,7 +1,8 @@
 //! [V68] Popups de la TUI: paleta de comandos (`Ctrl+P`), selector emergente
-//! (`/modelo`, `/sesiones`) y tarjeta interactiva de aprobación (`y`/`a`/`n`).
-//! Extraídos de `render.rs` para mantener ambos bajo el tope de líneas
-//! efectivas; `dibujar` los llama encima del layout base.
+//! (`/modelo`, `/sesiones`), tarjeta interactiva de aprobación (`y`/`a`/`n`)
+//! y [V75] sugerencias `/` de la entrada. Extraídos de `render.rs` para
+//! mantener ambos bajo el tope de líneas efectivas; `dibujar` los llama
+//! encima del layout base.
 
 use super::paleta::*;
 use super::texto::{envolver_linea, recortar_ancho};
@@ -30,23 +31,23 @@ pub(crate) fn pintar_paleta(f: &mut Frame, area: Rect, ui: &UiEstado) {
     f.render_widget(Clear, popup);
     let bloque = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(BORDE_ACTIVO))
-        .style(Style::default().bg(PANEL))
+        .border_style(Style::default().fg(borde_activo()))
+        .style(Style::default().bg(panel()))
         .title(Span::styled(
             " comandos ",
             Style::default()
-                .fg(PRIMARIO)
+                .fg(primario())
                 .add_modifier(Modifier::BOLD),
         ));
     let mut filas = Vec::new();
     for (i, cmd) in COMANDOS_PALETA.iter().enumerate() {
         let estilo = if i == ui.paleta_idx {
             Style::default()
-                .fg(FONDO)
-                .bg(PRIMARIO)
+                .fg(fondo())
+                .bg(primario())
                 .add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(TEXTO).bg(PANEL)
+            Style::default().fg(texto()).bg(panel())
         };
         filas.push(Line::from(Span::styled(
             format!(" {:<16} {}", cmd.etiqueta, cmd.descripcion),
@@ -59,7 +60,7 @@ pub(crate) fn pintar_paleta(f: &mut Frame, area: Rect, ui: &UiEstado) {
     );
     filas.push(Line::from(Span::styled(
         pie,
-        Style::default().fg(TENUE).bg(PANEL),
+        Style::default().fg(tenue()).bg(panel()),
     )));
     f.render_widget(Paragraph::new(filas).block(bloque), popup);
 }
@@ -80,12 +81,12 @@ pub(crate) fn pintar_selector(f: &mut Frame, area: Rect, ui: &UiEstado) {
     f.render_widget(Clear, popup);
     let bloque = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(BORDE_ACTIVO))
-        .style(Style::default().bg(PANEL))
+        .border_style(Style::default().fg(borde_activo()))
+        .style(Style::default().bg(panel()))
         .title(Span::styled(
             format!(" {} ", sel.titulo),
             Style::default()
-                .fg(PRIMARIO)
+                .fg(primario())
                 .add_modifier(Modifier::BOLD),
         ));
     let interior = ancho.saturating_sub(2) as usize;
@@ -97,29 +98,100 @@ pub(crate) fn pintar_selector(f: &mut Frame, area: Rect, ui: &UiEstado) {
     for (i, op) in sel.opciones.iter().enumerate().skip(inicio).take(max_filas) {
         let estilo = if i == sel.idx {
             Style::default()
-                .fg(FONDO)
-                .bg(PRIMARIO)
+                .fg(fondo())
+                .bg(primario())
                 .add_modifier(Modifier::BOLD)
         } else {
-            Style::default().fg(TEXTO).bg(PANEL)
+            Style::default().fg(texto()).bg(panel())
         };
-        let mut texto = format!(" {}", recortar_ancho(&op.etiqueta, interior.saturating_sub(1)));
+        let mut linea = format!(" {}", recortar_ancho(&op.etiqueta, interior.saturating_sub(1)));
         if !op.detalle.is_empty() {
-            let usado = UnicodeWidthStr::width(texto.as_str());
+            let usado = UnicodeWidthStr::width(linea.as_str());
             let resto = interior.saturating_sub(usado + 3);
             if resto > 4 {
-                texto.push_str("  ");
-                texto.push_str(&recortar_ancho(&op.detalle, resto));
+                linea.push_str("  ");
+                linea.push_str(&recortar_ancho(&op.detalle, resto));
             }
         }
-        filas.push(Line::from(Span::styled(texto, estilo)));
+        filas.push(Line::from(Span::styled(linea, estilo)));
     }
     let pie = recortar_ancho(" ↑↓ mover · Enter elegir · Esc cerrar", interior);
     filas.push(Line::from(Span::styled(
         pie,
-        Style::default().fg(TENUE).bg(PANEL),
+        Style::default().fg(tenue()).bg(panel()),
     )));
     f.render_widget(Paragraph::new(filas).block(bloque), popup);
+}
+
+/// [V75] Sugerencias `/` de la entrada (estilo opencode): lista flotante
+/// encima del prompt con la opción activa resaltada, ventana de filas si no
+/// cabe y pie de teclas.
+pub(crate) fn pintar_sugerencias(f: &mut Frame, prompt: Rect, ui: &UiEstado) {
+    let indices = ui.sugerencias();
+    if indices.is_empty() || prompt.y < 4 {
+        return;
+    }
+    let espacio = (prompt.y - 3) as usize;
+    let visibles = indices.len().min(espacio);
+    let activo = ui.sugerencia_idx.min(indices.len() - 1);
+    let inicio = activo
+        .saturating_sub(visibles.saturating_sub(1))
+        .min(indices.len() - visibles);
+    let margen = if prompt.width >= 30 { 2 } else { 1 };
+    let ancho = prompt
+        .width
+        .saturating_sub(margen * 2)
+        .clamp(24, 64)
+        .min(prompt.width.saturating_sub(margen));
+    let alto = visibles as u16 + 3;
+    let area = Rect {
+        x: prompt.x + margen,
+        y: prompt.y - alto,
+        width: ancho,
+        height: alto,
+    };
+    f.render_widget(Clear, area);
+    let bloque = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(borde_activo()))
+        .style(Style::default().bg(panel()))
+        .title(Span::styled(
+            " sugerencias ",
+            Style::default().fg(primario()).add_modifier(Modifier::BOLD),
+        ));
+    let interior = ancho.saturating_sub(2) as usize;
+    let mut filas: Vec<Line<'static>> = Vec::new();
+    for (pos, idx) in indices.iter().enumerate().skip(inicio).take(visibles) {
+        let cmd = &COMANDOS_PALETA[*idx];
+        let estilo = if pos == activo {
+            Style::default()
+                .fg(fondo())
+                .bg(primario())
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(texto()).bg(panel())
+        };
+        let etiqueta = format!(" {:<16}", cmd.etiqueta);
+        let resto = interior.saturating_sub(UnicodeWidthStr::width(etiqueta.as_str()) + 1);
+        let linea = if resto > 6 {
+            format!("{etiqueta} {}", recortar_ancho(cmd.descripcion, resto))
+        } else {
+            etiqueta
+        };
+        filas.push(Line::from(Span::styled(
+            recortar_ancho(&linea, interior),
+            estilo,
+        )));
+    }
+    let pie = recortar_ancho(
+        " ↑↓ mover · Tab completar · Enter ejecutar · Esc ocultar",
+        interior,
+    );
+    filas.push(Line::from(Span::styled(
+        pie,
+        Style::default().fg(tenue()).bg(panel()),
+    )));
+    f.render_widget(Paragraph::new(filas).block(bloque), area);
 }
 
 /// Filas de vista previa de la tarjeta de aprobación (tope para no tapar la
@@ -185,11 +257,11 @@ pub(crate) fn pintar_aprobacion(f: &mut Frame, area: Rect, ui: &UiEstado) {
     f.render_widget(Clear, popup);
     let bloque = Block::default()
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(AVISO))
-        .style(Style::default().bg(PANEL))
+        .border_style(Style::default().fg(aviso()))
+        .style(Style::default().bg(panel()))
         .title(Span::styled(
             " permiso requerido ",
-            Style::default().fg(AVISO).add_modifier(Modifier::BOLD),
+            Style::default().fg(aviso()).add_modifier(Modifier::BOLD),
         ));
     let mut filas = Vec::new();
     filas.push(Line::from(Span::styled(
@@ -200,37 +272,37 @@ pub(crate) fn pintar_aprobacion(f: &mut Frame, area: Rect, ui: &UiEstado) {
                 interior.saturating_sub(1)
             )
         ),
-        Style::default().fg(TEXTO).add_modifier(Modifier::BOLD),
+        Style::default().fg(texto()).add_modifier(Modifier::BOLD),
     )));
     for linea in &preview {
         filas.push(Line::from(Span::styled(
             format!(" {}", recortar_ancho(linea, interior.saturating_sub(1))),
-            Style::default().fg(TENUE),
+            Style::default().fg(tenue()),
         )));
     }
     filas.push(Line::from(vec![
         Span::styled(
             " [y]",
-            Style::default().fg(EXITO).add_modifier(Modifier::BOLD),
+            Style::default().fg(exito()).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(" permitir una vez  ", Style::default().fg(TEXTO)),
+        Span::styled(" permitir una vez  ", Style::default().fg(texto())),
         Span::styled(
             "[a]",
-            Style::default().fg(INFO).add_modifier(Modifier::BOLD),
+            Style::default().fg(info()).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(" permitir siempre (sesión)", Style::default().fg(TEXTO)),
+        Span::styled(" permitir siempre (sesión)", Style::default().fg(texto())),
     ]));
     filas.push(Line::from(vec![
         Span::styled(
             " [n]",
-            Style::default().fg(ERROR).add_modifier(Modifier::BOLD),
+            Style::default().fg(error()).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(" rechazar         ", Style::default().fg(TEXTO)),
+        Span::styled(" rechazar         ", Style::default().fg(texto())),
         Span::styled(
             "[Esc]",
-            Style::default().fg(AVISO).add_modifier(Modifier::BOLD),
+            Style::default().fg(aviso()).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(" cancelar (sigue pendiente)", Style::default().fg(TEXTO)),
+        Span::styled(" cancelar (sigue pendiente)", Style::default().fg(texto())),
     ]));
     f.render_widget(Paragraph::new(filas).block(bloque), popup);
 }

@@ -67,6 +67,7 @@ mod entrada;
 mod estado;
 mod gate;
 mod paleta;
+mod panel;
 mod popups;
 mod render;
 mod selector;
@@ -278,6 +279,10 @@ struct UiEstado {
     /// Paleta de comandos (`Ctrl+P`): abierta y elemento seleccionado.
     paleta_abierta: bool,
     paleta_idx: usize,
+    /// [V75] Sugerencia `/` seleccionada en la entrada y si el usuario las
+    /// ocultó con `Esc` (se reactivan al editar el texto).
+    sugerencia_idx: usize,
+    sugerencias_ocultas: bool,
     /// [V63] Modo de sesión visible (badge de la cabecera y color del prompt):
     /// `predeterminado` | `plan` | `autonomo`. `Tab` y `/modo` lo cambian.
     modo: String,
@@ -305,6 +310,8 @@ struct UiEstado {
     /// [V71] Panel lateral derecho con contexto, uso y archivos tocados
     /// (Ctrl+B); solo se pinta con 120 columnas o más.
     panel_lateral: bool,
+    /// [V75] Pestaña activa del panel lateral (`Resumen`/`Archivos`/`Tools`).
+    panel_tab: usize,
     /// [V71] Ruta del workspace para la bienvenida y el panel lateral.
     workspace: Option<String>,
     /// [V71] Archivos tocados por las tools en la sesión (panel lateral).

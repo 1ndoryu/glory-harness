@@ -46,6 +46,14 @@ pub(crate) async fn manejar_tecla(
     if ui.paleta_abierta {
         return manejar_tecla_paleta(ui, tx_entrada, k).await;
     }
+    /* [V75] Sugerencias `/` de la entrada (estilo opencode): `↑↓` eligen,
+     * `Tab` completa, `Enter` ejecuta la elegida y `Esc` las oculta. */
+    let sugerencias = ui.sugerencias();
+    if !sugerencias.is_empty()
+        && manejar_tecla_sugerencia(ui, tx_entrada, &k, &sugerencias).await
+    {
+        return true;
+    }
     match k.code {
         KeyCode::Enter => manejar_enter(ui, tx_entrada, k).await,
         /* [V63] `Tab` alterna el modo de sesión (Shift+Tab hacia atrás). */
@@ -109,9 +117,79 @@ async fn manejar_enter(
     }
     let texto = std::mem::take(&mut ui.entrada);
     ui.cursor = 0;
+    ui.reiniciar_sugerencias();
     if !texto.trim().is_empty() {
-        let _ = tx_entrada.send(texto).await;
+        enviar_comando_ui(ui, tx_entrada, texto).await;
     }
+}
+
+/// [V75] Envía al worker el texto o comando elegido, salvo `/tema`, que la
+/// UI resuelve en local (cambia la paleta al instante e invalida la caché).
+async fn enviar_comando_ui(
+    ui: &mut UiEstado,
+    tx_entrada: &tokio::sync::mpsc::Sender<String>,
+    texto: String,
+) {
+    let limpio = texto.trim();
+    let tema = limpio
+        .strip_prefix("/tema")
+        .filter(|resto| resto.is_empty() || resto.starts_with(char::is_whitespace));
+    if let Some(resto) = tema {
+        mostrar_o_cambiar_tema(ui, resto.trim());
+        return;
+    }
+    let _ = tx_entrada.send(texto).await;
+}
+
+/// [V75] Resuelve `/tema [nombre]` en la UI: sin nombre muestra el tema
+/// vigente y las alternativas; con nombre lo aplica o avisa del error.
+fn mostrar_o_cambiar_tema(ui: &mut UiEstado, nombre: &str) {
+    if nombre.is_empty() {
+        ui.estado = format!(
+            "tema actual: {} (disponibles: {})",
+            paleta::tema_actual().nombre,
+            paleta::nombres_tema().join(", ")
+        );
+        return;
+    }
+    match ui.aplicar_tema(nombre) {
+        Ok(canonico) => ui.estado = format!("tema: {canonico}"),
+        Err(e) => ui.estado = format!("✗ {e}"),
+    }
+}
+
+/// [V75] Teclas con sugerencias `/` visibles: `↑↓` mueven la selección,
+/// `Tab` completa la entrada, `Enter` ejecuta la elegida y `Esc` las oculta.
+/// Devuelve `true` si la tecla se consumió aquí.
+async fn manejar_tecla_sugerencia(
+    ui: &mut UiEstado,
+    tx_entrada: &tokio::sync::mpsc::Sender<String>,
+    k: &crossterm::event::KeyEvent,
+    sugerencias: &[usize],
+) -> bool {
+    match k.code {
+        KeyCode::Up => ui.sugerencia_arriba(),
+        KeyCode::Down => ui.sugerencia_abajo(sugerencias.len()),
+        KeyCode::Tab => {
+            let idx = sugerencias[ui.sugerencia_idx.min(sugerencias.len() - 1)];
+            ui.aplicar_sugerencia(idx);
+        }
+        KeyCode::Enter
+            if !k
+                .modifiers
+                .intersects(KeyModifiers::SHIFT | KeyModifiers::ALT | KeyModifiers::CONTROL) =>
+        {
+            let idx = sugerencias[ui.sugerencia_idx.min(sugerencias.len() - 1)];
+            let cmd = paleta::COMANDOS_PALETA[idx].comando.to_string();
+            ui.entrada.clear();
+            ui.cursor = 0;
+            ui.reiniciar_sugerencias();
+            enviar_comando_ui(ui, tx_entrada, cmd).await;
+        }
+        KeyCode::Esc => ui.ocultar_sugerencias(),
+        _ => return false,
+    }
+    true
 }
 
 /// ↑: mueve el cursor una fila visual arriba (o una línea envuelta); en la
@@ -127,6 +205,7 @@ fn subir(ui: &mut UiEstado, historial: &[String], historial_idx: &mut usize) {
     if let Some(prev) = historial.get(*historial_idx) {
         ui.entrada = prev.clone();
         ui.cursor = ui.entrada.chars().count();
+        ui.reiniciar_sugerencias();
     }
 }
 
@@ -166,6 +245,11 @@ fn manejar_ctrl(ui: &mut UiEstado, c: char, alt: bool) -> bool {
                 ui.alternar_panel();
                 return true;
             }
+            /* [V75] Ctrl+T: siguiente pestaña del panel lateral. */
+            't' => {
+                ui.siguiente_tab_panel();
+                return true;
+            }
             _ => {}
         }
     }
@@ -202,7 +286,7 @@ async fn manejar_tecla_paleta(
         KeyCode::Enter => {
             if let Some(cmd) = ui.comando_paleta_actual() {
                 ui.cerrar_paleta();
-                let _ = tx_entrada.send(cmd.to_string()).await;
+                enviar_comando_ui(ui, tx_entrada, cmd.to_string()).await;
             }
         }
         KeyCode::Char('p') if k.modifiers.contains(KeyModifiers::CONTROL) => ui.cerrar_paleta(),
@@ -267,10 +351,12 @@ fn historial_abajo(ui: &mut UiEstado, historial: &[String], historial_idx: &mut 
         if let Some(sig) = historial.get(*historial_idx) {
             ui.entrada = sig.clone();
             ui.cursor = ui.entrada.chars().count();
+            ui.reiniciar_sugerencias();
         }
     } else {
         *historial_idx = historial.len();
         ui.entrada.clear();
         ui.cursor = 0;
+        ui.reiniciar_sugerencias();
     }
 }

@@ -88,7 +88,7 @@ pub(crate) fn render_markdown_spans(l: &str) -> Vec<Span<'static>> {
     if l.starts_with("```") {
         return vec![Span::styled(
             l.to_string(),
-            Style::default().fg(INFO),
+            Style::default().fg(info()),
         )];
     }
 
@@ -121,7 +121,7 @@ fn tramo_negrita<'a>(restante: &'a str, pos: usize, spans: &mut Vec<Span<'static
             spans.push(Span::styled(
                 negrita.to_string(),
                 Style::default()
-                    .fg(PRIMARIO)
+                    .fg(primario())
                     .add_modifier(Modifier::BOLD),
             ));
             &resto[2..]
@@ -146,7 +146,7 @@ fn tramo_codigo<'a>(restante: &'a str, pos: usize, spans: &mut Vec<Span<'static>
             let (codigo, resto) = despues.split_at(cierre);
             spans.push(Span::styled(
                 codigo.to_string(),
-                Style::default().fg(EXITO),
+                Style::default().fg(exito()),
             ));
             &resto[1..]
         }
@@ -407,4 +407,62 @@ pub(crate) fn envolver_spans(spans: Vec<Span<'static>>, ancho: usize) -> Vec<Lin
         cerrar_fila(&mut fila, &mut filas);
     }
     filas
+}
+
+
+/// [V75] Resumen compacto de un diff plegado con el conteo coloreado:
+/// `↳ diff +A −R (Ctrl+D)` (verde lo agregado, rojo lo eliminado).
+pub(crate) fn resumen_diff(diff: &str, sangria: &str) -> Line<'static> {
+    let mut agregadas = 0usize;
+    let mut eliminadas = 0usize;
+    for linea in diff.lines() {
+        if linea.starts_with("+++") || linea.starts_with("---") {
+            continue;
+        }
+        if linea.starts_with('+') {
+            agregadas += 1;
+        } else if linea.starts_with('-') {
+            eliminadas += 1;
+        }
+    }
+    Line::from(vec![
+        Span::styled(format!("{sangria}↳ diff "), Style::default().fg(tenue())),
+        Span::styled(
+            format!("+{agregadas}"),
+            Style::default()
+                .fg(diff_agregado())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::raw(" "),
+        Span::styled(
+            format!("−{eliminadas}"),
+            Style::default()
+                .fg(diff_eliminado())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(" (Ctrl+D)", Style::default().fg(tenue())),
+    ])
+}
+
+/// [V75] Recorta una línea de spans al ancho visual dado sin partir UTF-8.
+pub(crate) fn recortar_linea(linea: Line<'static>, ancho: usize) -> Line<'static> {
+    let mut resto = ancho;
+    let mut salida: Vec<Span<'static>> = Vec::new();
+    for span in linea.spans {
+        if resto == 0 {
+            break;
+        }
+        let w = UnicodeWidthStr::width(span.content.as_ref());
+        if w <= resto {
+            resto -= w;
+            salida.push(span);
+        } else {
+            let recorte = recortar_ancho(span.content.as_ref(), resto);
+            if !recorte.is_empty() {
+                salida.push(Span::styled(recorte, span.style));
+            }
+            break;
+        }
+    }
+    Line::from(salida)
 }
