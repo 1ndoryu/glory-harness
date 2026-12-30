@@ -235,6 +235,16 @@ class BenchV2(unittest.TestCase):
             self.assertGreater(len(largo), 400)
 
 
+    def test_comando_que_cuelga_es_fallo_no_excepcion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            check = {"tipo": "comando", "cmd": ["python3", "-c", "print('x')"]}
+            with mock.patch.object(bench_v1, "correr", side_effect=bench_v1.subprocess.TimeoutExpired("x", 120)):
+                ok, detalle = bench_v1.evaluar_check(check, ws, ws, "")
+            self.assertFalse(ok)
+            self.assertIn("timeout", detalle)
+
+
 class JcodeBench(unittest.TestCase):
     def test_parsea_score_y_resumen(self):
         self.assertEqual(jcode_bench.parsear_score("SCORE   +1.2345  (2.345x)"), 1.2345)

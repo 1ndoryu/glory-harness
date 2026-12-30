@@ -245,7 +245,10 @@ def evaluar_check(check, ws, fixture, salida, detalle_max=200):
         # fixture en cualquier instalación de Python (algunas arrancan sin cwd).
         env = dict(os.environ)
         env["PYTHONPATH"] = str(ws) + os.pathsep + env.get("PYTHONPATH", "")
-        r = correr(cmd, cwd=ws, timeout=120, env=env)
+        try:
+            r = correr(cmd, cwd=ws, timeout=120, env=env)
+        except subprocess.TimeoutExpired:
+            return False, "timeout 120s en el check"
         detalle = (r.stdout + r.stderr).strip()[-detalle_max:]
         return r.returncode == 0, ("" if r.returncode == 0 else detalle)
     if tipo == "salida_contiene":
