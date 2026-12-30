@@ -1,4 +1,11 @@
-import type { DecisionAprobacion, ProveedorModelo, Proyecto, Sesion } from "./tipos";
+import type {
+  DecisionAprobacion,
+  MensajeVista,
+  ProveedorModelo,
+  Proyecto,
+  Sesion,
+  ToolVista,
+} from "./tipos";
 
 /**
  * Formas crudas que comparten Tauri (`desktop/src-tauri`) y el servidor web
@@ -19,6 +26,37 @@ export interface ConversacionCruda {
   workspace_id?: string | null;
 }
 
+/** Mensaje persistido (`MensajePersistido` de Tauri y del servidor web). */
+export interface MensajeCrudo {
+  id: string;
+  rol: string;
+  contenido: string;
+}
+
+/** Acción (tool) recuperada de la conversación (`AccionRecuperada`). */
+export interface AccionCruda {
+  tool: string;
+  ok: boolean;
+  resumen: string;
+  argumentos_json?: string | null;
+  diff?: string | null;
+  turno_id?: string;
+}
+
+/** Respuesta de `cargar_conversacion` (Tauri) y `GET …/messages` (web). */
+export interface CargaConversacionCruda {
+  id: string;
+  titulo: string;
+  mensajes?: MensajeCrudo[];
+  acciones?: AccionCruda[];
+}
+
+/** Repo del resumen Git de Tauri (`ResumenRepo` en `proyecto/git.rs`). */
+export interface ResumenRepoCrudo {
+  repo: { ruta: string; prefijo: string };
+  est: { rama?: string | null } | null;
+}
+
 /** Fecha ISO del backend → etiqueta corta para la lista de sesiones. */
 export function fechaCorta(iso: string | undefined): string {
   if (iso === undefined || iso.length === 0) return "";
@@ -29,7 +67,7 @@ export function fechaCorta(iso: string | undefined): string {
   return `${dia} ${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`;
 }
 
-/** `Workspace` del backend → `Proyecto` de la app (la rama llega en F2). */
+/** `Workspace` del backend → `Proyecto` de la app (la rama la llena `ramaActiva`). */
 export function aProyecto(workspace: WorkspaceCrudo): Proyecto {
   return {
     id: workspace.id,
@@ -48,6 +86,48 @@ export function aSesion(conv: ConversacionCruda, proyectoId: string): Sesion {
     titulo: conv.titulo,
     actualizada: fechaCorta(conv.actualizada_en),
   };
+}
+
+/** Mensaje persistido → mensaje visible (`user` → `usuario`; resto `agente`). */
+export function aMensajeVista(mensaje: MensajeCrudo): MensajeVista {
+  return {
+    id: mensaje.id,
+    rol: mensaje.rol === "user" ? "usuario" : "agente",
+    texto: mensaje.contenido,
+    razonamiento: "",
+    enCurso: false,
+  };
+}
+
+/** Acción persistida → tarjeta de tool de la vista. */
+export function aToolVista(accion: AccionCruda, indice: number): ToolVista {
+  return {
+    id: `${accion.turno_id ?? "accion"}-${indice}`,
+    tool: accion.tool,
+    estado: accion.ok ? "ok" : "fallo",
+    resumen: accion.resumen,
+    diff: accion.diff ?? "",
+    argumentos: accion.argumentos_json ?? "",
+  };
+}
+
+/** Historial crudo (Tauri o web) → mensajes y tools visibles al abrir sesión. */
+export function aHistorial(carga: CargaConversacionCruda): {
+  mensajes: MensajeVista[];
+  tools: ToolVista[];
+} {
+  return {
+    mensajes: (carga.mensajes ?? []).map(aMensajeVista),
+    tools: (carga.acciones ?? []).map(aToolVista),
+  };
+}
+
+/** Rama del repo raíz del área activa según `workspace_git_resumen`. */
+export function ramaDeResumen(repos: ResumenRepoCrudo[]): string {
+  const raiz = repos.find((r) => r.repo.prefijo === "");
+  if (raiz !== undefined && (raiz.est?.rama ?? "") !== "") return raiz.est?.rama ?? "";
+  const otro = repos.find((r) => (r.est?.rama ?? "") !== "");
+  return otro?.est?.rama ?? "";
 }
 
 /** Texto legible de un error capturado (Error, cadena o valor suelto). */

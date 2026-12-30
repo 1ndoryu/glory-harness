@@ -7,6 +7,7 @@ import type {
   ProveedorModelo,
   Proyecto,
   Sesion,
+  SesionAbierta,
   SeleccionModelo,
 } from "./tipos";
 import { PROVEEDORES_CONOCIDOS } from "./mapeo";
@@ -160,20 +161,25 @@ function crearSesion(sala: Sala, proyectoId: string, titulo: string): Sesion {
   return { ...sesion };
 }
 
-function abrirSesion(sesionId: string): Sesion {
+function abrirSesion(sesionId: string): SesionAbierta {
   const sesion = SESIONES.find((s) => s.id === sesionId);
   if (sesion === undefined) throw new Error(`sesión desconocida: ${sesionId}`);
-  return { ...sesion };
+  return { sesion: { ...sesion }, mensajes: [], tools: [] };
 }
 
 export function crearTransporteMock(): TransporteApp {
   const sala = crearSala();
+  let proyectoActivo = "p-gh";
   return {
     nombre: "mock",
     listarProyectos: async () => PROYECTOS.map((p) => ({ ...p })),
-    listarSesiones: async (proyectoId: string) => SESIONES.filter((s) => s.proyectoId === proyectoId).map((s) => ({ ...s })),
+    listarSesiones: async (proyectoId: string) => {
+      proyectoActivo = proyectoId;
+      return SESIONES.filter((s) => s.proyectoId === proyectoId).map((s) => ({ ...s }));
+    },
     crearSesion: async (proyectoId: string, titulo = "Nueva sesión") => crearSesion(sala, proyectoId, titulo),
     abrirSesion: async (sesionId: string) => abrirSesion(sesionId),
+    ramaActiva: async () => PROYECTOS.find((p) => p.id === proyectoActivo)?.rama ?? "",
     enviarTurno: async (sesionId: string, texto: string, _opciones: OpcionesTurno) => enviarTurno(sala, sesionId, texto),
     cancelarTurno: async (sesionId: string, _turnoId: string) => {
       limpiar(sala, sesionId);

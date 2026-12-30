@@ -7,6 +7,7 @@ import type {
   Proyecto,
   ResultadoBusqueda,
   Sesion,
+  SesionAbierta,
   SeleccionModelo,
 } from "./tipos";
 
@@ -23,7 +24,10 @@ export interface TransporteApp {
   listarProyectos(): Promise<Proyecto[]>;
   listarSesiones(proyectoId: string): Promise<Sesion[]>;
   crearSesion(proyectoId: string, titulo?: string): Promise<Sesion>;
-  abrirSesion(sesionId: string): Promise<Sesion>;
+  /** Carga la sesión y su historial persistido (mensajes y tools). */
+  abrirSesion(sesionId: string): Promise<SesionAbierta>;
+  /** Rama Git del proyecto activo; cadena vacía si no es repo o falla. */
+  ramaActiva(): Promise<string>;
   /** Devuelve el `turno_id` con el que llegan los eventos de este turno. */
   enviarTurno(sesionId: string, texto: string, opciones: OpcionesTurno): Promise<string>;
   cancelarTurno(sesionId: string, turnoId: string): Promise<void>;

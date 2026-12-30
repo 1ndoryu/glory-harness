@@ -8,16 +8,21 @@ import type {
   Proyecto,
   ResultadoBusqueda,
   Sesion,
+  SesionAbierta,
   SeleccionModelo,
 } from "./tipos";
 import {
+  aHistorial,
   aProyecto,
   aSesion,
   mensajeDe,
+  ramaDeResumen,
   respuestaTauri,
   textoCompactacion,
+  type CargaConversacionCruda,
   type ConversacionCruda,
   type ResumenCompactacion,
+  type ResumenRepoCrudo,
   type WorkspaceCrudo,
 } from "./mapeo";
 
@@ -110,14 +115,28 @@ async function crearSesionT(estado: EstadoTauri, proyectoId: string, titulo: str
   return sesion;
 }
 
-async function abrirSesionT(estado: EstadoTauri, sesionId: string): Promise<Sesion> {
-  const cargada = await invocar<{ id: string; titulo: string }>("cargar_conversacion", {
+async function abrirSesionT(estado: EstadoTauri, sesionId: string): Promise<SesionAbierta> {
+  const cargada = await invocar<CargaConversacionCruda>("cargar_conversacion", {
     id: sesionId,
     panelId: PANEL,
   });
   const cache = estado.sesiones.get(sesionId);
-  if (cache !== undefined) return { ...cache, titulo: cargada.titulo };
-  return { id: cargada.id, proyectoId: estado.activaId ?? "", titulo: cargada.titulo, actualizada: "" };
+  const sesion: Sesion =
+    cache !== undefined
+      ? { ...cache, titulo: cargada.titulo }
+      : { id: cargada.id, proyectoId: estado.activaId ?? "", titulo: cargada.titulo, actualizada: "" };
+  return { sesion, ...aHistorial(cargada) };
+}
+
+/** Rama del repo raíz del área activa; vacío si no es repo o Git falla. */
+async function ramaActivaT(): Promise<string> {
+  try {
+    const lote = await invocar<ResumenRepoCrudo[]>("workspace_git_resumen", { profundidad: 0 });
+    return ramaDeResumen(lote);
+  } catch {
+    // Git es opcional en la app: sin repo la rama simplemente no se pinta.
+    return "";
+  }
 }
 
 interface ProveedorTauri {
@@ -250,6 +269,7 @@ export function crearTransporteTauri(): TransporteApp {
     listarSesiones: (proyectoId) => listarSesionesT(estado, proyectoId),
     crearSesion: (proyectoId, titulo = "Nueva sesión") => crearSesionT(estado, proyectoId, titulo),
     abrirSesion: (sesionId) => abrirSesionT(estado, sesionId),
+    ramaActiva: () => ramaActivaT(),
     enviarTurno: (sesionId, texto, opciones) => enviarTurnoT(estado, sesionId, texto, opciones),
     cancelarTurno: () => invocar<void>("cancelar_turno", { panelId: PANEL }),
     responderAprobacion: (_sesionId, aprobacionId, decision) =>

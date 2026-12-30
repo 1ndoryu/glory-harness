@@ -29,6 +29,13 @@ export interface Sesion {
   actualizada: string;
 }
 
+/** Sesión abierta con su historial persistido (mensajes y tools). */
+export interface SesionAbierta {
+  sesion: Sesion;
+  mensajes: MensajeVista[];
+  tools: ToolVista[];
+}
+
 export interface UsoTokens {
   prompt: number;
   completacion: number;

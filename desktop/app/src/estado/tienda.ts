@@ -66,18 +66,26 @@ async function cargarProveedores(sesionId: string): Promise<void> {
 }
 
 async function activarSesion(sesionId: string): Promise<void> {
-  const sesion = await transporte.abrirSesion(sesionId);
+  const abierta = await transporte.abrirSesion(sesionId);
   desuscribirActual();
   limpiarTurno();
-  setEstado("sesionActivaId", sesion.id);
-  desuscribir = transporte.suscribirEventos(sesion.id, (evento) => aplicarEvento(evento, contexto));
-  void cargarProveedores(sesion.id);
+  setEstado("mensajes", abierta.mensajes);
+  setEstado("tools", abierta.tools);
+  setEstado("sesionActivaId", abierta.sesion.id);
+  desuscribir = transporte.suscribirEventos(abierta.sesion.id, (evento) =>
+    aplicarEvento(evento, contexto),
+  );
+  void cargarProveedores(abierta.sesion.id);
 }
 
 async function activarProyecto(proyectoId: string): Promise<void> {
   setEstado("proyectoActivoId", proyectoId);
   const sesiones = await transporte.listarSesiones(proyectoId);
   setEstado("sesiones", sesiones);
+  const rama = await transporte.ramaActiva();
+  if (rama.length > 0) {
+    setEstado("proyectos", (lista) => lista.map((p) => (p.id === proyectoId ? { ...p, rama } : p)));
+  }
   const primera = sesiones[0];
   if (primera !== undefined) {
     await activarSesion(primera.id);

@@ -8,15 +8,18 @@ import type {
   Proyecto,
   ResultadoBusqueda,
   Sesion,
+  SesionAbierta,
   SeleccionModelo,
 } from "./tipos";
 import {
+  aHistorial,
   aProveedoresWeb,
   aProyecto,
   aSesion,
   cuerpoAprobacionHttp,
   mensajeDe,
   textoCompactacion,
+  type CargaConversacionCruda,
   type ConversacionCruda,
   type ProveedorWebCrudo,
   type ResumenCompactacion,
@@ -162,15 +165,29 @@ async function crearSesionH(estado: EstadoHttp, proyectoId: string, titulo: stri
   return sesion;
 }
 
-async function abrirSesionH(estado: EstadoHttp, sesionId: string): Promise<Sesion> {
-  const r = await pedirSesion<RespuestaApi & { id: string; titulo: string }>(
+async function abrirSesionH(estado: EstadoHttp, sesionId: string): Promise<SesionAbierta> {
+  const r = await pedirSesion<RespuestaApi & CargaConversacionCruda>(
     estado,
     "GET",
     `/conversations/${encodeURIComponent(sesionId)}/messages`,
   );
   const cache = estado.sesiones.get(sesionId);
-  if (cache !== undefined) return { ...cache, titulo: r.titulo };
-  return { id: r.id, proyectoId: estado.activaId ?? "", titulo: r.titulo, actualizada: "" };
+  const sesion: Sesion =
+    cache !== undefined
+      ? { ...cache, titulo: r.titulo }
+      : { id: r.id, proyectoId: estado.activaId ?? "", titulo: r.titulo, actualizada: "" };
+  return { sesion, ...aHistorial(r) };
+}
+
+/** Rama del área activa (`GET /git/estado`); vacío si no es repo o falla. */
+async function ramaActivaH(estado: EstadoHttp): Promise<string> {
+  try {
+    const r = await pedirSesion<RespuestaApi & { rama?: string | null }>(estado, "GET", "/git/estado");
+    return r.rama ?? "";
+  } catch {
+    // Git es opcional en la app: sin repo la rama simplemente no se pinta.
+    return "";
+  }
 }
 
 async function aplicarModoH(estado: EstadoHttp, modo: ModoAgente): Promise<void> {
@@ -316,6 +333,7 @@ export function crearTransporteHttpSse(servidor: string): TransporteApp {
     listarSesiones: (proyectoId) => listarSesionesH(estado, proyectoId),
     crearSesion: (proyectoId, titulo = "Nueva sesión") => crearSesionH(estado, proyectoId, titulo),
     abrirSesion: (sesionId) => abrirSesionH(estado, sesionId),
+    ramaActiva: () => ramaActivaH(estado),
     enviarTurno: (sesionId, texto, opciones) => enviarTurnoH(estado, sesionId, texto, opciones),
     cancelarTurno: (_sesionId, turnoId) => cancelarTurnoH(estado, turnoId),
     responderAprobacion: (_sesionId, aprobacionId, decision) =>
