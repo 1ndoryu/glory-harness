@@ -13,9 +13,10 @@ use crate::tui::entrada::inicio_de_linea;
 use crate::tui::texto::envolver_con_prefijo;
 use crate::tui::texto::envolver_linea;
 
-/// [V79] Serializa los tests que tocan `GLORY_TEMA`/`GLORY_TEMA_ARCHIVO`
-/// (variables de entorno compartidas por todo el proceso de test).
-static TEMA_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// [V79/V80] Serializa los tests que tocan `GLORY_TEMA`/`GLORY_TEMA_ARCHIVO`
+/// y el tema vigente (estado global del proceso). Mutex async: un guard de
+/// `std::sync` retenido sobre `.await` lo rechaza clippy (`await_holding_lock`).
+static TEMA_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     #[test]
     fn entrada_inserta_y_retrocede_con_utf8() {
@@ -2407,6 +2408,7 @@ fn temas_cambian_paleta_y_diff_usa_verde_y_rojo() {
     assert_eq!(rojo.style.fg, Some(diff_eliminado()));
     assert_ne!(verde.style.fg, rojo.style.fg);
     // `aplicar_tema` cambia el tema vigente, rechaza nombres raros y restaura.
+    let _tema = TEMA_ENV_LOCK.blocking_lock();
     let antes = tema_actual().nombre;
     let otro = if antes == "claro" { "oscuro" } else { "claro" };
     assert_eq!(ui.aplicar_tema(otro).unwrap(), otro);
@@ -2420,7 +2422,7 @@ fn temas_cambian_paleta_y_diff_usa_verde_y_rojo() {
 #[tokio::test]
 async fn sugerencias_enter_ejecuta_y_tema_se_resuelve_en_la_ui() {
     use crossterm::event::KeyEvent;
-    let _env = TEMA_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _env = TEMA_ENV_LOCK.lock().await;
     let archivo_tema = std::env::temp_dir().join(format!("glory-tema-{}.txt", Uuid::new_v4()));
     let archivo_previo = std::env::var_os("GLORY_TEMA_ARCHIVO");
     std::env::set_var("GLORY_TEMA_ARCHIVO", &archivo_tema);
@@ -2476,10 +2478,10 @@ async fn sugerencias_enter_ejecuta_y_tema_se_resuelve_en_la_ui() {
     let _ = std::fs::remove_file(&archivo_tema);
 }
 
-#[test]
-fn tema_persistido_se_restaura_al_iniciar() {
+#[tokio::test]
+async fn tema_persistido_se_restaura_al_iniciar() {
     use crate::tui::paleta;
-    let _env = TEMA_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _env = TEMA_ENV_LOCK.lock().await;
     let antes_tema = paleta::tema_actual().nombre;
     let previo_archivo = std::env::var_os("GLORY_TEMA_ARCHIVO");
     let previo_env = std::env::var_os("GLORY_TEMA");
