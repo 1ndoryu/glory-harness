@@ -1,0 +1,43 @@
+{
+  "id": "b3-03-reservas-agenda",
+  "familia": "spec",
+  "lenguaje": "typescript",
+  "titulo": "Agenda de reservas con contrato estricto",
+  "prompt": "Completa el paquete `reservas` según `docs/contrato.md`: implementa `cargarReservas` y `formatearAgenda` en `src/agenda.ts`. Respeta las firmas, la clase `ErrorReserva` y la interfaz `Reserva`; no modifiques `package.json`, `src/errores.ts`, `src/modelo.ts`, `tests/` ni `docs/`. Los tests visibles (`node --test tests/visibles.test.ts`) cubren el camino feliz; los tests ocultos comprueban el contrato completo: clase exacta de excepción, tipo de retorno, forma exacta de los registros, normalización de cadenas, valores originales y validaciones de rango.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "node",
+        "--test",
+        "tests/test_oculto_reservas.test.ts"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "package.json"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/errores.ts"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/modelo.ts"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/visibles.test.ts"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "docs/contrato.md"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "src/agenda.ts": "import { ErrorReserva } from \"./errores.ts\";\nimport type { Reserva } from \"./modelo.ts\";\n\nconst SOLO_DIGITOS = /^[0-9]+$/;\n\nfunction normalizarSala(texto: string): string {\n  return texto.trim().split(/\\s+/).join(\" \").toLowerCase();\n}\n\nfunction fechaValida(texto: string): boolean {\n  const partes = texto.split(\"-\");\n  if (partes.length !== 3) return false;\n  if (partes[0].length !== 4 || partes[1].length !== 2 || partes[2].length !== 2) return false;\n  if (!partes.every((parte) => SOLO_DIGITOS.test(parte))) return false;\n  const anio = Number(partes[0]);\n  const mes = Number(partes[1]);\n  const dia = Number(partes[2]);\n  if (mes < 1 || mes > 12 || dia < 1) return false;\n  const bisiesto = (anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0;\n  const diasPorMes = [31, bisiesto ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];\n  return dia <= diasPorMes[mes - 1];\n}\n\nexport function cargarReservas(lineas: string[]): Reserva[] {\n  const reservas: Reserva[] = [];\n  for (let indice = 0; indice < lineas.length; indice += 1) {\n    const numero = indice + 1;\n    const cruda = lineas[indice].trim();\n    if (cruda === \"\") continue;\n    const campos = cruda.split(\",\").map((campo) => campo.trim());\n    if (campos.length !== 4) throw new ErrorReserva(numero, \"se esperaban 4 campos\");\n    const [salaOriginal, fecha, horasTexto, responsable] = campos;\n    if (salaOriginal === \"\") throw new ErrorReserva(numero, \"sala vacía\");\n    if (responsable === \"\") throw new ErrorReserva(numero, \"responsable vacío\");\n    if (!fechaValida(fecha)) throw new ErrorReserva(numero, \"fecha inválida\");\n    if (!SOLO_DIGITOS.test(horasTexto)) throw new ErrorReserva(numero, \"horas inválidas\");\n    const horas = Number(horasTexto);\n    if (horas < 1 || horas > 12) throw new ErrorReserva(numero, \"horas fuera de rango\");\n    reservas.push({\n      sala: normalizarSala(salaOriginal),\n      salaOriginal,\n      fecha,\n      horas,\n      responsable,\n    });\n  }\n  return reservas;\n}\n\nexport function formatearAgenda(reservas: Reserva[]): string {\n  if (reservas.length === 0) return \"\";\n  const ordenadas = [...reservas].sort((a, b) => {\n    if (a.fecha !== b.fecha) return a.fecha < b.fecha ? -1 : 1;\n    if (a.sala !== b.sala) return a.sala < b.sala ? -1 : 1;\n    if (a.horas !== b.horas) return a.horas - b.horas;\n    if (a.responsable !== b.responsable) return a.responsable < b.responsable ? -1 : 1;\n    return 0;\n  });\n  const lineas = [\"sala|fecha|horas|responsable\"];\n  for (const reserva of ordenadas) {\n    lineas.push(`${reserva.sala}|${reserva.fecha}|${reserva.horas}|${reserva.responsable}`);\n  }\n  return lineas.join(\"\\n\");\n}\n"
+    },
+    "salida": "LISTO"
+  }
+}

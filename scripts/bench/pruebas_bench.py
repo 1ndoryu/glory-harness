@@ -5,6 +5,7 @@ Uso: python3 scripts/bench/pruebas_bench.py
 """
 import argparse
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -243,6 +244,42 @@ class BenchV2(unittest.TestCase):
                 ok, detalle = bench_v1.evaluar_check(check, ws, ws, "")
             self.assertFalse(ok)
             self.assertIn("timeout", detalle)
+
+
+class BenchV3(unittest.TestCase):
+    def test_carga_tareas_y_contrato(self):
+        tareas = bench_v2.cargar_tareas(bench='bench-v3')
+        self.assertGreaterEqual(len(tareas), 3)
+        self.assertEqual({t['lenguaje'] for t in tareas}, {'python', 'rust', 'typescript'})
+        for tarea in tareas:
+            self.assertTrue(tarea['id'].startswith('b3-'), tarea['id'])
+            self.assertIn(tarea['familia'], bench_v2.FAMILIAS)
+            self.assertTrue(tarea['prompt'].strip())
+            self.assertTrue(tarea['evaluar'])
+            self.assertTrue(tarea['solucion'].get('archivos'))
+            self.assertTrue((tarea['_carpeta'] / 'oculto').is_dir())
+            self.assertTrue((tarea['_carpeta'] / 'fixture' / 'docs' / 'contrato.md').is_file())
+            self.assertFalse(any((tarea['_carpeta'] / 'fixture').rglob('test_oculto*')))
+
+    def test_bench_desconocido(self):
+        with self.assertRaises(SystemExit):
+            bench_v2.cargar_tareas(bench='bench-x')
+
+    def test_validar_python_y_typescript(self):
+        tareas = [t for t in bench_v2.cargar_tareas(bench='bench-v3') if t['lenguaje'] != 'rust']
+        self.assertEqual({t['lenguaje'] for t in tareas}, {'python', 'typescript'})
+        for tarea in tareas:
+            resultado = bench_v2.validar_tarea(tarea)
+            self.assertTrue(resultado['solucion_ok'], f"{tarea['id']}: {resultado['fallos_solucion']}")
+            self.assertTrue(resultado['roto_falla'], f"{tarea['id']}: el fixture intacto no falla")
+
+    def test_validar_rust(self):
+        if os.environ.get('GLORY_BENCH_CARGO') != '1':
+            self.skipTest('cargo se valida en colab; activar con GLORY_BENCH_CARGO=1')
+        tarea = bench_v2.cargar_tareas(bench='bench-v3', solo='b3-02-tarifas-tramos')[0]
+        resultado = bench_v2.validar_tarea(tarea)
+        self.assertTrue(resultado['solucion_ok'], f"{tarea['id']}: {resultado['fallos_solucion']}")
+        self.assertTrue(resultado['roto_falla'], f"{tarea['id']}: el fixture intacto no falla")
 
 
 class JcodeBench(unittest.TestCase):

@@ -1,0 +1,12 @@
+[package]
+name = "tarifas"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1

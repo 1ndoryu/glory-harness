@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""bench-v2: examen abierto de 30 tareas con tests ocultos post-run (sin juez LLM).
+"""bench-v2 / bench-v3: examen abierto con tests ocultos post-run (sin juez LLM).
 
-Cada tarea vive en scripts/bench/tareas/bench-v2/<id>/ con:
+Cada tarea vive en scripts/bench/tareas/<bench>/<id>/ con:
   tarea.json  {id, familia, titulo, prompt, evaluar: [checks], solucion: {...}}
   fixture/    repo visible que se copia a un workspace temporal (el original no se toca)
   oculto/     tests/archivos de aceptacion que se inyectan SOLO despues de que el agente termina
 
+bench-v2 (30 tareas, congelado) es el examen por defecto; bench-v3 (Python,
+Rust y TypeScript, contrato explicito en fixture/docs/contrato.md) se elige con
+--bench bench-v3. Las tareas de bench-v3 anaden el campo "lenguaje".
+
 Uso:
   python3 scripts/bench/bench_v2.py --listar
   python3 scripts/bench/bench_v2.py --falso
+  python3 scripts/bench/bench_v2.py --bench bench-v3 --validar
   python3 scripts/bench/bench_v2.py --bin /ruta/glory-harness --provider opencode-go \\
       --modelo hy4-flash --razonamiento medium --tarea b2-01-cache-invalida
   python3 scripts/bench/bench_v2.py --ref opencode --modelo deepseek-ai/DeepSeek-V4.1-Flash-1214
@@ -33,7 +38,11 @@ RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 import bench_v1  # noqa: E402
 
-TAREAS = RAIZ / "tareas" / "bench-v2"
+BENCHS = {
+    "bench-v2": RAIZ / "tareas" / "bench-v2",
+    "bench-v3": RAIZ / "tareas" / "bench-v3",
+}
+TAREAS = BENCHS["bench-v2"]
 # canario-v2: 6 tareas difíciles, una por familia, sin saturar (2/6 con
 # opencode-go/hy4-flash en la calibración V35: pasan b2-13 y b2-18).
 CANARIO_V2 = [
@@ -54,12 +63,15 @@ FAMILIAS = {
 }
 
 
-def cargar_tareas(solo="", familia=""):
+def cargar_tareas(solo="", familia="", bench="bench-v2"):
+    raiz = BENCHS.get(bench)
+    if raiz is None:
+        raise SystemExit(f"bench: desconocido: {bench} (hay: {', '.join(sorted(BENCHS))})")
     elegidas = {t.strip() for t in solo.split(",") if t.strip()}
     if familia and familia not in FAMILIAS:
-        raise SystemExit(f"bench-v2: familia desconocida: {familia} (hay: {', '.join(FAMILIAS)})")
+        raise SystemExit(f"{bench}: familia desconocida: {familia} (hay: {', '.join(FAMILIAS)})")
     tareas = []
-    for carpeta in sorted(TAREAS.iterdir()):
+    for carpeta in sorted(raiz.iterdir()):
         archivo = carpeta / "tarea.json"
         if not archivo.is_file():
             continue
@@ -74,7 +86,7 @@ def cargar_tareas(solo="", familia=""):
         conocidas = {t["id"] for t in tareas}
         desconocidas = elegidas - conocidas
         if desconocidas:
-            raise SystemExit(f"bench-v2: tarea(s) desconocida(s): {', '.join(sorted(desconocidas))}")
+            raise SystemExit(f"{bench}: tarea(s) desconocida(s): {', '.join(sorted(desconocidas))}")
     return tareas
 
 
@@ -151,6 +163,27 @@ def correr_una(args, tarea, repeticion):
     }
 
 
+def validar_tarea(tarea):
+    """Autoprueba de contrato sin LLM: la solucion pasa el oculto y el fixture intacto lo falla."""
+    args = argparse.Namespace(falso=True, trayectorias="", evidencia="")
+    fila = correr_una(args, tarea, 1)
+    ws = Path(tempfile.mkdtemp(prefix=f"bench-v3-roto-{tarea['id']}-"))
+    fixture = tarea["_carpeta"] / "fixture"
+    shutil.copytree(fixture, ws, dirs_exist_ok=True)
+    try:
+        copiar_oculto(tarea, ws)
+        checks = [bench_v1.evaluar_check(c, ws, fixture, "") for c in tarea["evaluar"]]
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
+    comandos = [ok for c, (ok, _) in zip(tarea["evaluar"], checks) if c["tipo"] == "comando"]
+    return {
+        "solucion_ok": fila["paso"],
+        "fallos_solucion": fila["fallos"],
+        "roto_falla": bool(comandos) and not any(comandos),
+        "checks_roto": [ok for ok, _ in checks],
+    }
+
+
 def correr_tarea(args, tarea):
     corridas = [correr_una(args, tarea, i + 1) for i in range(args.n)]
     pasan = sum(1 for c in corridas if c["paso"])
@@ -185,8 +218,10 @@ def correr_tarea(args, tarea):
     }
 
 
-def main():
+def crear_parser():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--bench", default="bench-v2", choices=sorted(BENCHS),
+                    help="examen: bench-v2 (congelado) o bench-v3 (multi-lenguaje)")
     ap.add_argument("--bin", default="glory-harness")
     ap.add_argument("--provider", default="sybil")
     ap.add_argument("--modelo", default="deepseek-ai/DeepSeek-V4.1-Flash-1214")
@@ -208,21 +243,62 @@ def main():
                     help="carpeta donde copiar el workspace final del agente (antes de oculto/) y detalle largo de fallos")
     ap.add_argument("--listar", action="store_true")
     ap.add_argument("--falso", action="store_true", help="autoprueba: aplica la solucion y los tests ocultos sin LLM")
-    args = ap.parse_args()
+    ap.add_argument("--validar", action="store_true",
+                    help="autoprueba de contrato: la solucion pasa y el fixture intacto falla todos los comandos")
+    return ap
+
+
+def ejecutar_validacion(tareas, bench):
+    malas = 0
+    for t in tareas:
+        r = validar_tarea(t)
+        ok = r["solucion_ok"] and r["roto_falla"]
+        print(f"{'OK' if ok else 'MAL'} {t['id']}: solucion {'pasa' if r['solucion_ok'] else 'FALLA'}, "
+              f"fixture intacto {'falla' if r['roto_falla'] else 'NO falla'}")
+        if r["fallos_solucion"]:
+            print("  fallos solucion: " + "; ".join(r["fallos_solucion"]))
+        malas += 0 if ok else 1
+    print(f"{bench}: {len(tareas) - malas}/{len(tareas)} tareas válidas")
+    return 0 if malas == 0 else 1
+
+
+def totalizar(args, resultados):
+    pasan = sum(1 for r in resultados if r["paso"])
+    corridas = sum(r["repeticiones"] for r in resultados)
+    corridas_ok = sum(r["pasan"] for r in resultados)
+    prompt_total = sum(r["tokens_prompt"] for r in resultados)
+    cache_total = sum(r["tokens_cache"] for r in resultados)
+    return {
+        "bench": args.bench, "proveedor": args.provider, "modelo": args.modelo,
+        "referencia": args.ref or ("comando" if args.comando else "glory-harness"),
+        "repeticiones": args.n, "pasan": pasan, "total": len(resultados),
+        "pass@1": round(corridas_ok / corridas, 4) if corridas else 0.0,
+        "tareas": resultados,
+        "tokens_prompt": prompt_total, "tokens_cache": cache_total,
+        "cache_ratio": bench_v1.ratio_cache(cache_total, prompt_total),
+    }
+
+
+def main():
+    args = crear_parser().parse_args()
     if args.n < 1:
-        raise SystemExit("bench-v2: --n debe ser >= 1")
+        raise SystemExit(f"{args.bench}: --n debe ser >= 1")
     if args.canario and args.tarea:
-        raise SystemExit("bench-v2: --canario y --tarea son excluyentes")
+        raise SystemExit(f"{args.bench}: --canario y --tarea son excluyentes")
     if args.canario:
+        if args.bench != "bench-v2":
+            raise SystemExit(f"{args.bench}: --canario solo existe para bench-v2")
         args.tarea = ",".join(CANARIO_V2)
-    tareas = cargar_tareas(args.tarea, args.familia)
+    tareas = cargar_tareas(args.tarea, args.familia, args.bench)
     if args.listar:
         for t in tareas:
             print(f"{t['id']} [{t.get('familia', '')}]: {t['titulo']}")
         return 0
     if not tareas:
-        print("bench-v2: no hay tareas", file=sys.stderr)
+        print(f"{args.bench}: no hay tareas", file=sys.stderr)
         return 2
+    if args.validar:
+        return ejecutar_validacion(tareas, args.bench)
     resultados = []
     for t in tareas:
         fila = correr_tarea(args, t)
@@ -235,28 +311,15 @@ def main():
               f"{fila['tiempo_s']}s mediana, {fila['tokens_prompt']}+{fila['tokens_complecion']} tok, "
               f"{fila['tokens_cache']} caché ({fila['cache_ratio'] * 100:.1f}%), "
               f"{fila['llamadas']} llam., {fila['tools']} tools{extra}")
-    pasan = sum(1 for r in resultados if r["paso"])
-    corridas = sum(r["repeticiones"] for r in resultados)
-    corridas_ok = sum(r["pasan"] for r in resultados)
-    prompt_total = sum(r["tokens_prompt"] for r in resultados)
-    cache_total = sum(r["tokens_cache"] for r in resultados)
-    total = {
-        "bench": "bench-v2", "proveedor": args.provider, "modelo": args.modelo,
-        "referencia": args.ref or ("comando" if args.comando else "glory-harness"),
-        "repeticiones": args.n, "pasan": pasan, "total": len(resultados),
-        "pass@1": round(corridas_ok / corridas, 4) if corridas else 0.0,
-        "tareas": resultados,
-        "tokens_prompt": prompt_total, "tokens_cache": cache_total,
-        "cache_ratio": bench_v1.ratio_cache(cache_total, prompt_total),
-    }
-    print(f"bench-v2: {pasan}/{len(resultados)} tareas resueltas (pass@1 {total['pass@1'] * 100:.1f}%, "
-          f"{corridas_ok}/{corridas} corridas), {prompt_total} prompt + "
-          f"{sum(r['tokens_complecion'] for r in resultados)} completion tokens, "
-          f"{cache_total} caché ({total['cache_ratio'] * 100:.1f}%), "
+    total = totalizar(args, resultados)
+    print(f"{args.bench}: {total['pasan']}/{total['total']} tareas resueltas (pass@1 {total['pass@1'] * 100:.1f}%, "
+          f"{sum(r['pasan'] for r in resultados)}/{sum(r['repeticiones'] for r in resultados)} corridas), "
+          f"{total['tokens_prompt']} prompt + {sum(r['tokens_complecion'] for r in resultados)} completion tokens, "
+          f"{total['tokens_cache']} caché ({total['cache_ratio'] * 100:.1f}%), "
           f"{sum(r['llamadas'] for r in resultados)} llamadas")
     if args.json:
         Path(args.json).write_text(json.dumps(total, ensure_ascii=False, indent=2), encoding="utf-8")
-    return 0 if pasan == len(resultados) else 1
+    return 0 if total["pasan"] == total["total"] else 1
 
 
 if __name__ == "__main__":

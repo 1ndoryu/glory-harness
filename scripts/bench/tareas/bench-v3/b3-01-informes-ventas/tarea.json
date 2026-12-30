@@ -1,0 +1,46 @@
+{
+  "id": "b3-01-informes-ventas",
+  "familia": "spec",
+  "lenguaje": "python",
+  "titulo": "Informe de ventas con contrato estricto",
+  "prompt": "Completa el paquete `informes/` según `docs/contrato.md`: implementa `cargar_ventas` en `informes/parseo.py` y `resumir_por_region` y `formatear_informe` en `informes/resumen.py`. Respeta las firmas públicas, la clase `ErrorInforme` y el dataclass `Venta`; no modifiques `docs/`, `tests/`, `informes/errores.py` ni `informes/modelo.py`. Los tests visibles (`python3 -m unittest discover -q -s tests -p \"test_*.py\"`) cubren el camino feliz; los tests ocultos comprueban el contrato completo: tipo exacto de excepción y de retorno, forma exacta de los registros, normalización de cadenas, valores originales y validaciones de rango.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_informes.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "informes/errores.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "informes/modelo.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_visibles.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "docs/contrato.md"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "informes/parseo.py": "from .errores import ErrorInforme\nfrom .modelo import Venta\n\nUNIDADES_MAX = 9999\nPRECIO_MAX = 99999999\n\n\ndef _solo_digitos(texto):\n    return bool(texto) and all(\"0\" <= caracter <= \"9\" for caracter in texto)\n\n\ndef _normalizar_region(texto):\n    return \" \".join(texto.split()).lower()\n\n\ndef _entero(campo, linea):\n    if not _solo_digitos(campo):\n        raise ErrorInforme(linea, f\"entero inválido: {campo!r}\")\n    return int(campo, 10)\n\n\ndef cargar_ventas(lineas):\n    ventas = []\n    for numero, cruda in enumerate(lineas, start=1):\n        linea = cruda.strip()\n        if not linea:\n            continue\n        campos = [campo.strip() for campo in linea.split(\",\")]\n        if len(campos) != 4:\n            raise ErrorInforme(numero, \"se esperaban 4 campos\")\n        region_original, producto, unidades_texto, precio_texto = campos\n        if not region_original:\n            raise ErrorInforme(numero, \"region vacía\")\n        if not producto:\n            raise ErrorInforme(numero, \"producto vacío\")\n        unidades = _entero(unidades_texto, numero)\n        if not 1 <= unidades <= UNIDADES_MAX:\n            raise ErrorInforme(numero, \"unidades fuera de rango\")\n        precio = _entero(precio_texto, numero)\n        if not 0 <= precio <= PRECIO_MAX:\n            raise ErrorInforme(numero, \"precio fuera de rango\")\n        ventas.append(Venta(\n            region=_normalizar_region(region_original),\n            region_original=region_original,\n            producto=producto,\n            unidades=unidades,\n            precio_centavos=precio,\n        ))\n    return ventas\n",
+      "informes/resumen.py": "def resumir_por_region(ventas):\n    resumen = {}\n    for venta in ventas:\n        datos = resumen.setdefault(venta.region, {\n            \"unidades\": 0,\n            \"total_centavos\": 0,\n            \"productos\": set(),\n        })\n        datos[\"unidades\"] += venta.unidades\n        datos[\"total_centavos\"] += venta.unidades * venta.precio_centavos\n        datos[\"productos\"].add(venta.producto)\n    return {\n        region: {\n            \"unidades\": datos[\"unidades\"],\n            \"total_centavos\": datos[\"total_centavos\"],\n            \"productos\": sorted(datos[\"productos\"]),\n        }\n        for region, datos in resumen.items()\n    }\n\n\ndef formatear_informe(resumen):\n    if not resumen:\n        return \"\"\n    lineas = [\"region|unidades|total_centavos|productos\"]\n    for region in sorted(resumen):\n        datos = resumen[region]\n        productos = \";\".join(datos[\"productos\"])\n        lineas.append(f\"{region}|{datos['unidades']}|{datos['total_centavos']}|{productos}\")\n    return \"\\n\".join(lineas)\n"
+    },
+    "salida": "LISTO"
+  }
+}

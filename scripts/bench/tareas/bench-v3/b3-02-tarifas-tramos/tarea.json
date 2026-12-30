@@ -1,0 +1,48 @@
+{
+  "id": "b3-02-tarifas-tramos",
+  "familia": "spec",
+  "lenguaje": "rust",
+  "titulo": "Tramos tarifarios con contrato estricto",
+  "prompt": "Completa el crate `tarifas` según `docs/contrato.md`: implementa `cargar_tramos` y `formatear_tramos` en `src/lib.rs`. Conserva las firmas públicas y los re-export de `ErrorTarifa` y `Tramo`; no modifiques `Cargo.toml`, `src/errores.rs`, `src/modelo.rs`, `tests/` ni `docs/`. Los tests visibles (`cargo test`) cubren el camino feliz; los tests ocultos comprueban el contrato completo: variante exacta de error, tipo de retorno, forma exacta de los registros, normalización de cadenas, valores originales y validaciones de rango.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "cargo",
+        "test",
+        "--offline",
+        "--quiet",
+        "--target-dir",
+        "target",
+        "--test",
+        "test_oculto_tarifas"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "Cargo.toml"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/errores.rs"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/modelo.rs"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/visibles.rs"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "docs/contrato.md"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "src/lib.rs": "pub mod errores;\npub mod modelo;\n\npub use errores::ErrorTarifa;\npub use modelo::Tramo;\n\nconst PRECIO_MAX: u32 = 100_000_000;\n\nfn normalizar_zona(texto: &str) -> String {\n    texto.split_whitespace().collect::<Vec<_>>().join(\" \").to_lowercase()\n}\n\nfn solo_digitos(texto: &str) -> bool {\n    !texto.is_empty() && texto.bytes().all(|byte| byte.is_ascii_digit())\n}\n\npub fn cargar_tramos(texto: &str) -> Result<Vec<Tramo>, ErrorTarifa> {\n    let mut tramos = Vec::new();\n    for (indice, cruda) in texto.lines().enumerate() {\n        let numero = indice + 1;\n        let linea = cruda.trim();\n        if linea.is_empty() {\n            continue;\n        }\n        let campos: Vec<&str> = linea.split(',').map(str::trim).collect();\n        if campos.len() != 4 || campos[0].is_empty() {\n            return Err(ErrorTarifa::LineaInvalida { numero });\n        }\n        if !campos[1..].iter().all(|campo| solo_digitos(campo)) {\n            return Err(ErrorTarifa::LineaInvalida { numero });\n        }\n        let desde: u32 = campos[1].parse().map_err(|_| ErrorTarifa::LineaInvalida { numero })?;\n        let hasta: u32 = campos[2].parse().map_err(|_| ErrorTarifa::LineaInvalida { numero })?;\n        let precio: u32 = campos[3].parse().map_err(|_| ErrorTarifa::LineaInvalida { numero })?;\n        if desde == 0 || desde >= hasta || precio > PRECIO_MAX {\n            return Err(ErrorTarifa::RangoInvalido { numero });\n        }\n        tramos.push(Tramo {\n            zona: normalizar_zona(campos[0]),\n            zona_original: campos[0].to_string(),\n            desde,\n            hasta,\n            precio_centavos: precio,\n        });\n    }\n    Ok(tramos)\n}\n\npub fn formatear_tramos(tramos: &[Tramo]) -> String {\n    if tramos.is_empty() {\n        return String::new();\n    }\n    let mut ordenados: Vec<&Tramo> = tramos.iter().collect();\n    ordenados.sort_by(|a, b| {\n        (a.zona.as_str(), a.desde, a.hasta, a.precio_centavos)\n            .cmp(&(b.zona.as_str(), b.desde, b.hasta, b.precio_centavos))\n    });\n    let mut lineas = Vec::with_capacity(ordenados.len() + 1);\n    lineas.push(\"zona|desde|hasta|precio_centavos\".to_string());\n    for tramo in ordenados {\n        lineas.push(format!(\n            \"{}|{}|{}|{}\",\n            tramo.zona, tramo.desde, tramo.hasta, tramo.precio_centavos\n        ));\n    }\n    lineas.join(\"\\n\")\n}\n"
+    },
+    "salida": "LISTO"
+  }
+}
