@@ -87,16 +87,47 @@ export const PROVEEDORES_CONOCIDOS: ProveedorModelo[] = [
 export interface ProveedorWebCrudo {
   nombre: string;
   disponible: boolean;
+  modelos?: string[];
 }
 
-/** GET /providers web → catálogo con modelos del respaldo conocido. */
+/** GET /providers web → catálogo; modelos del servidor o del respaldo. */
 export function aProveedoresWeb(crudos: ProveedorWebCrudo[]): ProveedorModelo[] {
   return crudos.map((p) => {
     const conocido = PROVEEDORES_CONOCIDOS.find((k) => k.id === p.nombre);
+    const delServidor = p.modelos ?? [];
     return {
       id: p.nombre,
-      modelos: conocido !== undefined ? [...conocido.modelos] : [],
+      modelos: delServidor.length > 0 ? [...delServidor] : conocido !== undefined ? [...conocido.modelos] : [],
       claves: p.disponible ? 1 : 0,
     };
   });
+}
+
+/** Respuesta de compactar (Tauri `ResumenCompactacion` y web `POST /compactar`). */
+export interface ResumenCompactacion {
+  compactado: boolean;
+  motivo: string | null;
+  tokens_antes: number;
+  tokens_despues: number;
+  ahorro_pct: number;
+  ocupacion_pct: number;
+  tramos: number;
+}
+
+/** Resumen legible para el aviso de la app tras compactar. */
+export function textoCompactacion(r: ResumenCompactacion): string {
+  if (!r.compactado) return "sin compactar: " + (r.motivo ?? "sin cambios");
+  const ahorro = Math.round(r.ahorro_pct);
+  const ocupacion = Math.round(r.ocupacion_pct);
+  return (
+    "contexto compactado: " +
+    r.tokens_antes +
+    " → " +
+    r.tokens_despues +
+    " tokens (ahorro " +
+    ahorro +
+    "%) · ctx " +
+    ocupacion +
+    "%"
+  );
 }

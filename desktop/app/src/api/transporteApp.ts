@@ -5,6 +5,7 @@ import type {
   OpcionesTurno,
   ProveedorModelo,
   Proyecto,
+  ResultadoBusqueda,
   Sesion,
   SeleccionModelo,
 } from "./tipos";
@@ -38,5 +39,7 @@ export interface TransporteApp {
   cambiarModelo(sesionId: string, seleccion: SeleccionModelo): Promise<void>;
   /** Compacta el contexto y devuelve el resumen legible para el aviso. */
   compactar(sesionId: string): Promise<string>;
+  /** Busca archivos por nombre en el workspace activo (`@archivo`). */
+  buscarArchivos(sesionId: string, consulta: string): Promise<ResultadoBusqueda>;
   cerrar(): void;
 }

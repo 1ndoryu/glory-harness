@@ -303,6 +303,32 @@
   color: var(--color-texto-tenue);
 }
 
+.sugerencias {
+  position: absolute;
+  left: var(--espacio-lg);
+  bottom: calc(100% + var(--espacio-xs));
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(480px, calc(100% - 2 * var(--espacio-lg)));
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: var(--espacio-sm);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-lg);
+  background: var(--color-superficie);
+  box-shadow: var(--sombra-paleta);
+}
+
+.sugerencias-titulo {
+  padding: 2px var(--espacio-sm);
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+  text-transform: uppercase;
+}
+
 .area-texto {
   width: 100%;
   min-height: 44px;

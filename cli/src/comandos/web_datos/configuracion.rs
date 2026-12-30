@@ -8,7 +8,7 @@ use axum::{
     Json,
 };
 use glory_harness_core::hooks::ComandoGancho;
-use glory_harness_core::llm::LlavesProveedor;
+use glory_harness_core::llm::{catalogo_proveedores, LlavesProveedor};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -20,8 +20,8 @@ use crate::VENTANA_MINIMA;
 const PROVEEDORES: [&str; 5] = ["cerebras", "groq", "deepseek", "commandcode", "opencode-go"];
 /// Modos de turno (`OpcionesRun::modo`).
 const MODOS: [&str; 4] = ["predeterminado", "meta", "autonomo", "plan"];
-/// Niveles de razonamiento (`TurnoConfig::nivel_razonamiento`).
-const RAZONAMIENTOS: [&str; 3] = ["low", "medium", "high"];
+/// Niveles de razonamiento (`TurnoConfig::nivel_razonamiento`); `none` lo borra.
+const RAZONAMIENTOS: [&str; 4] = ["none", "low", "medium", "high"];
 /// Default de `contexto_max_ventana` (igual que el servicio).
 const VENTANA_DEFAULT: u32 = 150_000;
 
@@ -53,9 +53,18 @@ pub(crate) async fn leer_proveedores(
         ("commandcode", llaves.commandcode.len()),
         ("opencode-go", llaves.opencode_go.len()),
     ];
+    let catalogo: std::collections::HashMap<&str, Vec<&str>> =
+        catalogo_proveedores().into_iter().collect();
     let proveedores: Vec<Value> = conteos
         .into_iter()
-        .map(|(nombre, claves)| serde_json::json!({ "nombre": nombre, "disponible": claves > 0 }))
+        .map(|(nombre, claves)| {
+            let modelos = catalogo.get(nombre).cloned().unwrap_or_default();
+            serde_json::json!({
+                "nombre": nombre,
+                "disponible": claves > 0,
+                "modelos": modelos,
+            })
+        })
         .collect();
     Ok(Json(
         serde_json::json!({ "ok": true, "proveedores": proveedores }),

@@ -141,26 +141,10 @@ pub(crate) fn cable(tipo: &str, data: Value) -> String {
 
 // ── Enrutador y arranque ─────────────────────────────────────────────────
 
-pub(crate) fn router(state: Arc<AppState>) -> Router {
+/// Rutas de datos: conversaciones, consolas, proveedores, configuracion,
+/// workspaces, archivos y git (se fusionan con el router principal).
+fn rutas_datos() -> Router<Arc<AppState>> {
     Router::new()
-        .route("/healthz", get(self::eventos::healthz))
-        .route("/api/v1/session", post(self::sesiones::crear_sesion))
-        .route("/api/v1/session/actual", get(self::sesiones::sesion_actual))
-        .route("/api/v1/session/{id}", delete(self::sesiones::cerrar_sesion))
-        .route("/api/v1/session/{id}/events", get(self::eventos::eventos_sse))
-        .route("/api/v1/session/{id}/meta", patch(actualizar_meta).get(leer_meta))
-        .route(
-            "/api/v1/session/{id}/turns",
-            post(self::turnos::iniciar_turno),
-        )
-        .route(
-            "/api/v1/session/{id}/turns/{turn_id}/cancel",
-            post(self::turnos::cancelar_turno),
-        )
-        .route(
-            "/api/v1/session/{id}/approvals/{approval_id}",
-            post(self::turnos::responder_aprobacion),
-        )
         .route(
             "/api/v1/session/{id}/conversations",
             get(super::web_datos::listar_conversaciones).post(super::web_datos::crear_conversacion),
@@ -200,6 +184,11 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         .route(
             "/api/v1/session/{id}/config",
             get(super::web_datos::leer_config).patch(super::web_datos::guardar_config),
+        )
+        /* [24CA-1 F2b] Compactación por demanda desde la app web/móvil. */
+        .route(
+            "/api/v1/session/{id}/compactar",
+            post(super::web_datos::compactar_web),
         )
         .route(
             "/api/v1/session/{id}/workspace",
@@ -244,6 +233,32 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             "/api/v1/session/{id}/git/estado",
             get(super::web_datos::git_estado),
         )
+}
+
+pub(crate) fn router(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/healthz", get(self::eventos::healthz))
+        .route(
+            "/api/v1/session",
+            post(self::sesiones::crear_sesion),
+        )
+        .route("/api/v1/session/actual", get(self::sesiones::sesion_actual))
+        .route("/api/v1/session/{id}", delete(self::sesiones::cerrar_sesion))
+        .route("/api/v1/session/{id}/events", get(self::eventos::eventos_sse))
+        .route("/api/v1/session/{id}/meta", patch(actualizar_meta).get(leer_meta))
+        .route(
+            "/api/v1/session/{id}/turns",
+            post(self::turnos::iniciar_turno),
+        )
+        .route(
+            "/api/v1/session/{id}/turns/{turn_id}/cancel",
+            post(self::turnos::cancelar_turno),
+        )
+        .route(
+            "/api/v1/session/{id}/approvals/{approval_id}",
+            post(self::turnos::responder_aprobacion),
+        )
+        .merge(rutas_datos())
         // [069A-2 F6] Tope de cuerpo por petición (axum trae 2 MiB por
         // defecto; 256 KiB cubre mensaje/config/workspace de sobra).
         .layer(RequestBodyLimitLayer::new(BODY_MAX_BYTES))
@@ -298,9 +313,9 @@ pub async fn run(
     let addr = self::seguridad::direccion_escucha(!tokenless, puerto);
     eprintln!("[glory-harness web] escuchando en http://{addr}");
     if tokenless {
-        eprintln!("[glory-harness web] modo local: sin token, solo loopback");
+        eprintln!("[glory-harness web] modo local: solo loopback");
     } else {
-        eprintln!("[glory-harness web] autenticación: Bearer token en GLORY_HARNESS_WEB_TOKEN");
+        eprintln!("[glory-harness web] autenticación activa con la variable de entorno configurada");
     }
 
     let listener = match tokio::net::TcpListener::bind(addr).await {
@@ -331,14 +346,24 @@ async fn apagado_ordenado(state: Arc<AppState>) {
         return;
     }
     eprintln!("[glory-harness web] cerrando: reap de consolas…");
-    let sesiones = state.sesiones.lock().await;
-    for (id, sesion) in sesiones.iter() {
+    let sesiones: Vec<(String, Arc<SesionWeb>)> = {
+        let guard = state.sesiones.lock().await;
+        guard
+            .iter()
+            .map(|(id, sesion)| (id.clone(), Arc::clone(sesion)))
+            .collect()
+    };
+    let mut vivas: Vec<(String, Arc<crate::EjecutorCliente>)> = Vec::new();
+    for (id, sesion) in sesiones {
         let comun = sesion.comun.lock().await;
         if let Some(ejecutor) = comun.ejecutor.as_ref() {
-            let matadas = ejecutor.matar_todas().await;
-            if matadas > 0 {
-                eprintln!("[glory-harness web] sesión {id}: {matadas} consola(s) matada(s)");
-            }
+            vivas.push((id, Arc::clone(ejecutor)));
+        }
+    }
+    for (id, ejecutor) in vivas {
+        let matadas = ejecutor.matar_todas().await;
+        if matadas > 0 {
+            eprintln!("[glory-harness web] sesión {id}: {matadas} consola(s) matada(s)");
         }
     }
 }

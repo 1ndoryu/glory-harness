@@ -30,7 +30,7 @@ function atajoPaleta(evento: KeyboardEvent): boolean {
 }
 
 function atajoEscape(evento: KeyboardEvent): boolean {
-  if (evento.key !== "Escape") return false;
+  if (evento.defaultPrevented || evento.key !== "Escape") return false;
   if (estado.paletaAbierta) acciones.cerrarPaleta();
   else if (estado.selectorModeloAbierto) acciones.cerrarSelectorModelo();
   else if (estado.turnoActivo) void acciones.cancelar();
@@ -39,6 +39,7 @@ function atajoEscape(evento: KeyboardEvent): boolean {
 }
 
 function atajoModo(evento: KeyboardEvent): boolean {
+  if (evento.defaultPrevented) return false;
   if (evento.key !== "Tab" || evento.shiftKey || evento.ctrlKey || evento.metaKey || evento.altKey) return false;
   if (estado.paletaAbierta || estado.selectorModeloAbierto) return false;
   const enArea = esCampoTexto(evento.target);

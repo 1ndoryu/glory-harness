@@ -2,6 +2,7 @@ import { createStore } from "solid-js/store";
 import { crearTransporte } from "../api/transporte";
 import type {
   DecisionAprobacion,
+  EntradaBusqueda,
   ModoAgente,
   NivelRazonamiento,
   SeleccionModelo,
@@ -197,6 +198,14 @@ async function compactar(): Promise<void> {
   if (resumen !== undefined) setEstado("aviso", { tipo: "info", texto: resumen });
 }
 
+async function buscarArchivos(consulta: string): Promise<EntradaBusqueda[]> {
+  const sesionId = estado.sesionActivaId;
+  const limpia = consulta.trim();
+  if (sesionId === null || limpia.length === 0) return [];
+  const resultado = await transporte.buscarArchivos(sesionId, limpia);
+  return resultado.entradas;
+}
+
 function abrirSelectorModelo(): void {
   setEstado("selectorModeloAbierto", true);
 }
@@ -270,6 +279,7 @@ export const acciones = {
   cambiarModelo,
   cambiarRazonamiento,
   compactar,
+  buscarArchivos,
   abrirSelectorModelo,
   cerrarSelectorModelo,
   alternarSelectorModelo,

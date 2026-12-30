@@ -31,6 +31,15 @@ const PROVEEDORES_MOCK: ProveedorModelo[] = PROVEEDORES_CONOCIDOS.map((p, i) => 
   claves: i < 2 ? 1 : 0,
 }));
 
+const ARCHIVOS_MOCK = [
+  "cli/src/main.rs",
+  "cli/src/ui/tui/bloques.rs",
+  "core/src/nucleo/prompt.rs",
+  "desktop/app/src/App.tsx",
+  "desktop/app/src/componentes/Composer.tsx",
+  "desktop/app/src/estado/tienda.ts",
+];
+
 const DIFF_EJEMPLO = "@@ -12,3 +12,4 @@\n-const viejo = 1;\n+const nuevo = 1;\n+const extra = 2;";
 
 interface Sala {
@@ -180,6 +189,21 @@ export function crearTransporteMock(): TransporteApp {
     cambiarModelo: async (_sesionId: string, _seleccion: SeleccionModelo) => undefined,
     compactar: async (_sesionId: string) =>
       "contexto compactado: 1840 → 620 tokens (ahorro 66%) · ctx 12%",
+    buscarArchivos: async (_sesionId: string, consulta: string) => {
+      const q = consulta.trim().toLowerCase();
+      const entradas = ARCHIVOS_MOCK.filter((r) => r.toLowerCase().includes(q))
+        .slice(0, 8)
+        .map((ruta) => ({
+          ruta,
+          nombre: ruta.split("/").pop() ?? ruta,
+          tipo: "archivo",
+          tamano: 1200,
+          modificado_en: null,
+          ignorado: false,
+          hijos: null,
+        }));
+      return { consulta, entradas, truncado: false, excluidas: [] };
+    },
     cerrar: () => {
       for (const sesionId of [...sala.temporizadores.keys()]) limpiar(sala, sesionId);
       sala.oyentes.clear();

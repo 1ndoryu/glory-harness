@@ -247,6 +247,100 @@ async fn providers_sin_credenciales() {
         vec!["cerebras", "groq", "deepseek", "commandcode", "opencode-go"]
     );
     assert!(body.to_string().find("sk-").is_none());
+    let opencode = body["proveedores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["nombre"] == "opencode-go")
+        .expect("opencode-go en proveedores");
+    let modelos: Vec<&str> = opencode["modelos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m.as_str().unwrap())
+        .collect();
+    assert!(modelos.contains(&"hy4-flash"), "modelos: {modelos:?}");
+}
+
+#[tokio::test]
+async fn razonamiento_none_borra_el_nivel() {
+    let state = state_test();
+    let (sid, _) = sesion_memoria(&state).await;
+    let base = format!("/api/v1/session/{sid}");
+    let app = super::super::web::router(Arc::clone(&state));
+    let res = app
+        .oneshot(peticion(
+            &state,
+            Method::PATCH,
+            format!("{base}/config"),
+            &sid,
+            Some(r#"{"razonamiento":"high"}"#.into()),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    let app = super::super::web::router(Arc::clone(&state));
+    let res = app
+        .oneshot(peticion(
+            &state,
+            Method::PATCH,
+            format!("{base}/config"),
+            &sid,
+            Some(r#"{"razonamiento":"none"}"#.into()),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    let cfg = cuerpo(res).await;
+    assert_eq!(cfg["config"]["razonamiento"], "none");
+}
+
+#[tokio::test]
+async fn compactar_valida_y_responde_sin_material() {
+    let state = state_test();
+    let (sid, sesion) = sesion_memoria(&state).await;
+    let base = format!("/api/v1/session/{sid}");
+    let app = super::super::web::router(Arc::clone(&state));
+    let res = app
+        .oneshot(peticion(
+            &state,
+            Method::POST,
+            format!("{base}/compactar"),
+            &sid,
+            Some(r#"{"conversacion_id":"no-uuid"}"#.into()),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::BAD_REQUEST);
+    let ajeno = Uuid::new_v4();
+    let app = super::super::web::router(Arc::clone(&state));
+    let res = app
+        .oneshot(peticion(
+            &state,
+            Method::POST,
+            format!("{base}/compactar"),
+            &sid,
+            Some(format!(r#"{{"conversacion_id":"{ajeno}"}}"#)),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::NOT_FOUND);
+    let cid = sesion.conversacion_id.lock().await.expect("conv anclada");
+    let app = super::super::web::router(Arc::clone(&state));
+    let res = app
+        .oneshot(peticion(
+            &state,
+            Method::POST,
+            format!("{base}/compactar"),
+            &sid,
+            Some(format!(r#"{{"conversacion_id":"{cid}"}}"#)),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    let body = cuerpo(res).await;
+    assert_eq!(body["compactado"], false);
+    assert!(body["motivo"].as_str().is_some());
 }
 
 #[tokio::test]

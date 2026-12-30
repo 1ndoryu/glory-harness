@@ -6,6 +6,7 @@ import type {
   OpcionesTurno,
   ProveedorModelo,
   Proyecto,
+  ResultadoBusqueda,
   Sesion,
   SeleccionModelo,
 } from "./tipos";
@@ -14,7 +15,9 @@ import {
   aSesion,
   mensajeDe,
   respuestaTauri,
+  textoCompactacion,
   type ConversacionCruda,
+  type ResumenCompactacion,
   type WorkspaceCrudo,
 } from "./mapeo";
 
@@ -123,16 +126,6 @@ interface ProveedorTauri {
   claves: number;
 }
 
-interface ResumenCompactacion {
-  compactado: boolean;
-  motivo: string | null;
-  tokens_antes: number;
-  tokens_despues: number;
-  ahorro_pct: number;
-  ocupacion_pct: number;
-  tramos: number;
-}
-
 async function listarProveedoresT(): Promise<ProveedorModelo[]> {
   const lista = await invocar<ProveedorTauri[]>("proveedores_disponibles");
   return lista.map((p) => ({ id: p.id, modelos: [...p.modelos], claves: p.claves }));
@@ -148,20 +141,20 @@ async function cambiarModeloT(seleccion: SeleccionModelo): Promise<void> {
   });
 }
 
-function textoCompactacion(r: ResumenCompactacion): string {
-  if (!r.compactado) return "sin compactar: " + (r.motivo ?? "sin cambios");
-  const ahorro = Math.round(r.ahorro_pct);
-  const ocupacion = Math.round(r.ocupacion_pct);
-  return "contexto compactado: " + r.tokens_antes + " → " + r.tokens_despues +
-    " tokens (ahorro " + ahorro + "%) · ctx " + ocupacion + "%";
-}
-
 async function compactarT(): Promise<string> {
   const r = await invocar<ResumenCompactacion>("compactar_conversacion", {
     panelId: PANEL,
     instruccion: null,
   });
   return textoCompactacion(r);
+}
+
+async function buscarArchivosT(consulta: string): Promise<ResultadoBusqueda> {
+  return invocar<ResultadoBusqueda>("workspace_buscar", {
+    consulta,
+    rutaRelativa: null,
+    limiteResultados: 8,
+  });
 }
 
 async function aplicarModoT(estado: EstadoTauri, modo: ModoAgente): Promise<void> {
@@ -266,6 +259,7 @@ export function crearTransporteTauri(): TransporteApp {
     listarProveedores: () => listarProveedoresT(),
     cambiarModelo: (_sesionId, seleccion) => cambiarModeloT(seleccion),
     compactar: () => compactarT(),
+    buscarArchivos: (_sesionId, consulta) => buscarArchivosT(consulta),
     cerrar: () => cerrarT(estado),
   };
 }

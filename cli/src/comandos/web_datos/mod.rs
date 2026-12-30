@@ -5,6 +5,7 @@
 //! Helpers compartidos (sesion_y_comun, turno_en_curso, area_activa).
 
 mod areas;
+mod compactar;
 mod configuracion;
 mod conversaciones;
 mod files;
@@ -17,6 +18,7 @@ pub(crate) use areas::{
     eliminar_conversaciones_proyecto, eliminar_workspace, leer_workspace, listar_workspaces,
     renombrar_workspace,
 };
+pub(crate) use compactar::compactar_web;
 pub(crate) use configuracion::{guardar_config, leer_config, leer_proveedores};
 pub(crate) use conversaciones::{
     cargar_conversacion, crear_consola, crear_conversacion, eliminar_conversacion, escribir_consola,

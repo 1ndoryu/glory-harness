@@ -6,6 +6,7 @@ import type {
   OpcionesTurno,
   ProveedorModelo,
   Proyecto,
+  ResultadoBusqueda,
   Sesion,
   SeleccionModelo,
 } from "./tipos";
@@ -15,8 +16,10 @@ import {
   aSesion,
   cuerpoAprobacionHttp,
   mensajeDe,
+  textoCompactacion,
   type ConversacionCruda,
   type ProveedorWebCrudo,
+  type ResumenCompactacion,
   type WorkspaceCrudo,
 } from "./mapeo";
 
@@ -188,10 +191,7 @@ function cuerpoModelo(seleccion: SeleccionModelo): Record<string, string> {
   const cuerpo: Record<string, string> = {};
   if (seleccion.provider !== null) cuerpo.provider = seleccion.provider;
   if (seleccion.modelo !== null) cuerpo.modelo = seleccion.modelo;
-  /* PATCH /config solo acepta low|medium|high; none/null conserva el actual. */
-  if (seleccion.razonamiento !== null && seleccion.razonamiento !== "none") {
-    cuerpo.razonamiento = seleccion.razonamiento;
-  }
+  if (seleccion.razonamiento !== null) cuerpo.razonamiento = seleccion.razonamiento;
   return cuerpo;
 }
 
@@ -201,8 +201,17 @@ async function cambiarModeloH(estado: EstadoHttp, seleccion: SeleccionModelo): P
   await pedirSesion(estado, "PATCH", "/config", cuerpo);
 }
 
-async function compactarH(): Promise<string> {
-  throw new Error("compactar no está disponible en modo web todavía");
+async function compactarH(estado: EstadoHttp, sesionId: string): Promise<string> {
+  const r = await pedirSesion<RespuestaApi & ResumenCompactacion>(estado, "POST", "/compactar", {
+    conversacion_id: sesionId,
+    instruccion: null,
+  });
+  return textoCompactacion(r);
+}
+
+async function buscarArchivosH(estado: EstadoHttp, consulta: string): Promise<ResultadoBusqueda> {
+  const ruta = "/files/buscar?consulta=" + encodeURIComponent(consulta);
+  return pedirSesion<RespuestaApi & ResultadoBusqueda>(estado, "GET", ruta);
 }
 
 async function enviarTurnoH(
@@ -315,7 +324,8 @@ export function crearTransporteHttpSse(servidor: string): TransporteApp {
     cambiarModo: (_sesionId, modo) => aplicarModoH(estado, modo),
     listarProveedores: () => listarProveedoresH(estado),
     cambiarModelo: (_sesionId, seleccion) => cambiarModeloH(estado, seleccion),
-    compactar: () => compactarH(),
+    compactar: (sesionId) => compactarH(estado, sesionId),
+    buscarArchivos: (_sesionId, consulta) => buscarArchivosH(estado, consulta),
     cerrar: () => cerrarH(estado),
   };
 }

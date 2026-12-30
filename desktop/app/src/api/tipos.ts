@@ -56,6 +56,24 @@ export interface SeleccionModelo {
   razonamiento: NivelRazonamiento | null;
 }
 
+/** Entrada de `workspace_buscar` / `GET /files/buscar`. */
+export interface EntradaBusqueda {
+  ruta: string;
+  nombre: string;
+  tipo: string;
+  tamano: number | null;
+  modificado_en: string | null;
+  ignorado: boolean;
+  hijos: EntradaBusqueda[] | null;
+}
+
+export interface ResultadoBusqueda {
+  consulta: string;
+  entradas: EntradaBusqueda[];
+  truncado: boolean;
+  excluidas: string[];
+}
+
 export interface TelemetriaTool {
   tool: string;
   usos: number;

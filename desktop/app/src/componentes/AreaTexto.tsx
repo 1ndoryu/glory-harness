@@ -14,12 +14,12 @@ export interface AreaTextoProps {
 /** Único dueño de `<textarea>`: Enter envía, Shift+Enter hace salto de línea. */
 export function AreaTexto(props: AreaTextoProps) {
   const alTeclear = (evento: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) => {
+    props.onTecla?.(evento);
+    if (evento.defaultPrevented) return;
     if (evento.key === "Enter" && !evento.shiftKey && props.onSubmit !== undefined) {
       evento.preventDefault();
       props.onSubmit();
-      return;
     }
-    props.onTecla?.(evento);
   };
   return (
     <textarea
