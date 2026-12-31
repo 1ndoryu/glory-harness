@@ -1,0 +1,44 @@
+{
+  "id": "b3-09-notas-cli",
+  "familia": "terminal",
+  "lenguaje": "typescript",
+  "titulo": "CLI de notas con códigos de salida y stderr exacto",
+  "prompt": "Corrige el CLI `notas` según `docs/contrato.md`: los tests visibles fallan con el código actual. Arregla `cargarNotas`, `listarNotas` y `resumirNotas` en `src/notas.ts` y el manejo de argumentos, lectura de archivo, salida y códigos de salida en `src/cli.ts`; no modifiques `package.json`, `src/errores.ts`, `src/modelo.ts`, `tests/` ni `docs/`. Los tests visibles (`node --test tests/visibles.test.ts`) cubren el camino feliz y errores básicos; los tests ocultos comprueban el contrato completo: ids estrictos 1..9999 sin duplicados por valor, texto conservado, etiquetas normalizadas y deduplicadas, orden numérico al listar, resumen con conteo por nota y orden JS, stdout vacío con código 2 y stderr exacto en usos y errores de archivo o de línea.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "node",
+        "--test",
+        "tests/test_oculto_notas.test.ts"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "package.json"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/errores.ts"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/modelo.ts"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/visibles.test.ts"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "docs/contrato.md"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "src/notas.ts": "import { ErrorNota } from \"./errores.ts\";\nimport type { Nota } from \"./modelo.ts\";\n\nconst ID_MAX = 9999;\nconst ETIQUETA_VALIDA = /^[A-Za-z0-9-]+$/;\n\nfunction soloDigitos(texto: string): boolean {\n  return /^[0-9]+$/.test(texto);\n}\n\nfunction normalizarEtiquetas(campo: string, linea: number): string[] {\n  if (campo === \"\") {\n    return [];\n  }\n  const etiquetas: string[] = [];\n  for (const parte of campo.split(\",\")) {\n    const etiqueta = parte.trim();\n    if (etiqueta === \"\" || !ETIQUETA_VALIDA.test(etiqueta)) {\n      throw new ErrorNota(\"etiquetas\", linea);\n    }\n    const normalizada = etiqueta.toLowerCase();\n    if (!etiquetas.includes(normalizada)) {\n      etiquetas.push(normalizada);\n    }\n  }\n  return etiquetas;\n}\n\n/**\n * Carga notas `id|texto|etiquetas` desde texto.\n * Contrato completo en docs/contrato.md.\n */\nexport function cargarNotas(texto: string): Nota[] {\n  const notas: Nota[] = [];\n  const vistos = new Set<number>();\n  const lineas = texto.split(\"\\n\");\n  for (let i = 0; i < lineas.length; i++) {\n    const linea = i + 1;\n    const recortada = lineas[i].trim();\n    if (recortada === \"\") {\n      continue;\n    }\n    const campos = recortada.split(\"|\").map((campo) => campo.trim());\n    if (campos.length !== 3) {\n      throw new ErrorNota(\"campos\", linea);\n    }\n    const [idTexto, textoNota, etiquetasTexto] = campos;\n    if (!soloDigitos(idTexto)) {\n      throw new ErrorNota(\"id\", linea);\n    }\n    const id = Number(idTexto);\n    if (id < 1 || id > ID_MAX || vistos.has(id)) {\n      throw new ErrorNota(\"id\", linea);\n    }\n    if (textoNota === \"\") {\n      throw new ErrorNota(\"texto\", linea);\n    }\n    const etiquetas = normalizarEtiquetas(etiquetasTexto, linea);\n    vistos.add(id);\n    notas.push({ id, texto: textoNota, etiquetas });\n  }\n  return notas;\n}\n\n/**\n * Lista las notas ordenadas por id como `id|texto|etiquetas`.\n * Contrato completo en docs/contrato.md.\n */\nexport function listarNotas(notas: Nota[]): string {\n  return notas\n    .slice()\n    .sort((a, b) => a.id - b.id)\n    .map((nota) => `${nota.id}|${nota.texto}|${nota.etiquetas.join(\",\")}`)\n    .join(\"\\n\");\n}\n\n/**\n * Resume la cantidad de notas y de etiquetas como `TOTAL|n` y `etiqueta|conteo`.\n * Contrato completo en docs/contrato.md.\n */\nexport function resumirNotas(notas: Nota[]): string {\n  const conteo = new Map<string, number>();\n  for (const nota of notas) {\n    const vistas = new Set<string>();\n    for (const etiqueta of nota.etiquetas) {\n      if (vistas.has(etiqueta)) {\n        continue;\n      }\n      vistas.add(etiqueta);\n      conteo.set(etiqueta, (conteo.get(etiqueta) ?? 0) + 1);\n    }\n  }\n  const lineas = [`TOTAL|${notas.length}`];\n  for (const etiqueta of Array.from(conteo.keys()).sort()) {\n    lineas.push(`${etiqueta}|${conteo.get(etiqueta) ?? 0}`);\n  }\n  return lineas.join(\"\\n\");\n}\n",
+      "src/cli.ts": "import { readFileSync } from \"node:fs\";\nimport { ErrorNota } from \"./errores.ts\";\nimport { cargarNotas, listarNotas, resumirNotas } from \"./notas.ts\";\n\nconst USO = \"uso: listar <archivo> | resumen <archivo>\";\n\nfunction escribirError(mensaje: string): number {\n  process.stderr.write(`${mensaje}\\n`);\n  return 2;\n}\n\nfunction main(): number {\n  const args = process.argv.slice(2);\n  if (args.length !== 2 || (args[0] !== \"listar\" && args[0] !== \"resumen\")) {\n    return escribirError(USO);\n  }\n  const comando = args[0];\n  let texto: string;\n  try {\n    texto = readFileSync(args[1], \"utf8\");\n  } catch {\n    return escribirError(\"error: archivo\");\n  }\n  try {\n    const notas = cargarNotas(texto);\n    const salida = comando === \"listar\" ? listarNotas(notas) : resumirNotas(notas);\n    if (salida !== \"\") {\n      process.stdout.write(`${salida}\\n`);\n    }\n    return 0;\n  } catch (error) {\n    if (error instanceof ErrorNota) {\n      return escribirError(`error: linea ${error.linea} ${error.motivo}`);\n    }\n    return escribirError(\"error: archivo\");\n  }\n}\n\nprocess.exitCode = main();\n"
+    },
+    "salida": "LISTO"
+  }
+}

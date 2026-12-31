@@ -1,0 +1,48 @@
+{
+  "id": "b3-08-facturas-tipos",
+  "familia": "refactor",
+  "lenguaje": "rust",
+  "titulo": "Facturas tipadas a partir de la API legada de cadenas",
+  "prompt": "Refactoriza el crate `facturas` según `docs/contrato.md`: `src/legado.rs` es la versión antigua basada en cadenas y `src/lib.rs` tiene la API tipada sin implementar. Implementa `cargar_facturas`, `resumir_facturas` y `formatear_resumen` en `src/lib.rs` conservando los re-export de `ErrorFactura`, `Estado`, `Factura` y `Resumen` y las firmas públicas; no modifiques `Cargo.toml`, `src/errores.rs`, `src/modelo.rs`, `tests/` ni `docs/`. Los tests visibles (`cargo test`) fallan con el código actual; los tests ocultos comprueban el contrato completo: variante exacta de error con número de línea, prioridad entre validaciones, fechas reales y bisiestos, estados sin distinguir mayúsculas ASCII, importes estrictos, resumen sin anuladas ordenado por cliente y formato del resumen.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "cargo",
+        "test",
+        "--offline",
+        "--quiet",
+        "--target-dir",
+        "target",
+        "--test",
+        "test_oculto_facturas"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "Cargo.toml"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/errores.rs"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/modelo.rs"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/visibles.rs"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "docs/contrato.md"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "src/lib.rs": "pub mod errores;\npub mod legado;\npub mod modelo;\n\npub use errores::ErrorFactura;\npub use modelo::{Estado, Factura, Resumen};\n\nuse std::collections::BTreeMap;\n\nconst IMPORTE_MAX: u32 = 999_999_999;\n\nfn es_bisiesto(anio: u32) -> bool {\n    anio % 4 == 0 && (anio % 100 != 0 || anio % 400 == 0)\n}\n\nfn fecha_valida(fecha: &str) -> bool {\n    let bytes = fecha.as_bytes();\n    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {\n        return false;\n    }\n    let digitos = bytes\n        .iter()\n        .enumerate()\n        .all(|(indice, byte)| indice == 4 || indice == 7 || byte.is_ascii_digit());\n    if !digitos {\n        return false;\n    }\n    let anio = fecha[0..4].parse::<u32>().unwrap_or(0);\n    let mes = fecha[5..7].parse::<u32>().unwrap_or(0);\n    let dia = fecha[8..10].parse::<u32>().unwrap_or(0);\n    if !(2000..=2099).contains(&anio) || !(1..=12).contains(&mes) {\n        return false;\n    }\n    let maximo = match mes {\n        2 if es_bisiesto(anio) => 29,\n        2 => 28,\n        4 | 6 | 9 | 11 => 30,\n        _ => 31,\n    };\n    (1..=maximo).contains(&dia)\n}\n\nfn normalizar_estado(texto: &str) -> Option<Estado> {\n    if texto.eq_ignore_ascii_case(\"emitida\") {\n        Some(Estado::Emitida)\n    } else if texto.eq_ignore_ascii_case(\"pagada\") {\n        Some(Estado::Pagada)\n    } else if texto.eq_ignore_ascii_case(\"anulada\") {\n        Some(Estado::Anulada)\n    } else {\n        None\n    }\n}\n\nfn parsear_importe(texto: &str) -> Option<u32> {\n    if texto.is_empty() || !texto.bytes().all(|byte| byte.is_ascii_digit()) {\n        return None;\n    }\n    let valor: u32 = texto.parse().ok()?;\n    (valor <= IMPORTE_MAX).then_some(valor)\n}\n\nfn parsear_linea(linea: &str, numero: usize) -> Result<Factura, ErrorFactura> {\n    let campos: Vec<&str> = linea.split('|').map(str::trim).collect();\n    if campos.len() != 5 {\n        return Err(ErrorFactura::Campos { linea: numero });\n    }\n    if campos[0].is_empty() {\n        return Err(ErrorFactura::Numero { linea: numero });\n    }\n    if !fecha_valida(campos[1]) {\n        return Err(ErrorFactura::Fecha { linea: numero });\n    }\n    let estado = normalizar_estado(campos[2]).ok_or(ErrorFactura::Estado { linea: numero })?;\n    let importe = parsear_importe(campos[3]).ok_or(ErrorFactura::Importe { linea: numero })?;\n    if campos[4].is_empty() {\n        return Err(ErrorFactura::Cliente { linea: numero });\n    }\n    Ok(Factura {\n        numero: campos[0].to_string(),\n        fecha: campos[1].to_string(),\n        estado,\n        importe_centavos: importe,\n        cliente: campos[4].to_string(),\n    })\n}\n\n/// Carga facturas desde texto `numero|fecha|estado|importe|cliente`.\n/// Contrato completo en docs/contrato.md.\npub fn cargar_facturas(texto: &str) -> Result<Vec<Factura>, ErrorFactura> {\n    let mut facturas = Vec::new();\n    for (indice, cruda) in texto.lines().enumerate() {\n        let linea = cruda.trim();\n        if linea.is_empty() {\n            continue;\n        }\n        facturas.push(parsear_linea(linea, indice + 1)?);\n    }\n    Ok(facturas)\n}\n\n/// Resume total y por cliente de las facturas no anuladas.\n/// Contrato completo en docs/contrato.md.\npub fn resumir_facturas(facturas: &[Factura]) -> Resumen {\n    let mut total: u64 = 0;\n    let mut por_cliente: BTreeMap<&str, u64> = BTreeMap::new();\n    for factura in facturas {\n        if factura.estado == Estado::Anulada {\n            continue;\n        }\n        let importe = u64::from(factura.importe_centavos);\n        total += importe;\n        *por_cliente.entry(factura.cliente.as_str()).or_insert(0) += importe;\n    }\n    Resumen {\n        total_centavos: total as u32,\n        por_cliente: por_cliente\n            .into_iter()\n            .map(|(cliente, suma)| (cliente.to_string(), suma as u32))\n            .collect(),\n    }\n}\n\n/// Formatea el resumen como texto `TOTAL|...`.\n/// Contrato completo en docs/contrato.md.\npub fn formatear_resumen(resumen: &Resumen) -> String {\n    if resumen.por_cliente.is_empty() {\n        return String::new();\n    }\n    let mut lineas = Vec::with_capacity(resumen.por_cliente.len() + 1);\n    lineas.push(format!(\"TOTAL|{}\", resumen.total_centavos));\n    for (cliente, suma) in &resumen.por_cliente {\n        lineas.push(format!(\"{cliente}|{suma}\"));\n    }\n    lineas.join(\"\\n\")\n}\n"
+    },
+    "salida": "LISTO"
+  }
+}

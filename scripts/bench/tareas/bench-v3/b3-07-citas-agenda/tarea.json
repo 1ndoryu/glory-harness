@@ -1,0 +1,47 @@
+{
+  "id": "b3-07-citas-agenda",
+  "familia": "depuracion",
+  "lenguaje": "python",
+  "titulo": "Citas de agenda con solapes y errores de línea",
+  "prompt": "Corrige el paquete `agenda/` según `docs/contrato.md`: los tests visibles fallan con el código actual. Arregla `cargar_citas` en `agenda/parseo.py`, `listar_solapes` en `agenda/solapes.py` y `formatear_agenda` en `agenda/formato.py` sin cambiar las firmas públicas, la clase `ErrorAgenda` ni el dataclass `Cita`; no modifiques `docs/`, `tests/`, `agenda/errores.py` ni `agenda/modelo.py`. Los tests visibles (`python3 -m unittest discover -q -s tests -p \"test_*.py\"`) cubren el camino feliz; los tests ocultos comprueban el contrato completo: tipo exacto de excepción y de retorno, motivo y línea de cada error contando blancas, prioridad entre validaciones, fechas reales y bisiestos, horas, duraciones, rango hasta 24:00, normalización de sala, título conservado, solapes por sala con intervalos semiabiertos y formato ordenado.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_agenda.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "agenda/errores.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "agenda/modelo.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_visibles.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "docs/contrato.md"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "agenda/parseo.py": "from .errores import ErrorAgenda\nfrom .modelo import Cita\n\n_DIAS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)\n_DIGITOS = \"0123456789\"\n\n\ndef _solo_digitos(texto):\n    return bool(texto) and all(caracter in _DIGITOS for caracter in texto)\n\n\ndef _bisiesto(anio):\n    return anio % 4 == 0 and (anio % 100 != 0 or anio % 400 == 0)\n\n\ndef _fecha_valida(fecha):\n    if len(fecha) != 10 or fecha[4] != \"-\" or fecha[7] != \"-\":\n        return False\n    if not (_solo_digitos(fecha[0:4]) and _solo_digitos(fecha[5:7]) and _solo_digitos(fecha[8:10])):\n        return False\n    anio, mes, dia = int(fecha[0:4]), int(fecha[5:7]), int(fecha[8:10])\n    if not 2000 <= anio <= 2099 or not 1 <= mes <= 12:\n        return False\n    maximo = 29 if mes == 2 and _bisiesto(anio) else _DIAS[mes - 1]\n    return 1 <= dia <= maximo\n\n\ndef _mayusculas_ascii(texto):\n    return \"\".join(chr(ord(caracter) - 32) if \"a\" <= caracter <= \"z\" else caracter for caracter in texto)\n\n\ndef cargar_citas(lineas):\n    \"\"\"Convierte líneas `fecha|hora|duracion|sala|titulo` en Cita.\n\n    Contrato completo en docs/contrato.md.\n    \"\"\"\n    citas = []\n    for numero, linea in enumerate(lineas, start=1):\n        recortada = linea.strip()\n        if not recortada:\n            continue\n        campos = [campo.strip() for campo in recortada.split(\"|\")]\n        if len(campos) != 5:\n            raise ErrorAgenda(numero, \"campos\")\n        fecha, hora, duracion, sala, titulo = campos\n        if not _fecha_valida(fecha):\n            raise ErrorAgenda(numero, \"fecha\")\n        if len(hora) != 5 or hora[2] != \":\" or not (_solo_digitos(hora[0:2]) and _solo_digitos(hora[3:5])):\n            raise ErrorAgenda(numero, \"hora\")\n        hh, mm = int(hora[0:2]), int(hora[3:5])\n        if hh > 23 or mm > 59:\n            raise ErrorAgenda(numero, \"hora\")\n        if not _solo_digitos(duracion):\n            raise ErrorAgenda(numero, \"duracion\")\n        minutos = int(duracion)\n        if minutos < 15 or minutos > 480 or minutos % 15 != 0:\n            raise ErrorAgenda(numero, \"duracion\")\n        inicio = hh * 60 + mm\n        fin = inicio + minutos\n        if fin > 1440:\n            raise ErrorAgenda(numero, \"rango\")\n        if not sala:\n            raise ErrorAgenda(numero, \"sala\")\n        if not titulo:\n            raise ErrorAgenda(numero, \"titulo\")\n        normalizada = _mayusculas_ascii(\" \".join(sala.split()))\n        citas.append(Cita(fecha, inicio, fin, normalizada, titulo))\n    return citas\n",
+      "agenda/solapes.py": "def listar_solapes(citas):\n    \"\"\"Devuelve pares (i, j) de citas que se solapan.\n\n    Contrato completo en docs/contrato.md.\n    \"\"\"\n    lista = list(citas)\n    solapes = []\n    for i in range(len(lista)):\n        for j in range(i + 1, len(lista)):\n            a, b = lista[i], lista[j]\n            if a.fecha != b.fecha or a.sala != b.sala:\n                continue\n            if a.inicio < b.fin and b.inicio < a.fin:\n                solapes.append((i, j))\n    return solapes\n",
+      "agenda/formato.py": "def _hora(minutos):\n    return f\"{minutos // 60:02d}:{minutos % 60:02d}\"\n\n\ndef formatear_agenda(citas):\n    \"\"\"Devuelve la agenda como una sola cadena de texto.\n\n    Contrato completo en docs/contrato.md.\n    \"\"\"\n    lista = sorted(citas, key=lambda cita: (cita.fecha, cita.inicio, cita.sala, cita.titulo))\n    return \"\\n\".join(\n        f\"{cita.fecha}|{cita.sala}|{_hora(cita.inicio)}-{_hora(cita.fin)}|{cita.titulo}\"\n        for cita in lista\n    )\n"
+    },
+    "salida": "LISTO"
+  }
+}

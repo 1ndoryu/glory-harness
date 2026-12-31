@@ -79,6 +79,21 @@ se valida donde haya `cargo` (en colab: `GLORY_BENCH_CARGO=1`).
 - `b3-06-plantillas-texto` (typescript): render de `{{nombre}}` con errores
   posicionados (sintaxis y claves desconocidas) y listado de claves.
 
+## Tercera tanda
+
+- `b3-07-citas-agenda` (python, `depuracion`): corrige un paquete con bugs
+  plantados: líneas útiles frente a numeración real, fechas reales y
+  bisiestos, horas y duraciones estrictas, rango hasta 24:00, sala
+  normalizada, solapes por sala semiabiertos y formato ordenado.
+- `b3-08-facturas-tipos` (rust, `refactor`): migra la API legada de cadenas
+  (`src/legado.rs`) a la API tipada (`Factura`, `Estado`, `Resumen`,
+  `ErrorFactura`) con errores posicionados, resumen sin anuladas y formato
+  `TOTAL|...`.
+- `b3-09-notas-cli` (typescript, `terminal`): corrige el CLI `notas`
+  (`listar` y `resumen`) con ids 1..9999 sin duplicados, etiquetas
+  normalizadas y deduplicadas, orden numérico, resumen con conteo por nota y
+  contrato de terminal: código 0/2, stdout vacío y stderr exacto.
+
 ## Congelado
 
 Una tarea publicada no se edita. Si satura o resulta ambigua se sustituye por
