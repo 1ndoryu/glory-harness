@@ -19,21 +19,3 @@ regla = "md-largo"
 motivo = "Archivo histórico V21..V50 enlazado desde la bitácora vigente; se conserva completo por trazabilidad."
 duenio = "Wan"
 hasta = "2027-01-31"
-
-# Generador de la página de benches (V65, ampliado en V74 y V82). La regla nueva
-# de tamaño lo señala al tocarlo; la deuda es heredada (602 líneas efectivas y
-# generar_html de 471 líneas desde V65) y se parte en módulos en una vuelta de
-# pulido, no en el hito de contraste. Ver roadmap.md (Pendientes).
-[[excepcion]]
-ruta = "scripts/bench/pagina_bench.py"
-regla = "archivo-enorme"
-motivo = "Deuda heredada desde V65: generador de la página de benches; se parte en módulos en una vuelta de pulido."
-duenio = "Wan"
-hasta = "2027-01-31"
-
-[[excepcion]]
-ruta = "scripts/bench/pagina_bench.py"
-regla = "funcion-larga"
-motivo = "Deuda heredada desde V65: generar_html es la plantilla de la página; se extrae por secciones en una vuelta de pulido."
-duenio = "Wan"
-hasta = "2027-01-31"
