@@ -5,8 +5,10 @@ se infiere de las señales estándar (etiquetas y roles W3C, imports de librerí
 `data-slot` y `ComponentProps<"button">`) quién envuelve ya cada primitiva. Nombre y ruta del
 dueño salen del propio árbol, nunca de una tabla en Rust.
 
-[por que solo .tsx/.jsx] La señal cruda es JSX: un `<button>` dentro de una cadena de un `.ts`
-de utilidades no es un control. Los archivos de prueba quedan fuera en `extraer`.
+[por que solo .tsx/.jsx aquí] La señal cruda de este índice es JSX: un `<button>` dentro de una
+cadena de un `.ts` de utilidades no es un control. En `.ts` vanilla los controles nacen de
+fábricas DOM (`createEl`/`createElement`) y los lee `fabricas.rs` con el mismo contrato. Los
+archivos de prueba quedan fuera en `extraer`.
 
 [por que dos marcas de dueño, calibrado con medición real] Envuelve una librería de
 primitivas (Radix, Base UI, Headless UI, `data-slot`, `ComponentProps`) o devuelve la
@@ -197,7 +199,7 @@ pub fn extraer(ruta: &str, vista: &Vista) -> Option<ArchivoUi> {
 }
 
 /// ¿El archivo es de prueba o fixture? Sus controles no son la interfaz del producto.
-fn es_de_prueba(ruta: &str) -> bool {
+pub(super) fn es_de_prueba(ruta: &str) -> bool {
     ruta.rsplit('/').next().is_some_and(|n| n.contains(".test.") || n.contains(".spec."))
         || ruta.split('/').any(|seg| DE_TEST.contains(&seg.to_ascii_lowercase().as_str()))
 }
@@ -442,7 +444,7 @@ fn etiquetas_usadas(texto: &str) -> BTreeSet<String> {
     re.captures_iter(texto).filter_map(|c| c.get(1)).map(|n| n.as_str().to_owned()).collect()
 }
 /// Nombre del componente exportado por el archivo, si se puede leer.
-fn nombre_exportado(texto: &str) -> Option<String> {
+pub(super) fn nombre_exportado(texto: &str) -> Option<String> {
     if let Some(re) = EXPORTA.as_ref() {
         if let Some(c) = re.captures(texto) {
             if let Some(n) = c.get(1) { return Some(n.as_str().to_owned()); }
@@ -461,7 +463,7 @@ fn nombre_exportado(texto: &str) -> Option<String> {
 }
 
 /// Nombre de presentación cuando el archivo no exporta con nombre legible: el del archivo.
-fn nombre_de_archivo(ruta: &str) -> String {
+pub(super) fn nombre_de_archivo(ruta: &str) -> String {
     let nombre = ruta.rsplit('/').next().unwrap_or(ruta);
     let nombre = nombre.split('.').next().unwrap_or(nombre);
     if nombre.is_empty() { "componente".to_owned() } else { nombre.to_owned() }

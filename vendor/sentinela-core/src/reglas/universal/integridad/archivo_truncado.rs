@@ -415,15 +415,15 @@ fn es_caracter_rust(b: &[u8], i: usize) -> bool {
 }
 
 /// ¿La `/` abre una expresión regular? Tras operador o apertura sí; tras identificador, número o
-/// cierre es una división.
+/// cierre es una división. Tras palabra clave que espera expresión (`return /re/`) también abre:
+/// manda la palabra, no la letra anterior (SG-200: la regex de `nombreCrateWasm` en plugin-base).
 fn abre_regex(b: &[u8], i: usize) -> bool {
     let mut j = i;
     while j > 0 {
         j -= 1;
         let c = b[j];
-        if c == b' ' || c == b'\t' || c == b'\n' || c == b'\r' {
-            continue;
-        }
+        if c == b' ' || c == b'\t' || c == b'\n' || c == b'\r' { continue; }
+        if c.is_ascii_alphanumeric() || c == b'_' || c == b'$' { return palabra_abre_regex(b, j); }
         return matches!(
             c,
             b'(' | b',' | b'=' | b':' | b'[' | b'!' | b'&' | b'|' | b'?' | b'{' | b'}' | b';' | b'+' | b'-'
@@ -431,6 +431,15 @@ fn abre_regex(b: &[u8], i: usize) -> bool {
         );
     }
     true
+}
+
+/// Palabra completa que acaba en `fin`: ¿es una palabra clave que espera una expresión?
+fn palabra_abre_regex(b: &[u8], fin: usize) -> bool {
+    let mut ini = fin;
+    while ini > 0 && (b[ini - 1].is_ascii_alphanumeric() || b[ini - 1] == b'_' || b[ini - 1] == b'$') { ini -= 1; }
+    let palabra = std::str::from_utf8(&b[ini..=fin]).unwrap_or("");
+    const CLAVES: [&str; 16] = ["return", "typeof", "case", "in", "of", "delete", "void", "instanceof", "new", "throw", "do", "else", "yield", "await", "export", "default"];
+    CLAVES.contains(&palabra)
 }
 
 /// Fin de una regex (`/…/flags`), o `None` si la línea acaba antes: entonces era una división.
@@ -484,6 +493,10 @@ mod pruebas {
         assert!(problema(Clase::Ts, "const re = /[\"{]/g;\nconst b = 1;\n").is_none(), "la regex no abre cadena");
         assert!(problema(Clase::Js, "function f() {\n  return 1;\n").is_some(), "llave sin cerrar");
         assert!(problema(Clase::Js, "const x = a / b;\nconst y = { a: 1 };\n").is_none());
+        // SG-200: regex tras `return` con comillas dentro (caso de `nombreCrateWasm` en plugin-base).
+        let regex = "function f(toml) {\n  return /\\[package\\][^\\[]*?name\\s*=\\s*\"([^\"]+)\"/s.exec(toml)?.[1] ?? `x`;\n}\n";
+        assert!(problema(Clase::Js, regex).is_none(), "la regex tras return no abre cadena");
+        assert!(problema(Clase::Ts, "const n = total / 2;\nconst y = { a: 1 };\n").is_none(), "tras número es división");
     }
 
     #[test]

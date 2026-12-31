@@ -1,0 +1,4 @@
+/* Testigo: el CSS del proyecto estiliza el range nativo de la primitiva. */
+input[type='range'] {
+  accent-color: var(--texto);
+}

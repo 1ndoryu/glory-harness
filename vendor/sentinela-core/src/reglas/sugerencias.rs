@@ -10,15 +10,16 @@ deja un solo sitio donde mejorar la redacción. Una regla nueva sin entrada reci
 /// la regla universal equivalente, y el daño de duplicar el texto es que se desincroniza.
 pub fn de(regla: &str) -> &'static str {
     match regla.strip_suffix("-rs").unwrap_or(regla) {
-        "archivo-enorme" => "Divide por responsabilidad; el archivo no debe pasar de 450 líneas útiles.",
-        "funcion-larga" => "Extrae una pieza con nombre propio (70 TS / 100 Rust).",
+        "archivo-enorme" => "Divide por responsabilidad; máximo 450 líneas útiles.",
+        "funcion-larga" => "Extrae una pieza con nombre propio.",
         "anidacion-excesiva" => "Devuelve pronto o extrae el bloque interno a una función.",
         "parametros-excesivos" => "Agrupa los parámetros en una estructura con nombre.",
         "directorio-abarrotado" => "Agrupa en subcarpetas por responsabilidad (máximo 12 archivos).",
         "error-silenciado" => "Propaga el error o regístralo con contexto; no dejes `catch {}`.",
         "error-enmascarado" => "No devuelvas éxito ante un fallo: propaga o marca el resultado como error.",
-        "codigo-incompleto" => "Termina la implementación o quita el stub antes de dar la tarea por hecha.",
-        "archivo-truncado" => "Reescribe el archivo completo (o restaura su última versión): un archivo cortado no compila ni parsea.",
+        "except-desnudo" => "Captura la excepción esperada (`except ValueError:`) o relanza.",
+        "codigo-incompleto" => "Termina la implementación o quita el stub.",
+        "archivo-truncado" => "Reescribe el archivo completo o restaura su última versión.",
         "emoji-en-codigo" => "Mueve el emoji a un recurso de texto, no al código fuente.",
         "git-add-all" => "Añade archivo por archivo: `git add <ruta>`.",
         "secreto-hardcodeado" => "Mueve la clave a una variable de entorno y rota la expuesta.",

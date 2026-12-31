@@ -51,19 +51,28 @@ impl Regla for InputNumericoCrudo {
     fn analizar(&self, ruta: &str, vista: &Vista) -> Vec<Hallazgo> {
         if es_primitiva(ruta) { return Vec::new(); }
         let e = vista.estructura(ruta);
-        let mut marcas: Vec<(usize, String)> = Vec::new();
-        for re in [ETIQUETA.as_ref(), OBJETO.as_ref(), DOM.as_ref()].into_iter().flatten() {
-            for c in re.captures_iter(&vista.con_cadenas) {
-                let (Some(todo), Some(tipo)) = (c.get(0), c.get(1)) else { continue };
-                let linea = vista.linea_de(todo.start());
-                if e.en_test(linea) || apoyo::suprimida(ruta, vista, REGLA, linea) { continue; }
-                marcas.push((linea, tipo.as_str().to_owned()));
-            }
-        }
-        marcas.sort();
-        marcas.dedup();
-        marcas.into_iter().map(|(linea, tipo)| Hallazgo::nuevo(REGLA, ruta, linea, mensaje(&tipo))).collect()
+        marcas(vista).into_iter()
+            .filter(|(linea, _)| !e.en_test(*linea) && !apoyo::suprimida(ruta, vista, REGLA, *linea))
+            .map(|(linea, tipo)| Hallazgo::nuevo(REGLA, ruta, linea, mensaje(&tipo)))
+            .collect()
     }
+}
+
+/// Marcas de input nativo en la vista: línea y tipo (`number`/`range`), ordenadas y sin repetir.
+///
+/// Pública en el crate para la pasada de árbol de `primitiva_nativa`, que juzga las primitivas
+/// exentas con las mismas marcas.
+pub(crate) fn marcas(vista: &Vista) -> Vec<(usize, String)> {
+    let mut marcas: Vec<(usize, String)> = Vec::new();
+    for re in [ETIQUETA.as_ref(), OBJETO.as_ref(), DOM.as_ref()].into_iter().flatten() {
+        for c in re.captures_iter(&vista.con_cadenas) {
+            let (Some(todo), Some(tipo)) = (c.get(0), c.get(1)) else { continue };
+            marcas.push((vista.linea_de(todo.start()), tipo.as_str().to_owned()));
+        }
+    }
+    marcas.sort();
+    marcas.dedup();
+    marcas
 }
 
 /// Hallazgos en `.html`: el motor no los analiza por archivo, así que se leen aquí.
@@ -98,7 +107,7 @@ fn mensaje(tipo: &str) -> String {
 }
 
 /// ¿La ruta vive donde la primitiva sí puede estar (primitivas, components/ui, sistema-os)?
-fn es_primitiva(ruta: &str) -> bool {
+pub(crate) fn es_primitiva(ruta: &str) -> bool {
     let baja = ruta.replace('\\', "/").to_ascii_lowercase();
     if PREFIJOS_UI.iter().any(|p| baja.contains(p)) { return true; }
     baja.split('/').any(|seg| CARPETAS_PRIMITIVA.contains(&seg))

@@ -56,6 +56,11 @@ pub fn es_tecnico(ruta: &Path) -> bool {
     })
 }
 
+/// ¿El nombre de una carpeta es técnico, ajeno u oculto? Para recorridos propios sin `ignore`.
+pub fn dir_tecnico(nombre: &str) -> bool {
+    nombre.starts_with('.') || DIRS_TECNICOS.contains(&nombre) || DIRS_AJENOS.contains(&nombre)
+}
+
 pub struct Descubierto {
     /// Relativa a la raíz, con `/` como separador.
     pub ruta: String,

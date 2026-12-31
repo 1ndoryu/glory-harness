@@ -26,8 +26,9 @@ pub const TODAS: &[&dyn Regla] = &[
     &universal::anidacion_excesiva::AnidacionExcesiva,
     &universal::parametros_excesivos::ParametrosExcesivos,
     &universal::directorio_abarrotado::DirectorioAbarrotado,
-    &universal::error_silenciado::ErrorSilenciado,
-    &universal::error_enmascarado::ErrorEnmascarado,
+    &universal::errores::error_silenciado::ErrorSilenciado,
+    &universal::errores::error_enmascarado::ErrorEnmascarado,
+    &universal::errores::except_desnudo::ExceptDesnudo,
     &universal::codigo_incompleto::CodigoIncompleto,
     &universal::emoji_en_codigo::EmojiEnCodigo,
     &universal::git_add_all::GitAddAll,
@@ -95,6 +96,7 @@ pub fn agregadas(raiz: &std::path::Path, rutas: &[String], completa: bool) -> Ve
     salida.extend(rust::axum_ruta_sintaxis::hallazgos(raiz, rutas));
     salida.extend(seguridad::tauri_seguridad::hallazgos(raiz, rutas, completa));
     salida.extend(ui::input_numerico_crudo::hallazgos_html(raiz, rutas, completa));
+    salida.extend(ui::primitiva_nativa::hallazgos(raiz, rutas, completa));
     salida.extend(universal::integridad::archivo_truncado::hallazgos(raiz, rutas, completa));
     salida
 }

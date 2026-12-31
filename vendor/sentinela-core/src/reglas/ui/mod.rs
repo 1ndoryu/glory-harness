@@ -8,8 +8,10 @@ hechos por archivo en paralelo y aquí se resuelven una vez por pasada, filtrand
 export del archivo dueño. Un proyecto sin wrapper para una primitiva recibe el aviso de
 centralizar igualmente; declararlo en `sentinela.toml` solo sirve para excepciones acotadas. */
 
+pub mod fabricas;
 pub mod indice;
 pub mod input_numerico_crudo;
+pub mod primitiva_nativa;
 pub mod primitiva_cruda;
 pub mod primitiva_duplicada;
 
@@ -84,6 +86,21 @@ pub fn es_tsx(ruta: &str) -> bool {
     ruta.ends_with(".tsx") || ruta.ends_with(".jsx")
 }
 
+/// ¿La ruta es `.ts` vanilla (sin JSX), donde los controles nacen de fábricas DOM?
+pub fn es_ts_vanilla(ruta: &str) -> bool {
+    ruta.ends_with(".ts") && !ruta.ends_with(".d.ts")
+}
+
+/// ¿La ruta aporta hechos UI? `.tsx/.jsx` (JSX) o `.ts` (fábricas `createEl`/`createElement`).
+pub fn es_fuente_ui(ruta: &str) -> bool {
+    es_tsx(ruta) || es_ts_vanilla(ruta)
+}
+
+/// Hechos UI de un archivo: JSX en `.tsx/.jsx`, fábricas DOM en `.ts`; `None` si no aplica.
+pub fn hechos(ruta: &str, vista: &Vista) -> Option<ArchivoUi> {
+    if es_tsx(ruta) { indice::extraer(ruta, vista) } else { fabricas::hechos(ruta, vista) }
+}
+
 /// Ruta de presentación de un archivo externo, relativa al padre común si se puede.
 fn presentable(absoluta: &Path, padre: Option<&Path>) -> String {
     if let Some(padre) = padre {
@@ -147,7 +164,7 @@ mod pruebas {
 
     // Sin expect/unwrap (lint del workspace): el doble vacío hace fallar los asserts de arriba.
     fn archivo(ruta: &str, fuente: &str) -> ArchivoUi {
-        match indice::extraer(ruta, &Vista::nueva(Lenguaje::Ts, fuente.to_owned())) {
+        match hechos(ruta, &Vista::nueva(Lenguaje::Ts, fuente.to_owned())) {
             Some(a) => a,
             None => ArchivoUi {
                 ruta: ruta.to_owned(), exporta: String::new(),
@@ -217,6 +234,23 @@ mod pruebas {
             "export const Pantalla = () => <div><Boton>x</Boton><Boton>y</Boton></div>;\n");
         let mapa = resolver(&[hueco, boton, pantalla]);
         assert_eq!(mapa.get(&Primitiva::Boton).map(|d| d.nombre.as_str()), Some("Boton"));
+    }
+
+    /// SG-222: un control creado con `createEl('input', …)` en un `.ts` fuera de componentes es
+    /// `ui-primitiva-cruda` igual que un `<input>` JSX; dentro de `components/ui/` calla (interno).
+    #[test]
+    fn las_fabricas_dom_en_ts_entran_a_la_regla() {
+        let producto = vec![archivo("interfaz/src/features/settings/social-links.ts",
+            "export function montar() {\n  const campo = createEl('input', { type: 'url' });\n  return campo;\n}\n")];
+        let vacio = BTreeMap::new();
+        let ajuste = AjusteUi::default();
+        let crudos = primitiva_cruda::hallazgos(&producto, &vacio, &vacio, &ajuste);
+        assert_eq!(crudos.len(), 1, "{crudos:?}");
+        assert!(crudos[0].mensaje.contains("createEl('input')"), "{}", crudos[0].mensaje);
+        assert!(crudos[0].mensaje.contains("componente centralizado"), "{}", crudos[0].mensaje);
+        let componente = vec![archivo("interfaz/src/components/ui/input.ts",
+            "export function createInput() { return createEl('input', {}); }\n")];
+        assert!(primitiva_cruda::hallazgos(&componente, &vacio, &vacio, &ajuste).is_empty());
     }
 
     /// Dos dueños internos de la misma primitiva: duplicada en ambos archivos.

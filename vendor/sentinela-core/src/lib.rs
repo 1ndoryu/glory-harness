@@ -17,6 +17,7 @@ pub mod memoria;
 pub mod motor;
 pub mod regla;
 pub mod reglas;
+pub mod sarif;
 pub mod vista;
 
 pub use guardia::{evaluar_comando_portatil, evaluar_comando_portatil_con, evaluar_tokens_portatil, BloqueoPortatil, PoliticaGuardia, ReglaComando};

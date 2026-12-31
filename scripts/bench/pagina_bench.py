@@ -292,17 +292,18 @@ def generar_html():
     bv2 = gh.get("bench_v2")
     gh_v66 = bv2.get("glory_harness_v66") if bv2 else None
     gh_v74 = bv2.get("glory_harness_v74") if bv2 else None
-    gh_ult = gh_v74 or gh_v66
-    gh_ult_ver = "V74" if gh_v74 else "V66"
-    gh_ult_bin = "V73" if gh_v74 else "V65"
+    gh_v82 = bv2.get("glory_harness_v82") if bv2 else None
+    gh_ult = gh_v82 or gh_v74 or gh_v66
+    gh_ult_ver = "V82" if gh_v82 else ("V74" if gh_v74 else "V66")
+    gh_ult_bin = "V82" if gh_v82 else ("V73" if gh_v74 else "V65")
     cal_v50 = bv2.get("calibracion_opencode_go") if bv2 else None
-    oc_bench = (bv2.get("opencode_cli_bench_v74") or bv2.get("opencode_cli_bench_v66")) if bv2 else None
-    sm_ult = (bv2.get("segundo_modelo_v74") or bv2.get("segundo_modelo_v66")) if bv2 else None
+    oc_bench = (bv2.get("opencode_cli_bench_v82") or bv2.get("opencode_cli_bench_v74") or bv2.get("opencode_cli_bench_v66")) if bv2 else None
+    sm_ult = (bv2.get("segundo_modelo_v82") or bv2.get("segundo_modelo_v74") or bv2.get("segundo_modelo_v66")) if bv2 else None
     ab_balance = ""
     if bv2 and bv2.get("ab_sentinela"):
         ganados = perdidos = empates = 0
         experimentos_ab = [bv2["ab_sentinela"]] + ([bv2["ab_sentinela_v42"]] if bv2.get("ab_sentinela_v42") else [])
-        for clave in ("ab_sentinela_v66", "ab_sentinela_v74"):
+        for clave in ("ab_sentinela_v66", "ab_sentinela_v74", "ab_sentinela_v82"):
             if bv2.get(clave):
                 experimentos_ab.append(bv2[clave])
         for datos in experimentos_ab:
@@ -378,6 +379,7 @@ def generar_html():
         ab42 = bv2.get("ab_sentinela_v42")
         ab66 = bv2.get("ab_sentinela_v66")
         ab74 = bv2.get("ab_sentinela_v74")
+        ab82 = bv2.get("ab_sentinela_v82")
         filas_ab, ganados, perdidos = [], 0, 0
         experimentos = [("A/B V34 (histórico pre-Python) · b2-13..b2-18 · deepseek", ab)]
         if ab42:
@@ -386,6 +388,8 @@ def generar_html():
             experimentos.append(("A/B V66 (Python activo) · canario-v2 · hy4-flash · n=3", ab66))
         if ab74:
             experimentos.append(("A/B V74 (regla error-silenciado corregida) · canario-v2 · hy4-flash · n=3", ab74))
+        if ab82:
+            experimentos.append(("A/B V82 (vendor main 5b983db) · canario-v2 · hy4-flash · n=3", ab82))
         for titulo, datos in experimentos:
             off, on = datos["off"], datos["on"]
             mide_on = on.get("pass_at_1", on["pasan"] / datos["tareas"])
@@ -416,21 +420,22 @@ def generar_html():
         ab_html = (
             '<h2 style="font-size:18px;margin:28px 0 12px">A/B sentinela (opt-in)</h2>'
             '<p class="sub">Mismo modelo y tareas con sentinela encendida (GLORY_SENTINELA=1) y apagada. '
-            'Históricos V34/V42 pre-Python (sentinela-core aún no analizaba .py; V64); V66 y V74 con Python activo y n=3 (18 corridas por lado; V74 con la regla error-silenciado corregida en 9e9ccbd). '
+            'Históricos V34/V42 pre-Python (sentinela-core aún no analizaba .py; V64); V66, V74 y V82 con Python activo y n=3 (18 corridas por lado; V74 con la regla error-silenciado corregida en 9e9ccbd; V82 con vendor main 5b983db). '
             'En azul, el lado que gana cada métrica.</p>'
             + cuadro
             + ab_bloque("A/B V34 (histórico pre-Python) · b2-13..b2-18 · deepseek-v4-flash", ab)
             + (ab_bloque("A/B V42 (histórico pre-Python) · canario-v2 · hy4-flash", ab42) if ab42 else "")
             + (ab_bloque("A/B V66 (Python activo) · canario-v2 · hy4-flash · n=3", ab66) if ab66 else "")
             + (ab_bloque("A/B V74 (regla error-silenciado corregida) · canario-v2 · hy4-flash · n=3", ab74) if ab74 else "")
+            + (ab_bloque("A/B V82 (vendor main 5b983db) · canario-v2 · hy4-flash · n=3", ab82) if ab82 else "")
         )
 
     bench_v2_html = ""
     if bv2:
         cal = bv2.get("calibracion_opencode_go") or bv2["calibracion_opencode"]
-        gh51 = bv2.get("glory_harness_v74") or bv2.get("glory_harness_v66") or bv2.get("glory_harness_v58") or bv2.get("glory_harness_v51")
-        gh_ver = "V74" if bv2.get("glory_harness_v74") else ("V66" if bv2.get("glory_harness_v66") else ("V58" if bv2.get("glory_harness_v58") else "V51"))
-        gh_bin_ver = "V73" if bv2.get("glory_harness_v74") else "V65"
+        gh51 = bv2.get("glory_harness_v82") or bv2.get("glory_harness_v74") or bv2.get("glory_harness_v66") or bv2.get("glory_harness_v58") or bv2.get("glory_harness_v51")
+        gh_ver = "V82" if bv2.get("glory_harness_v82") else ("V74" if bv2.get("glory_harness_v74") else ("V66" if bv2.get("glory_harness_v66") else ("V58" if bv2.get("glory_harness_v58") else "V51")))
+        gh_bin_ver = "V82" if bv2.get("glory_harness_v82") else ("V73" if bv2.get("glory_harness_v74") else "V65")
         rev57 = bv2.get("revision_v57")
         autopsia = bv2.get("autopsia_v61")
 

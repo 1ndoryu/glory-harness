@@ -40,7 +40,7 @@ pub struct Resultado {
     generados: Vec<String>,
     /// Parte de cada archivo para el índice CSS; se funde al final, cuando ya hay árbol entero.
     pub indice: reglas::css::indice::Indice,
-    /// Hechos UI por archivo .tsx/.jsx, para las reglas de primitivas de árbol (SG-54).
+    /// Hechos UI por archivo .tsx/.jsx (JSX) y .ts (fábricas DOM), para las reglas de árbol (SG-54, SG-222).
     pub ui: Vec<reglas::ui::indice::ArchivoUi>,
 }
 
@@ -88,8 +88,8 @@ pub fn correr(raiz: &Path, archivos: Vec<Descubierto>, completa: bool) -> Result
     // la aplicación sigue siendo la de después de agregar (mismo orden de avisos al final).
     let excepciones = excepciones::Excepciones::cargar(raiz);
     resultado.avisos.extend(excepciones.avisos.iter().cloned());
-    let hay_tsx = rutas.iter().any(|r| reglas::ui::es_tsx(r));
-    if hay_tsx || completa {
+    let hay_ui = rutas.iter().any(|r| reglas::ui::es_fuente_ui(r));
+    if hay_ui || completa {
         let dueno_externo = reglas::ui::duenos_externos(raiz, &resultado.ui);
         let dueno_interno = reglas::ui::duenos_internos(&resultado.ui);
         let ajuste = reglas::ui::AjusteUi {
@@ -149,8 +149,8 @@ pub fn correr(raiz: &Path, archivos: Vec<Descubierto>, completa: bool) -> Result
 /// los `.tsx` que ya habían pasado por el índice.
 fn completar_arbol(raiz: &Path, rutas: &[String], completa: bool, resultado: &mut Resultado) {
     let hay_css = rutas.iter().any(|r| r.ends_with(".css"));
-    let hay_tsx = rutas.iter().any(|r| reglas::ui::es_tsx(r));
-    let necesita_ui = !completa && hay_tsx;
+    let hay_ui = rutas.iter().any(|r| reglas::ui::es_fuente_ui(r));
+    let necesita_ui = !completa && hay_ui;
     if !hay_css && !necesita_ui { return; }
     let fuentes_tambien = hay_css && !resultado.indice.clases.is_empty();
     let vistos: std::collections::HashSet<&str> = rutas.iter().map(String::as_str).collect();
@@ -227,10 +227,8 @@ pub(crate) fn analizar_texto(ruta: &str, texto: String, modulos_test: &std::coll
     if modulos_test.contains(ruta) { vista.marcar_test(); }
     let estructura = vista.estructura(ruta);
     r.indice.sumar(ruta, &vista);
-    if reglas::ui::es_tsx(ruta) {
-        if let Some(hechos) = reglas::ui::indice::extraer(ruta, &vista) {
-            r.ui.push(hechos);
-        }
+    if let Some(hechos) = reglas::ui::hechos(ruta, &vista) {
+        r.ui.push(hechos);
     }
     for f in &estructura.funciones {
         if f.lineas < LINEAS_PARA_DUPLICADO || estructura.en_test(f.linea) { continue; }
