@@ -1,0 +1,48 @@
+{
+  "id": "b3-05-inventario-almacen",
+  "familia": "spec",
+  "lenguaje": "rust",
+  "titulo": "Existencias de almacén con duplicados y reposición",
+  "prompt": "Completa el crate `almacen` según `docs/contrato.md`: implementa `cargar_existencias`, `listar_reposicion` y `formatear_existencias` en `src/lib.rs`. Conserva las firmas públicas y los re-export de `ErrorAlmacen` y `Existencia`; no modifiques `Cargo.toml`, `src/errores.rs`, `src/modelo.rs`, `tests/` ni `docs/`. Los tests visibles (`cargo test`) cubren el camino feliz; los tests ocultos comprueban el contrato completo: variante exacta de error con número de línea, prioridad entre validaciones, duplicados, tipo de retorno, forma exacta de los registros, normalización de cadenas, valores originales y validaciones de rango.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "cargo",
+        "test",
+        "--offline",
+        "--quiet",
+        "--target-dir",
+        "target",
+        "--test",
+        "test_oculto_almacen"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "Cargo.toml"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/errores.rs"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/modelo.rs"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/visibles.rs"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "docs/contrato.md"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "src/lib.rs": "pub mod errores;\npub mod modelo;\n\npub use errores::ErrorAlmacen;\npub use modelo::Existencia;\n\nconst CANTIDAD_MAX: u32 = 100_000;\n\nfn normalizar_codigo(texto: &str) -> Option<String> {\n    if texto.is_empty() {\n        return None;\n    }\n    let valido = texto\n        .bytes()\n        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');\n    if !valido {\n        return None;\n    }\n    Some(texto.to_ascii_uppercase())\n}\n\nfn normalizar_pasillo(texto: &str) -> String {\n    texto\n        .split_whitespace()\n        .collect::<Vec<_>>()\n        .join(\" \")\n        .to_ascii_lowercase()\n}\n\nfn numero_valido(texto: &str) -> Option<u32> {\n    if texto.is_empty() || !texto.bytes().all(|byte| byte.is_ascii_digit()) {\n        return None;\n    }\n    let valor: u32 = texto.parse().ok()?;\n    (valor <= CANTIDAD_MAX).then_some(valor)\n}\n\nfn parsear_linea(linea: &str, numero: usize) -> Result<Existencia, ErrorAlmacen> {\n    let campos: Vec<&str> = linea.split(';').map(str::trim).collect();\n    if campos.len() != 4 {\n        return Err(ErrorAlmacen::Campos { linea: numero });\n    }\n    let codigo = normalizar_codigo(campos[0]).ok_or(ErrorAlmacen::Codigo { linea: numero })?;\n    if campos[1].is_empty() {\n        return Err(ErrorAlmacen::Pasillo { linea: numero });\n    }\n    let pasillo = normalizar_pasillo(campos[1]);\n    let cantidad = numero_valido(campos[2]).ok_or(ErrorAlmacen::Cantidad { linea: numero })?;\n    let minimo = numero_valido(campos[3]).ok_or(ErrorAlmacen::Minimo { linea: numero })?;\n    Ok(Existencia {\n        codigo,\n        codigo_original: campos[0].to_string(),\n        pasillo,\n        cantidad,\n        minimo,\n    })\n}\n\n/// Carga existencias desde texto `codigo;pasillo;cantidad;minimo`.\n/// Contrato completo en docs/contrato.md.\npub fn cargar_existencias(texto: &str) -> Result<Vec<Existencia>, ErrorAlmacen> {\n    let mut existencias: Vec<Existencia> = Vec::new();\n    for (indice, cruda) in texto.lines().enumerate() {\n        let numero = indice + 1;\n        let linea = cruda.trim();\n        if linea.is_empty() {\n            continue;\n        }\n        let existencia = parsear_linea(linea, numero)?;\n        if existencias.iter().any(|previa| previa.codigo == existencia.codigo) {\n            return Err(ErrorAlmacen::Duplicado { linea: numero });\n        }\n        existencias.push(existencia);\n    }\n    Ok(existencias)\n}\n\n/// Lista códigos que necesitan reposición, ordenados por faltante.\n/// Contrato completo en docs/contrato.md.\npub fn listar_reposicion(existencias: &[Existencia]) -> Vec<String> {\n    let mut faltantes: Vec<(u32, &str)> = existencias\n        .iter()\n        .filter(|existencia| existencia.cantidad < existencia.minimo)\n        .map(|existencia| {\n            (\n                existencia.minimo - existencia.cantidad,\n                existencia.codigo.as_str(),\n            )\n        })\n        .collect();\n    faltantes.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));\n    faltantes\n        .into_iter()\n        .map(|(_, codigo)| codigo.to_string())\n        .collect()\n}\n\n/// Formatea existencias como texto con cabecera.\n/// Contrato completo en docs/contrato.md.\npub fn formatear_existencias(existencias: &[Existencia]) -> String {\n    if existencias.is_empty() {\n        return String::new();\n    }\n    let mut ordenadas: Vec<&Existencia> = existencias.iter().collect();\n    ordenadas.sort_by(|a, b| {\n        (a.codigo.as_str(), a.pasillo.as_str(), a.cantidad, a.minimo)\n            .cmp(&(b.codigo.as_str(), b.pasillo.as_str(), b.cantidad, b.minimo))\n    });\n    let mut lineas = Vec::with_capacity(ordenadas.len() + 1);\n    lineas.push(\"codigo|pasillo|cantidad|minimo\".to_string());\n    for existencia in ordenadas {\n        lineas.push(format!(\n            \"{}|{}|{}|{}\",\n            existencia.codigo, existencia.pasillo, existencia.cantidad, existencia.minimo\n        ));\n    }\n    lineas.join(\"\\n\")\n}\n"
+    },
+    "salida": "LISTO"
+  }
+}

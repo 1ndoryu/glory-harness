@@ -276,10 +276,12 @@ class BenchV3(unittest.TestCase):
     def test_validar_rust(self):
         if os.environ.get('GLORY_BENCH_CARGO') != '1':
             self.skipTest('cargo se valida en colab; activar con GLORY_BENCH_CARGO=1')
-        tarea = bench_v2.cargar_tareas(bench='bench-v3', solo='b3-02-tarifas-tramos')[0]
-        resultado = bench_v2.validar_tarea(tarea)
-        self.assertTrue(resultado['solucion_ok'], f"{tarea['id']}: {resultado['fallos_solucion']}")
-        self.assertTrue(resultado['roto_falla'], f"{tarea['id']}: el fixture intacto no falla")
+        tareas = [t for t in bench_v2.cargar_tareas(bench='bench-v3') if t['lenguaje'] == 'rust']
+        self.assertTrue(tareas)
+        for tarea in tareas:
+            resultado = bench_v2.validar_tarea(tarea)
+            self.assertTrue(resultado['solucion_ok'], f"{tarea['id']}: {resultado['fallos_solucion']}")
+            self.assertTrue(resultado['roto_falla'], f"{tarea['id']}: el fixture intacto no falla")
 
 
 class JcodeBench(unittest.TestCase):

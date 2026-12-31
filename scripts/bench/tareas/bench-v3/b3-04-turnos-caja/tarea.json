@@ -1,0 +1,46 @@
+{
+  "id": "b3-04-turnos-caja",
+  "familia": "spec",
+  "lenguaje": "python",
+  "titulo": "Movimientos de caja con fechas e importes estrictos",
+  "prompt": "Completa el paquete `caja/` según `docs/contrato.md`: implementa `cargar_movimientos` en `caja/parseo.py` y `resumir_caja` y `formatear_cierre` en `caja/cierre.py`. Respeta las firmas públicas, la clase `ErrorCaja` y el dataclass `Movimiento`; no modifiques `docs/`, `tests/`, `caja/errores.py` ni `caja/modelo.py`. Los tests visibles (`python3 -m unittest discover -q -s tests -p \"test_*.py\"`) cubren el camino feliz; los tests ocultos comprueban el contrato completo: tipo exacto de excepción y de retorno, motivo y línea de cada error, prioridad entre validaciones, forma exacta de los registros y del resumen, normalización de cadenas, valores originales y validaciones de fecha, importe y rango.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-q",
+        "-s",
+        ".",
+        "-p",
+        "test_oculto_caja.py"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "caja/errores.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "caja/modelo.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/test_visibles.py"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "docs/contrato.md"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "caja/parseo.py": "from .errores import ErrorCaja\nfrom .modelo import Movimiento\n\nDIAS_POR_MES = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)\nIMPORTE_MAX = 999999999\n\n\ndef _es_bisiesto(anio):\n    return anio % 4 == 0 and (anio % 100 != 0 or anio % 400 == 0)\n\n\ndef _fecha_valida(texto):\n    if len(texto) != 10 or texto[4] != \"-\" or texto[7] != \"-\":\n        return False\n    partes = (texto[:4], texto[5:7], texto[8:])\n    if not all(parte.isascii() and parte.isdigit() for parte in partes):\n        return False\n    anio, mes, dia = (int(parte) for parte in partes)\n    if anio < 1900 or anio > 2100 or mes < 1 or mes > 12:\n        return False\n    maximo = DIAS_POR_MES[mes - 1]\n    if mes == 2 and _es_bisiesto(anio):\n        maximo = 29\n    return 1 <= dia <= maximo\n\n\ndef _importe_centavos(texto):\n    if texto.count(\".\") != 1:\n        return None\n    entero, decimales = texto.split(\".\")\n    if not entero or len(decimales) != 2:\n        return None\n    if not (entero.isascii() and entero.isdigit() and decimales.isascii() and decimales.isdigit()):\n        return None\n    centavos = int(entero) * 100 + int(decimales)\n    return centavos if centavos <= IMPORTE_MAX else None\n\n\ndef _parsear_linea(linea, numero):\n    campos = [campo.strip() for campo in linea.split(\"|\")]\n    if len(campos) != 4:\n        raise ErrorCaja(numero, \"campos\")\n    fecha, tipo_original, importe_texto, concepto = campos\n    if not _fecha_valida(fecha):\n        raise ErrorCaja(numero, \"fecha\")\n    tipo = tipo_original.lower()\n    if not tipo_original.isascii() or tipo not in (\"ingreso\", \"gasto\"):\n        raise ErrorCaja(numero, \"tipo\")\n    importe = _importe_centavos(importe_texto)\n    if importe is None:\n        raise ErrorCaja(numero, \"importe\")\n    if not concepto:\n        raise ErrorCaja(numero, \"concepto\")\n    return Movimiento(fecha, tipo, tipo_original, importe, concepto)\n\n\ndef cargar_movimientos(lineas):\n    \"\"\"Convierte líneas `fecha|tipo|importe|concepto` en Movimiento.\n\n    Contrato completo en docs/contrato.md.\n    \"\"\"\n    movimientos = []\n    for indice, cruda in enumerate(lineas, start=1):\n        linea = cruda.strip()\n        if not linea:\n            continue\n        movimientos.append(_parsear_linea(linea, indice))\n    return movimientos\n",
+      "caja/cierre.py": "def resumir_caja(movimientos):\n    \"\"\"Agrega movimientos en totales y neto por día.\n\n    Contrato completo en docs/contrato.md.\n    \"\"\"\n    ingresos = 0\n    gastos = 0\n    por_dia = {}\n    for movimiento in movimientos:\n        importe = movimiento.importe_centavos\n        if movimiento.tipo == \"ingreso\":\n            ingresos += importe\n            por_dia[movimiento.fecha] = por_dia.get(movimiento.fecha, 0) + importe\n        elif movimiento.tipo == \"gasto\":\n            gastos += importe\n            por_dia[movimiento.fecha] = por_dia.get(movimiento.fecha, 0) - importe\n    return {\n        \"ingresos_centavos\": ingresos,\n        \"gastos_centavos\": gastos,\n        \"saldo_centavos\": ingresos - gastos,\n        \"por_dia\": por_dia,\n    }\n\n\ndef formatear_cierre(resumen):\n    \"\"\"Devuelve el cierre como una sola cadena de texto.\n\n    Contrato completo en docs/contrato.md.\n    \"\"\"\n    por_dia = resumen[\"por_dia\"]\n    if not por_dia:\n        return \"\"\n    lineas = [\n        f\"TOTAL|{resumen['ingresos_centavos']}|{resumen['gastos_centavos']}|{resumen['saldo_centavos']}\"\n    ]\n    for dia in sorted(por_dia):\n        lineas.append(f\"{dia}|{por_dia[dia]}\")\n    return \"\\n\".join(lineas)\n"
+    },
+    "salida": "LISTO"
+  }
+}

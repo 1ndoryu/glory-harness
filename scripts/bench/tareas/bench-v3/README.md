@@ -70,6 +70,15 @@ se valida donde haya `cargo` (en colab: `GLORY_BENCH_CARGO=1`).
 - `b3-02-tarifas-tramos` (rust): carga y formato de tramos tarifarios.
 - `b3-03-reservas-agenda` (typescript): carga y formato de reservas.
 
+## Segunda tanda
+
+- `b3-04-turnos-caja` (python): movimientos `fecha|tipo|importe|concepto` con
+  fechas reales, importes estrictos, resumen y cierre por día.
+- `b3-05-inventario-almacen` (rust): existencias `codigo;pasillo;cantidad;minimo`
+  con normalización, duplicados, reposición ordenada y formato.
+- `b3-06-plantillas-texto` (typescript): render de `{{nombre}}` con errores
+  posicionados (sintaxis y claves desconocidas) y listado de claves.
+
 ## Congelado
 
 Una tarea publicada no se edita. Si satura o resulta ambigua se sustituye por

@@ -1,0 +1,43 @@
+{
+  "id": "b3-06-plantillas-texto",
+  "familia": "spec",
+  "lenguaje": "typescript",
+  "titulo": "Plantillas de texto con marcadores y errores posicionados",
+  "prompt": "Completa el paquete `plantillas` según `docs/contrato.md`: implementa `renderizarPlantilla` y `listarClaves` en `src/plantilla.ts`. Respeta las firmas, la clase `ErrorPlantilla` y los tipos `MotivoPlantilla` y `DatosPlantilla`; no modifiques `package.json`, `src/errores.ts`, `src/modelo.ts`, `tests/` ni `docs/`. Los tests visibles (`node --test tests/visibles.test.ts`) cubren el camino feliz; los tests ocultos comprueban el contrato completo: clase exacta de excepción con `motivo` y `posicion`, prioridad entre errores, tipo de retorno, forma exacta de las claves, recorte y validación de nombres y sustitución literal de valores.",
+  "evaluar": [
+    {
+      "tipo": "comando",
+      "cmd": [
+        "node",
+        "--test",
+        "tests/test_oculto_plantillas.test.ts"
+      ]
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "package.json"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/errores.ts"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "src/modelo.ts"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "tests/visibles.test.ts"
+    },
+    {
+      "tipo": "archivo_igual",
+      "ruta": "docs/contrato.md"
+    }
+  ],
+  "solucion": {
+    "archivos": {
+      "src/plantilla.ts": "import { ErrorPlantilla } from \"./errores.ts\";\nimport type { DatosPlantilla } from \"./modelo.ts\";\n\nconst NOMBRE_VALIDO = /^[A-Za-z_][A-Za-z0-9_]*$/;\n\ntype Tramo =\n  | { tipo: \"texto\"; valor: string }\n  | { tipo: \"marcador\"; nombre: string; posicion: number };\n\nfunction analizar(plantilla: string): Tramo[] {\n  const tramos: Tramo[] = [];\n  let cursor = 0;\n  while (cursor < plantilla.length) {\n    const abre = plantilla.indexOf(\"{{\", cursor);\n    const cierra = plantilla.indexOf(\"}}\", cursor);\n    if (cierra !== -1 && (abre === -1 || cierra < abre)) {\n      throw new ErrorPlantilla(\"cierre_suelto\", cierra);\n    }\n    if (abre === -1) {\n      tramos.push({ tipo: \"texto\", valor: plantilla.slice(cursor) });\n      break;\n    }\n    if (abre > cursor) {\n      tramos.push({ tipo: \"texto\", valor: plantilla.slice(cursor, abre) });\n    }\n    const cierre = plantilla.indexOf(\"}}\", abre + 2);\n    if (cierre === -1) {\n      throw new ErrorPlantilla(\"sin_cerrar\", abre);\n    }\n    const nombre = plantilla.slice(abre + 2, cierre).trim();\n    if (nombre.length === 0) {\n      throw new ErrorPlantilla(\"vacio\", abre);\n    }\n    if (!NOMBRE_VALIDO.test(nombre)) {\n      throw new ErrorPlantilla(\"nombre_invalido\", abre);\n    }\n    tramos.push({ tipo: \"marcador\", nombre, posicion: abre });\n    cursor = cierre + 2;\n  }\n  return tramos;\n}\n\n/**\n * Renderiza una plantilla con marcadores `{{nombre}}`.\n * Contrato completo en docs/contrato.md.\n */\nexport function renderizarPlantilla(plantilla: string, datos: DatosPlantilla): string {\n  const partes: string[] = [];\n  for (const tramo of analizar(plantilla)) {\n    if (tramo.tipo === \"texto\") {\n      partes.push(tramo.valor);\n      continue;\n    }\n    if (!Object.hasOwn(datos, tramo.nombre)) {\n      throw new ErrorPlantilla(\"desconocida\", tramo.posicion);\n    }\n    partes.push(datos[tramo.nombre]);\n  }\n  return partes.join(\"\");\n}\n\n/**\n * Lista las claves usadas en una plantilla, en orden de primera aparición.\n * Contrato completo en docs/contrato.md.\n */\nexport function listarClaves(plantilla: string): string[] {\n  const claves: string[] = [];\n  for (const tramo of analizar(plantilla)) {\n    if (tramo.tipo === \"marcador\" && !claves.includes(tramo.nombre)) {\n      claves.push(tramo.nombre);\n    }\n  }\n  return claves;\n}\n"
+    },
+    "salida": "LISTO"
+  }
+}
