@@ -42,16 +42,19 @@ export function SelectorModelo() {
               when={proveedor.modelos.length > 0}
               fallback={<span class="selector-pie">sin catálogo de modelos</span>}
             >
-              <div class="selector-opciones">
+              <div class="selector-opciones selector-modelos">
                 <For each={proveedor.modelos}>
                   {(modelo) => (
                     <Boton
-                      variante="chip"
+                      variante="fila"
                       activo={esModeloActivo(proveedor, modelo)}
                       titulo={`Usar ${proveedor.id}/${modelo}`}
                       onClick={() => void acciones.cambiarModelo(proveedor.id, modelo)}
                     >
-                      {modelo}
+                      <span class="fila-nombre">{modelo}</span>
+                      <Show when={esModeloActivo(proveedor, modelo)}>
+                        <span class="fila-detalle">actual</span>
+                      </Show>
                     </Boton>
                   )}
                 </For>
@@ -61,7 +64,7 @@ export function SelectorModelo() {
         )}
       </For>
       <span class="selector-titulo">razonamiento</span>
-      <div class="selector-opciones">
+      <div class="selector-opciones selector-niveles">
         <For each={NIVELES}>
           {(item) => (
             <Boton

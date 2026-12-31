@@ -2,6 +2,7 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 import type { EntradaChat, PieTurno as PieTurnoDatos } from "../estado/linea";
 import { construirLinea } from "../estado/linea";
 import { estado } from "../estado/tienda";
+import { Cargador } from "./Cargador";
 import { Composer } from "./Composer";
 import { TarjetaTool } from "./TarjetaTool";
 
@@ -84,7 +85,10 @@ export function Chat() {
   return (
     <section class="chat" aria-label="Conversación">
       <Show when={estado.cargando}>
-        <p class="chat-vacio">Cargando…</p>
+        <div class="chat-vacio">
+          <Cargador />
+          <p class="texto-tenue">Cargando…</p>
+        </div>
       </Show>
       <Show when={!estado.cargando && estado.sesionActivaId === null}>
         <div class="chat-vacio">

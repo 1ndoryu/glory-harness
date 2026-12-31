@@ -1,0 +1,510 @@
+/* Paridad visual con opencode, detalles (24CA-2 F3b-3, V92): hover/focus,
+   estados vacío/error/carga, paleta de comandos, selector de modelo,
+   sugerencias, panel lateral y móvil. Todo va bajo [data-tema='opencode']
+   para dejar intactos los temas WANDORI-OS; los valores salen del CSS de
+   opencode (button-v2.css, icon-button-v2.css, menu-v2.css, loader-v2.css,
+   dialog-command-palette-v2.css y dialog-v2.css). */
+
+/* ── V92: hover/focus, estados, paleta, selector de modelo, panel y móvil ── */
+
+/* Foco visible de opencode: anillo de 2 px blue-500 con offset 2.5 px
+   (button-v2 / icon-button-v2) y overlay de hover alpha-dark-4 (claro) o
+   alpha-light-6 (oscuro) en vez de fondos sólidos. */
+
+[data-tema='opencode'] .boton:focus-visible {
+  outline: 2px solid var(--op-foco);
+  outline-offset: 2.5px;
+}
+
+[data-tema='opencode'] .area-texto:focus-visible {
+  outline: 2px solid var(--op-foco);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+
+[data-tema='opencode'] .boton-icono:hover:not(:disabled),
+[data-tema='opencode'] .boton-icono[data-activo="si"] {
+  background: var(--op-hover);
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .boton-fila:hover:not(:disabled),
+[data-tema='opencode'] .boton-fila[data-activo="si"] {
+  background: var(--op-hover);
+}
+
+[data-tema='opencode'] .boton-fantasma:hover:not(:disabled),
+[data-tema='opencode'] .composer-pie .boton-chip:hover:not(:disabled),
+[data-tema='opencode'] .panel-lateral > .boton-secundario:hover:not(:disabled) {
+  background: var(--op-hover);
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .cabecera-chips .boton-chip:hover:not(:disabled) {
+  border-color: var(--color-borde);
+  background: var(--op-hover);
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .razonamiento summary:hover {
+  color: var(--color-texto-suave);
+}
+
+/* Estados: vacío centrado con título 15px/530 (dialog-title), aviso 13px y
+   cargador circular de 16 px (loader-v2: pista al 20 % y arco a 900 ms). */
+
+[data-tema='opencode'] .chat-vacio {
+  gap: 6px;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  color: var(--color-texto-suave);
+}
+
+[data-tema='opencode'] .vacio-titulo {
+  font-size: var(--texto-lg);
+  font-weight: 530;
+  line-height: 20px;
+  letter-spacing: -0.13px;
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .aviso {
+  padding: 8px 16px;
+  border-bottom: 0.5px solid var(--color-borde-suave);
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+}
+
+[data-tema='opencode'] .aviso[data-tipo="error"] {
+  background: var(--color-peligro-suave);
+  color: var(--color-peligro);
+}
+
+[data-tema='opencode'] .aviso[data-tipo="info"] {
+  background: var(--color-acento-suave);
+  color: var(--color-acento-texto);
+}
+
+[data-tema='opencode'] .cargador {
+  flex: none;
+  color: var(--color-texto-tenue);
+  animation: cargador-giro 900ms linear infinite;
+  transform-origin: center;
+}
+
+[data-tema='opencode'] .cargador-fondo {
+  opacity: 0.2;
+}
+
+[data-tema='opencode'] .cargador-arco {
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+@keyframes cargador-giro {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-tema='opencode'] .cargador {
+    animation: none;
+  }
+}
+
+/* Paleta de comandos: command-palette-v2 de opencode (caja de 640 px anclada
+   arriba, radio 12 px, bg-base y elevation-overlay; búsqueda de 36 px al 60 %
+   de layer-02; filas de 36 px radio 6 px con título 13px/530 y descripción
+   muted 13px/440; estado vacío centrado de 120 px). */
+
+[data-tema='opencode'] .paleta-velo {
+  padding-top: 0;
+  background: var(--color-velo);
+}
+
+[data-tema='opencode'] .paleta-caja {
+  gap: 0;
+  width: min(calc(100vw - 24px), 640px);
+  min-height: 280px;
+  max-height: min(calc(100vh - 96px), 480px);
+  margin-top: max(48px, calc((100vh - 480px) / 2));
+  padding: 0;
+  border: none;
+  border-radius: var(--radio-xl);
+  background: var(--color-fondo);
+  box-shadow: var(--sombra-paleta);
+  overflow: hidden;
+}
+
+[data-tema='opencode'] .paleta-caja .area-texto-paleta {
+  flex: none;
+  width: calc(100% - 12px);
+  height: 36px;
+  min-height: 0;
+  margin: 6px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radio-md);
+  background: var(--op-busqueda);
+  color: var(--color-texto);
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+}
+
+[data-tema='opencode'] .paleta-caja .area-texto-paleta:focus-visible {
+  outline: none;
+  background: var(--color-superficie-activa);
+}
+
+[data-tema='opencode'] .paleta-lista {
+  gap: 1px;
+  padding: 6px 6px 8px;
+}
+
+[data-tema='opencode'] .paleta-lista .boton-fila {
+  flex-shrink: 0;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radio-md);
+}
+
+[data-tema='opencode'] .paleta-lista .boton-fila:hover:not(:disabled),
+[data-tema='opencode'] .paleta-lista .boton-fila[data-activo="si"] {
+  background: var(--op-hover);
+}
+
+[data-tema='opencode'] .paleta-lista .fila-nombre {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 530;
+  letter-spacing: -0.04px;
+}
+
+[data-tema='opencode'] .paleta-lista .fila-detalle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 440;
+  letter-spacing: -0.04px;
+  color: var(--color-texto-suave);
+}
+
+[data-tema='opencode'] .paleta-lista > .texto-tenue {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 440;
+  color: var(--color-texto-suave);
+}
+
+[data-tema='opencode'] .paleta-pie {
+  padding: 0 12px 8px;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-suave);
+}
+
+/* Selector de modelo y sugerencias: menú de opencode (menu-v2: layer-01,
+   radio 6 px, elevation-floating, ítems de 28 px radio 4 px con padding 12 px
+   y hover overlay; el ítem activo va en tinta de acento y peso 530). */
+
+[data-tema='opencode'] .selector-modelo {
+  left: max(var(--espacio-lg), calc((100% - var(--ancho-max-chat)) / 2));
+  bottom: calc(100% + 6px);
+  gap: 2px;
+  width: min(320px, calc(100% - 2 * var(--espacio-lg)));
+  padding: 4px 2px;
+  border: none;
+  border-radius: var(--radio-md);
+  background: var(--color-superficie-alta);
+  box-shadow: var(--sombra-flotante);
+}
+
+[data-tema='opencode'] .selector-titulo {
+  padding: 6px 12px 2px;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 440;
+  letter-spacing: -0.04px;
+  text-transform: none;
+  color: var(--color-texto-suave);
+}
+
+[data-tema='opencode'] .selector-grupo {
+  gap: 1px;
+}
+
+[data-tema='opencode'] .selector-proveedor {
+  padding: 0 12px;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+}
+
+[data-tema='opencode'] .selector-modelos {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 1px;
+}
+
+[data-tema='opencode'] .selector-modelos .boton-fila {
+  flex-shrink: 0;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radio-sm);
+}
+
+[data-tema='opencode'] .selector-modelos .boton-fila[data-activo="si"] {
+  background: var(--op-hover);
+}
+
+[data-tema='opencode'] .selector-modelos .fila-nombre {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 440;
+  letter-spacing: -0.04px;
+}
+
+[data-tema='opencode'] .selector-modelos .boton-fila[data-activo="si"] .fila-nombre {
+  font-weight: 530;
+  color: var(--color-acento-texto);
+}
+
+[data-tema='opencode'] .selector-modelos .fila-detalle {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  color: var(--color-acento-texto);
+}
+
+[data-tema='opencode'] .selector-niveles {
+  gap: 4px;
+  padding: 2px 12px 6px;
+}
+
+[data-tema='opencode'] .selector-niveles .boton-chip {
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radio-sm);
+  background: transparent;
+  color: var(--color-texto-suave);
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+}
+
+[data-tema='opencode'] .selector-niveles .boton-chip:hover:not(:disabled) {
+  background: var(--op-hover);
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .selector-niveles .boton-chip[data-activo="si"] {
+  background: var(--op-hover);
+  color: var(--color-acento-texto);
+}
+
+[data-tema='opencode'] .selector-pie {
+  padding: 0 12px 6px;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-suave);
+}
+
+[data-tema='opencode'] .sugerencias {
+  left: max(var(--espacio-lg), calc((100% - var(--ancho-max-chat)) / 2));
+  gap: 1px;
+  width: min(480px, calc(100% - 2 * var(--espacio-lg)));
+  padding: 4px 2px;
+  border: none;
+  border-radius: var(--radio-md);
+  background: var(--color-superficie-alta);
+  box-shadow: var(--sombra-flotante);
+}
+
+[data-tema='opencode'] .sugerencias-titulo {
+  padding: 6px 12px 2px;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  font-weight: 440;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-texto-suave);
+}
+
+[data-tema='opencode'] .sugerencias .boton-fila {
+  flex-shrink: 0;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radio-sm);
+}
+
+[data-tema='opencode'] .sugerencias .boton-fila[data-activo="si"] {
+  background: var(--op-hover);
+}
+
+[data-tema='opencode'] .sugerencias .fila-nombre {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 440;
+  letter-spacing: -0.04px;
+}
+
+[data-tema='opencode'] .sugerencias .fila-detalle {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-suave);
+}
+
+/* Panel lateral: bg-base con borde izquierdo de 0.5 px, pestañas ghost de
+   24 px radio 6 px, cuerpo a 12 px y filas de tarea planas (overlay hover). */
+
+[data-tema='opencode'] .app > .panel-lateral {
+  gap: 0;
+  padding: 0;
+  background: var(--color-fondo);
+  border-left: 0.5px solid var(--color-borde-suave);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .panel-cabeza {
+  height: var(--alto-cabecera);
+  padding: 0 var(--espacio-sm);
+  gap: var(--espacio-xs);
+  border-bottom: 0.5px solid var(--color-borde-suave);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .panel-tabs {
+  gap: 2px;
+}
+
+[data-tema='opencode'] .app > .panel-lateral .panel-tabs .boton-chip {
+  height: 24px;
+  padding: 0 var(--espacio-sm);
+  border: none;
+  border-radius: var(--radio-md);
+  background: transparent;
+  color: var(--color-texto-suave);
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .panel-tabs .boton-chip:hover:not(:disabled) {
+  background: var(--op-hover);
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .panel-tabs .boton-chip[data-activo="si"] {
+  background: var(--color-superficie-activa);
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .panel-cabeza .boton-fantasma {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--radio-sm);
+  font-size: var(--texto-md);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .panel-cuerpo {
+  gap: var(--espacio-md);
+  padding: var(--espacio-md);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .panel-entrada {
+  gap: var(--espacio-xs);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .panel-titulo {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 440;
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .meta-linea {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-suave);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .tarea {
+  padding: 6px var(--espacio-sm);
+  border: none;
+  border-radius: var(--radio-md);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .tarea:hover {
+  background: var(--op-hover);
+}
+
+[data-tema='opencode'] .app > .panel-lateral .bloque-codigo {
+  border-radius: var(--radio-md);
+}
+
+/* Móvil: barra inferior como los controles del header de opencode (chips
+   ghost de 28 px, radio 6 px, Inter 12 px, activo en layer-02) y márgenes de
+   12 px en chat y composer. */
+
+@media (max-width: 900px) {
+  [data-tema='opencode'] .barra-movil {
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 6px var(--espacio-sm);
+    background: var(--color-fondo);
+    border-top: 0.5px solid var(--color-borde-suave);
+  }
+
+  [data-tema='opencode'] .barra-movil .boton-chip {
+    height: 28px;
+    padding: 0 10px;
+    border: none;
+    border-radius: var(--radio-md);
+    background: transparent;
+    color: var(--color-texto-suave);
+    font-family: var(--fuente-ui);
+    font-size: var(--texto-xs);
+  }
+
+  [data-tema='opencode'] .barra-movil .boton-chip[data-activo="si"] {
+    background: var(--color-superficie-activa);
+    color: var(--color-texto);
+  }
+
+  [data-tema='opencode'] .cabecera {
+    padding: var(--espacio-sm) var(--espacio-md);
+  }
+
+  [data-tema='opencode'] .chat-lista,
+  [data-tema='opencode'] .composer {
+    padding-left: var(--espacio-md);
+    padding-right: var(--espacio-md);
+  }
+
+  [data-tema='opencode'] .barra-lateral {
+    border-right: none;
+  }
+
+  [data-tema='opencode'] .panel-lateral {
+    border-left: none;
+  }
+}

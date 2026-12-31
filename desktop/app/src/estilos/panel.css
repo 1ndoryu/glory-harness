@@ -142,6 +142,11 @@
     display: flex;
   }
 
+  /* El panel interno de la barra lateral vuelve a verse en la zona Sesiones (V92). */
+  .app[data-movil="lateral"] .barra-lateral .panel-lateral {
+    display: flex;
+  }
+
   .app[data-movil="panel"] .panel-lateral {
     display: flex;
   }

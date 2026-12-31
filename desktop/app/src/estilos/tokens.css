@@ -219,6 +219,11 @@
   --color-peligro: #b82d35;
   --color-peligro-suave: #fceceb;
   --color-velo: rgba(0, 0, 0, 0.4);
+  /* Overlays y foco de opencode (V92): hover alpha-dark-4 y anillo blue-500. */
+  --op-hover: rgba(0, 0, 0, 0.04);
+  --op-foco: #7698fd;
+  /* Fondo del buscador de la paleta: layer-02 al 60 % (command-palette-v2). */
+  --op-busqueda: color-mix(in srgb, var(--color-superficie-activa) 60%, transparent);
   --fuente-ui: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --fuente-mono: 'JetBrainsMono Nerd Font Mono', ui-monospace, monospace;
   --texto-xs: 12px;
@@ -237,6 +242,8 @@
   --sombra-paleta: 0 16px 32px 0 rgba(0, 0, 0, 0.04), 0 8px 16px 0 rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
   /* v2-elevation-raised de opencode: sombra del dock de permiso (opencode.css). */
   --sombra-elevada: 0 2px 4px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  /* v2-elevation-floating de opencode: sombra de menús y sugerencias (V92). */
+  --sombra-flotante: 0 8px 16px 0 rgba(0, 0, 0, 0.04), 0 4px 8px 0 rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -267,7 +274,10 @@
     --color-peligro: #f17471;
     --color-peligro-suave: #461516;
     --color-velo: rgba(0, 0, 0, 0.6);
+    /* Hover oscuro de opencode: alpha-light-6 (el foco #7698fd se hereda del bloque claro). */
+    --op-hover: rgba(255, 255, 255, 0.06);
     --sombra-elevada: 0 2px 4px 0 rgba(0, 0, 0, 0.3), 0 1px 2px 0 rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 -0.5px 0 0 rgba(255, 255, 255, 0.06);
     --sombra-paleta: 0 16px 32px 0 rgba(0, 0, 0, 0.3), 0 8px 16px 0 rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 -0.5px 0 0 rgba(255, 255, 255, 0.06);
+    --sombra-flotante: 0 8px 16px 0 rgba(0, 0, 0, 0.3), 0 4px 8px 0 rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 -0.5px 0 0 rgba(255, 255, 255, 0.06);
   }
 }
