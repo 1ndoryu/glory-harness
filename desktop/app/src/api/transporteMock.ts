@@ -27,12 +27,13 @@ const PROYECTOS: Proyecto[] = [
   { id: "p-sen", nombre: "sentinela", ruta: "~/area-trabajo/sentinela", rama: "main", fijado: false },
 ];
 
+/** Sesiones sembradas: reciente, creada y nombre dan tres órdenes distintos. */
 const SESIONES: Sesion[] = [
-  { id: "s-1", proyectoId: "p-gh", titulo: "Hito V66: bench-v2 y A/B sentinela", actualizada: "hace 4 min" },
-  { id: "s-2", proyectoId: "p-gh", titulo: "Pistas de edición en file_patch", actualizada: "ayer" },
-  { id: "s-3", proyectoId: "p-gh", titulo: "Identidad WANDORI-OS en la app", actualizada: "hace 2 h" },
-  { id: "s-4", proyectoId: "p-sen", titulo: "Lenguaje::Py en sentinela-core", actualizada: "ayer" },
-  { id: "s-5", proyectoId: "p-sen", titulo: "Regla supresion-sin-uso", actualizada: "hace 3 h" },
+  { id: "s-1", proyectoId: "p-gh", titulo: "Hito V66: bench-v2 y A/B sentinela", actualizada: "4m", creadaEn: hace(3 * 1440), actualizadaEn: hace(4) },
+  { id: "s-2", proyectoId: "p-gh", titulo: "Pistas de edición en file_patch", actualizada: "1d", creadaEn: hace(5 * 1440), actualizadaEn: hace(26 * 60) },
+  { id: "s-3", proyectoId: "p-gh", titulo: "WANDORI-OS: identidad de la app", actualizada: "2h", creadaEn: hace(1440), actualizadaEn: hace(2 * 60) },
+  { id: "s-4", proyectoId: "p-sen", titulo: "Lenguaje::Py en sentinela-core", actualizada: "1d", creadaEn: hace(3 * 1440), actualizadaEn: hace(26 * 60) },
+  { id: "s-5", proyectoId: "p-sen", titulo: "Regla supresion-sin-uso", actualizada: "3h", creadaEn: hace(2 * 1440), actualizadaEn: hace(3 * 60) },
 ];
 
 const PROVEEDORES_MOCK: ProveedorModelo[] = PROVEEDORES_CONOCIDOS.map((p, i) => ({
@@ -379,7 +380,15 @@ function suscribir(sala: Sala, sesionId: string, alRecibir: Oyente): () => void 
 
 function crearSesion(sala: Sala, proyectoId: string, titulo: string): Sesion {
   sala.secuencia += 1;
-  const sesion: Sesion = { id: `s-nueva-${sala.secuencia}`, proyectoId, titulo, actualizada: "ahora" };
+  const ahoraIso = new Date().toISOString();
+  const sesion: Sesion = {
+    id: `s-nueva-${sala.secuencia}`,
+    proyectoId,
+    titulo,
+    actualizada: "ahora",
+    creadaEn: ahoraIso,
+    actualizadaEn: ahoraIso,
+  };
   SESIONES.unshift(sesion);
   return { ...sesion };
 }

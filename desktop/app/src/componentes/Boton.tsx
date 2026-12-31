@@ -17,13 +17,18 @@ export interface BotonProps {
   activo?: boolean;
   deshabilitado?: boolean;
   titulo?: string;
+  clase?: string;
   onClick?: () => void;
+  onPointerDown?: (evento: PointerEvent) => void;
+  onKeyDown?: (evento: KeyboardEvent) => void;
   children: JSX.Element;
 }
 
 /** Único dueño de `<button>`: variantes, estado activo y foco visible. */
 export function Boton(props: BotonProps) {
-  const clase = ["boton", CLASE_VARIANTE[props.variante ?? "secundario"]].join(" ");
+  const clase = ["boton", CLASE_VARIANTE[props.variante ?? "secundario"], props.clase ?? ""]
+    .filter((c) => c.length > 0)
+    .join(" ");
   return (
     <button
       type="button"
@@ -32,6 +37,8 @@ export function Boton(props: BotonProps) {
       disabled={props.deshabilitado === true}
       title={props.titulo}
       onClick={() => props.onClick?.()}
+      onPointerDown={(evento) => props.onPointerDown?.(evento)}
+      onKeyDown={(evento) => props.onKeyDown?.(evento)}
     >
       {props.children}
     </button>

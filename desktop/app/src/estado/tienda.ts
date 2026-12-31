@@ -10,6 +10,14 @@ import type {
   ZonaPanel,
 } from "../api/tipos";
 import { estadoInicial, metaInicial, usoInicial, type EstadoApp } from "./estado";
+import {
+  guardarPreferencias,
+  idsEnOrdenManual,
+  moverEnManual,
+  type AgrupacionSesiones,
+  type OrdenSesiones,
+  type PreferenciasOrden,
+} from "./ordenSesiones";
 import { aplicarEvento, type ContextoEventos } from "./eventos";
 import { aplicarTema, guardarTema, siguienteTema, type TemaApp } from "./tema";
 
@@ -230,6 +238,60 @@ async function buscarArchivos(consulta: string): Promise<EntradaBusqueda[]> {
   return resultado.entradas;
 }
 
+function fijarPreferenciasOrden(siguientes: PreferenciasOrden): void {
+  setEstado("preferenciasOrden", siguientes);
+  guardarPreferencias(siguientes);
+}
+
+function cambiarOrdenSesiones(orden: OrdenSesiones): void {
+  setEstado("menuOrdenAbierto", false);
+  fijarPreferenciasOrden({ ...estado.preferenciasOrden, orden });
+}
+
+function cambiarAgrupacionSesiones(agrupacion: AgrupacionSesiones): void {
+  setEstado("menuOrdenAbierto", false);
+  fijarPreferenciasOrden({ ...estado.preferenciasOrden, agrupacion });
+}
+
+function alternarMenuOrden(): void {
+  setEstado("menuOrdenAbierto", !estado.menuOrdenAbierto);
+}
+
+function cerrarMenuOrden(): void {
+  setEstado("menuOrdenAbierto", false);
+}
+
+function alternarFijada(sesionId: string): void {
+  const prefs = estado.preferenciasOrden;
+  const fijadas = prefs.fijadas.includes(sesionId)
+    ? prefs.fijadas.filter((id) => id !== sesionId)
+    : [...prefs.fijadas, sesionId];
+  fijarPreferenciasOrden({ ...prefs, fijadas });
+}
+
+function moverSesionAntes(sesionId: string, destinoId: string, despues: boolean): void {
+  const proyectoId = estado.proyectoActivoId;
+  if (proyectoId === null || sesionId === destinoId) return;
+  const prefs = estado.preferenciasOrden;
+  const actual = idsEnOrdenManual(prefs, estado.sesiones, proyectoId);
+  const manual = { ...prefs.manual, [proyectoId]: moverEnManual(actual, sesionId, destinoId, despues) };
+  fijarPreferenciasOrden({ ...prefs, orden: "manual", manual });
+}
+
+function moverSesionIndice(sesionId: string, delta: number): void {
+  const proyectoId = estado.proyectoActivoId;
+  if (proyectoId === null) return;
+  const prefs = estado.preferenciasOrden;
+  const actual = idsEnOrdenManual(prefs, estado.sesiones, proyectoId);
+  const i = actual.indexOf(sesionId);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= actual.length) return;
+  const siguiente = [...actual];
+  siguiente.splice(i, 1);
+  siguiente.splice(j, 0, sesionId);
+  fijarPreferenciasOrden({ ...prefs, orden: "manual", manual: { ...prefs.manual, [proyectoId]: siguiente } });
+}
+
 function abrirSelectorModelo(): void {
   setEstado("selectorModeloAbierto", true);
 }
@@ -317,6 +379,13 @@ export const acciones = {
   abrirSelectorModelo,
   cerrarSelectorModelo,
   alternarSelectorModelo,
+  cambiarOrdenSesiones,
+  cambiarAgrupacionSesiones,
+  alternarMenuOrden,
+  cerrarMenuOrden,
+  alternarFijada,
+  moverSesionAntes,
+  moverSesionIndice,
   alternarPanel,
   abrirPanel,
   cambiarZonaPanel,

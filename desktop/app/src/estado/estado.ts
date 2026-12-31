@@ -15,6 +15,7 @@ import type {
   ZonaMovil,
   ZonaPanel,
 } from "../api/tipos";
+import { preferenciasGuardadas, type PreferenciasOrden } from "./ordenSesiones";
 import { temaGuardado, type TemaApp } from "./tema";
 
 /** Forma completa del estado de la app (un solo store de Solid). */
@@ -50,6 +51,9 @@ export interface EstadoApp {
   paletaAbierta: boolean;
   /** Tema activo (24CA-1 F3a): claro, oscuro o analogico. */
   tema: TemaApp;
+  /** Orden, agrupación y fijadas de la lista de sesiones (orden-sesiones, V93). */
+  preferenciasOrden: PreferenciasOrden;
+  menuOrdenAbierto: boolean;
 }
 
 /** Contadores de uso en cero (estado inicial y cambio de sesión). */
@@ -100,5 +104,7 @@ export function estadoInicial(): EstadoApp {
     zonaMovil: "chat",
     paletaAbierta: false,
     tema: temaGuardado(),
+    preferenciasOrden: preferenciasGuardadas(),
+    menuOrdenAbierto: false,
   };
 }

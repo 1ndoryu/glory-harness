@@ -1,0 +1,187 @@
+/* Orden y agrupación de sesiones (orden-sesiones, V93): cabecera con botón de
+   orden, grupos (Fijadas y Estado), fila con acciones al hover y menú de
+   orden (opencode: List options → Sort by / Group by). Base para los 4 temas
+   y ajuste de opencode (menu-v2) al final. */
+
+.cabecera-bloque {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-xs);
+  padding-right: 2px;
+}
+
+.cabecera-bloque .boton-icono {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radio-sm);
+}
+
+.bloque-sesiones {
+  position: relative;
+  overflow: visible;
+}
+
+.bloque-sesiones .lista-sesiones {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.menu-orden {
+  position: absolute;
+  top: 24px;
+  right: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 224px;
+  padding: 4px 2px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie-alta);
+  box-shadow: var(--sombra-paleta);
+}
+
+.menu-orden .selector-titulo {
+  padding: 6px 12px 2px;
+}
+
+.menu-orden-opciones {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 1px;
+}
+
+.menu-orden .boton-fila {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+}
+
+.grupo-sesiones {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.grupo-titulo {
+  padding: 4px var(--espacio-sm) 2px;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  font-weight: 500;
+  color: var(--color-texto-tenue);
+}
+
+.fila-sesion {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radio-md);
+}
+
+.fila-sesion .boton-fila {
+  flex: 1;
+  min-width: 0;
+  padding-right: 56px;
+}
+
+.fila-sesion .acciones-fila {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fila-sesion:hover .acciones-fila,
+.fila-sesion:focus-within .acciones-fila {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.acciones-fila .boton-icono {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radio-sm);
+}
+
+.fila-sesion[data-arrastrando="si"] {
+  opacity: 0.55;
+}
+
+/* opencode: menú menu-v2 (layer-01, radio 6 px, sombra flotante, ítems de
+   28 px con hover overlay y activo en tinta de acento) y acciones de fila
+   con overlay --op-hover. */
+
+[data-tema='opencode'] .menu-orden {
+  gap: 2px;
+  padding: 4px 2px;
+  border: none;
+  border-radius: var(--radio-md);
+  background: var(--color-superficie-alta);
+  box-shadow: var(--sombra-flotante);
+}
+
+[data-tema='opencode'] .menu-orden .selector-titulo {
+  padding: 6px 12px 2px;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 440;
+  letter-spacing: -0.04px;
+  text-transform: none;
+  color: var(--color-texto-suave);
+}
+
+[data-tema='opencode'] .menu-orden .boton-fila {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radio-sm);
+}
+
+[data-tema='opencode'] .menu-orden .boton-fila:hover:not(:disabled),
+[data-tema='opencode'] .menu-orden .boton-fila[data-activo="si"] {
+  background: var(--op-hover);
+}
+
+[data-tema='opencode'] .menu-orden .fila-nombre {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 440;
+  letter-spacing: -0.04px;
+}
+
+[data-tema='opencode'] .menu-orden .boton-fila[data-activo="si"] .fila-nombre {
+  font-weight: 530;
+  color: var(--color-acento-texto);
+}
+
+[data-tema='opencode'] .menu-orden .fila-detalle {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  font-weight: 440;
+  color: var(--color-texto-tenue);
+}
+
+[data-tema='opencode'] .grupo-titulo {
+  padding: 4px var(--espacio-sm) 2px;
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  font-weight: 440;
+  color: var(--color-texto-tenue);
+}
+
+[data-tema='opencode'] .fila-sesion .acciones-fila .boton-icono:hover:not(:disabled),
+[data-tema='opencode'] .fila-sesion .acciones-fila .boton-icono[data-activo="si"] {
+  background: var(--op-hover);
+}

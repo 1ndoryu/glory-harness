@@ -19,7 +19,10 @@ export type NombreTrazo =
   | "chevron"
   | "terminal"
   | "archivo"
-  | "carpeta";
+  | "carpeta"
+  | "ordenar"
+  | "fijar"
+  | "agarre";
 
 const TRAZOS: Record<NombreTrazo, readonly string[]> = {
   mas: ["M8 3.2v9.6", "M3.2 8h9.6"],
@@ -46,6 +49,9 @@ const TRAZOS: Record<NombreTrazo, readonly string[]> = {
   terminal: ["M2.6 4.4l3.6 3.6-3.6 3.6", "M8 11.6h5.4"],
   archivo: ["M4 2.2h5l3 3v8.6H4z", "M9 2.2v3h3"],
   carpeta: ["M2.4 4.4a1 1 0 0 1 1-1h3.1l1.5 1.5h4.6a1 1 0 0 1 1 1v6.7a1 1 0 0 1-1 1h-9.2a1 1 0 0 1-1-1z"],
+  ordenar: ["M2.8 4.4h10.4", "M2.8 8h7", "M2.8 11.6h3.6"],
+  fijar: ["M6.2 2.8h3.6v3.4l1.7 1.6v.8H4.5v-.8l1.7-1.6z", "M8 8.6v4.6"],
+  agarre: ["M6 4.4h.01", "M10 4.4h.01", "M6 8h.01", "M10 8h.01", "M6 11.6h.01", "M10 11.6h.01"],
 };
 
 export interface IconoTrazoProps {

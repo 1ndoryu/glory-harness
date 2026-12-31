@@ -26,7 +26,11 @@ export interface Sesion {
   id: string;
   proyectoId: string;
   titulo: string;
+  /** Etiqueta compacta de tiempo (ahora, 4m, 2h, 3d, dd/mm). */
   actualizada: string;
+  /** ISO de creación (orden «Creada») y de última actividad (orden «Reciente»). */
+  creadaEn?: string;
+  actualizadaEn?: string;
 }
 
 /** Uso y modelo del último turno de una sesión (restaurado al abrirla). */

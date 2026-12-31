@@ -33,6 +33,7 @@ function atajoEscape(evento: KeyboardEvent): boolean {
   if (evento.defaultPrevented || evento.key !== "Escape") return false;
   if (estado.paletaAbierta) acciones.cerrarPaleta();
   else if (estado.selectorModeloAbierto) acciones.cerrarSelectorModelo();
+  else if (estado.menuOrdenAbierto) acciones.cerrarMenuOrden();
   else if (estado.turnoActivo) void acciones.cancelar();
   else if (estado.panelAbierto) acciones.cerrarPanel();
   return true;

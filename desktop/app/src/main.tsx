@@ -7,6 +7,7 @@ import "./estilos/chat.css";
 import "./estilos/panel.css";
 import "./estilos/opencode.css";
 import "./estilos/opencode-detalles.css";
+import "./estilos/sesiones.css";
 
 aplicarTema(temaGuardado());
 

@@ -1,3 +1,4 @@
+import { etiquetaTiempo } from "../estado/ordenSesiones";
 import type {
   DecisionAprobacion,
   MensajeVista,
@@ -24,6 +25,7 @@ export interface ConversacionCruda {
   id: string;
   titulo: string;
   archivada?: boolean;
+  creada_en?: string;
   actualizada_en?: string;
   workspace_id?: string | null;
 }
@@ -78,16 +80,6 @@ export interface ResumenRepoCrudo {
   est: { rama?: string | null } | null;
 }
 
-/** Fecha ISO del backend → etiqueta corta para la lista de sesiones. */
-export function fechaCorta(iso: string | undefined): string {
-  if (iso === undefined || iso.length === 0) return "";
-  const fecha = new Date(iso);
-  if (Number.isNaN(fecha.getTime())) return iso.slice(0, 16).replace("T", " ");
-  const dos = (n: number): string => String(n).padStart(2, "0");
-  const dia = `${dos(fecha.getDate())}/${dos(fecha.getMonth() + 1)}`;
-  return `${dia} ${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`;
-}
-
 /** `Workspace` del backend → `Proyecto` de la app (la rama la llena `ramaActiva`). */
 export function aProyecto(workspace: WorkspaceCrudo): Proyecto {
   return {
@@ -105,7 +97,9 @@ export function aSesion(conv: ConversacionCruda, proyectoId: string): Sesion {
     id: conv.id,
     proyectoId: conv.workspace_id ?? proyectoId,
     titulo: conv.titulo,
-    actualizada: fechaCorta(conv.actualizada_en),
+    actualizada: etiquetaTiempo(conv.actualizada_en),
+    creadaEn: conv.creada_en,
+    actualizadaEn: conv.actualizada_en,
   };
 }
 
