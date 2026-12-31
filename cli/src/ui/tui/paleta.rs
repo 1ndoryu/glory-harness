@@ -342,7 +342,7 @@ comandos:
   /sesiones [id]  retomar una conversación guardada
   /plan ver · /plan aprobar|descartar · /undo  plan y checkpoint
   /export [archivo]  volcar a Markdown · /tema [nombre]  cambiar tema
-  /ayuda   muestra esta ayuda
+  /compactar [instrucción]  resumir · /ayuda  ayuda
 modos (badge y color del prompt; Tab alterna):
   PRED predeterminado · PLAN propone · AUTO ejecuta sin preguntar
 atajos:
@@ -405,6 +405,11 @@ pub(crate) const COMANDOS_PALETA: &[ComandoPaleta] = &[
         descripcion: "exportar la conversación a Markdown",
     },
     ComandoPaleta {
+        etiqueta: "/compactar",
+        comando: "/compactar",
+        descripcion: "resumir la conversación y seguir desde el resumen",
+    },
+    ComandoPaleta {
         etiqueta: "/tema",
         comando: "/tema",
         descripcion: "cambiar el tema (oscuro, claro, contraste)",
@@ -437,6 +442,6 @@ pub(crate) fn sugerencias_para(entrada: &str) -> Vec<usize> {
 pub(crate) fn comando_lleva_args(comando: &str) -> bool {
     matches!(
         comando,
-        "/modo" | "/modelo" | "/export" | "/sesiones" | "/plan" | "/tema"
+        "/modo" | "/modelo" | "/export" | "/sesiones" | "/plan" | "/tema" | "/compactar"
     )
 }

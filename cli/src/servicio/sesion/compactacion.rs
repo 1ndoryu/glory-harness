@@ -5,14 +5,11 @@
 // y este módulo el punto de compactación que hace que el siguiente turno
 // arranque del resumen. Los mensajes nunca se borran.
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Utc};
 use glory_harness_core::runtime::CompactarManual;
-/* El trait trae `listar_mensajes`: la persistencia se usa por su interfaz, no
- * por el tipo SQLite concreto. */
-use glory_harness_core::PersistenciaTurnos;
 use uuid::Uuid;
 
-use super::{historial_desde_persistencia, Error, SesionComun};
+use super::{Error, SesionComun};
 
 impl SesionComun {
     /// [109A-4 F3] Compactación pedida por el usuario (`/compactar`).
@@ -29,39 +26,15 @@ impl SesionComun {
         conversacion_id: Uuid,
         instruccion: Option<String>,
     ) -> Result<CompactarManual, Error> {
-        let mensajes = self
-            .persistencia
-            .listar_mensajes(conversacion_id)
-            .await
-            .map_err(|e| Error::Persistencia(e.to_string()))?;
-        let historial = historial_desde_persistencia(mensajes);
-        let instruccion = instruccion
-            .map(|texto| texto.trim().to_owned())
-            .filter(|texto| !texto.is_empty());
-        let resultado = self
-            .runtime
-            .compactar_manual(&historial, instruccion.as_deref())
-            .await;
-        if let Some(resumen) = resultado.resumen.as_deref() {
-            let guardado = self
-                .persistencia
-                .conversacion_compactar(
-                    self.user_id,
-                    conversacion_id,
-                    /* Misma precisión que `PersistenciaSqlite` usa para los
-                     * mensajes: comparar nano segundos contra segundos haría
-                     * perder los mensajes del mismo segundo. */
-                    &Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true),
-                    resumen,
-                )
-                .map_err(|e| Error::Persistencia(e.to_string()))?;
-            if !guardado {
-                return Err(Error::Sesion(
-                    "la conversación no existe o no es del usuario".into(),
-                ));
-            }
-        }
-        Ok(resultado)
+        crate::servicio::compactacion::compactar_y_persistir(
+            &self.runtime,
+            self.persistencia.as_ref(),
+            self.persistencia.as_ref(),
+            self.user_id,
+            conversacion_id,
+            instruccion,
+        )
+        .await
     }
 
     /// [109A-4 F3] Punto de compactación vigente, resuelto a (instante,

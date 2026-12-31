@@ -7,7 +7,10 @@
 use super::*;
 
 use glory_harness_core::historial::{historial_compartido, HistorialCompartido};
+use glory_harness_core::llm::AiMessage;
 use glory_harness_core::sandbox::SandboxArchivos;
+
+use crate::PersistenciaSqlite;
 
 /// Estado de la sesión de la TUI que los comandos `/` pueden mutar.
 pub(crate) struct SesionTui {
@@ -223,4 +226,100 @@ pub(crate) fn anunciar_plan(
             let _ = tx.send(EventoTui::Aviso(aviso_plan(&plan)));
         }
     }
+}
+
+/// [V85] `/compactar [instrucción]`: compacta la conversación en curso con el
+/// mismo camino que el servicio (`compactar_y_persistir`): resume, persiste el
+/// punto y el siguiente turno arranca de él. Fuera de turno: no ejecuta tools.
+pub(crate) async fn compactar_en_tui(
+    harness: &HarnessCli,
+    conversacion_id: Uuid,
+    instruccion: Option<String>,
+    tx: &tokio::sync::mpsc::UnboundedSender<EventoTui>,
+) {
+    let Some(sqlite) = harness.sqlite.as_deref() else {
+        let _ = tx.send(EventoTui::Aviso(
+            "no se puede compactar: esta sesión no tiene BD durable".into(),
+        ));
+        return;
+    };
+    match crate::servicio::compactacion::compactar_y_persistir(
+        &harness.runtime,
+        harness.persistencia.as_ref(),
+        sqlite,
+        harness.user_id,
+        conversacion_id,
+        instruccion,
+    )
+    .await
+    {
+        Ok(r) if r.compactado => {
+            let _ = tx.send(EventoTui::Aviso(format!(
+                "conversación compactada: {} → {} tokens (−{:.0} %, {} tramos); los turnos siguientes parten del resumen y el historial visible sigue completo.",
+                r.tokens_antes, r.tokens_despues, r.ahorro_pct, r.tramos
+            )));
+            let _ = tx.send(EventoTui::Contexto(r.ocupacion_pct));
+            let _ = tx.send(EventoTui::Estado(format!(
+                "compactado: {} → {} tokens",
+                r.tokens_antes, r.tokens_despues
+            )));
+        }
+        Ok(r) => {
+            let motivo = r.motivo.unwrap_or_else(|| "sin cambios".into());
+            let _ = tx.send(EventoTui::Aviso(format!("no se compactó: {motivo}")));
+        }
+        Err(e) => {
+            let _ = tx.send(EventoTui::Error(format!("compactar falló: {e}")));
+        }
+    }
+}
+
+/// [V85] Historial que viaja al modelo en un turno de la TUI: con punto de
+/// compactación persistido arranca del resumen y los mensajes posteriores a la
+/// marca (misma semántica que `SesionComun::preparar_turno`); sin punto o con
+/// marca ilegible, historial completo. Nada se borra en disco.
+pub(crate) async fn historial_turno_tui(
+    persistencia: &Arc<dyn glory_harness_core::AgentPersistence>,
+    sqlite: Option<&PersistenciaSqlite>,
+    user_id: Uuid,
+    conversacion_id: Uuid,
+) -> Result<Vec<AiMessage>, String> {
+    let punto = sqlite.and_then(|s| {
+        s.conversacion_compactacion(user_id, conversacion_id)
+            .ok()
+            .flatten()
+    });
+    let Some(punto) = punto else {
+        return historial_completo_tui(persistencia, conversacion_id).await;
+    };
+    let Ok(cuando) = chrono::DateTime::parse_from_rfc3339(&punto.compactado_en) else {
+        tracing::warn!("compactación con fecha inválida; se envía el historial completo");
+        return historial_completo_tui(persistencia, conversacion_id).await;
+    };
+    let cuando = cuando.with_timezone(&chrono::Utc);
+    let Some(s) = sqlite else {
+        return historial_completo_tui(persistencia, conversacion_id).await;
+    };
+    let posteriores = s
+        .listar_mensajes_desde(conversacion_id, Some(cuando), None)
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|m| m.creado_en >= cuando)
+        .collect();
+    let mut contexto = vec![AiMessage::texto("system", punto.resumen)];
+    contexto.extend(historial_desde_persistencia(posteriores));
+    Ok(contexto)
+}
+
+/// Historial completo (solo user/assistant) sin punto de compactación vigente.
+async fn historial_completo_tui(
+    persistencia: &Arc<dyn glory_harness_core::AgentPersistence>,
+    conversacion_id: Uuid,
+) -> Result<Vec<AiMessage>, String> {
+    let mensajes = persistencia
+        .listar_mensajes(conversacion_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(historial_desde_persistencia(mensajes))
 }

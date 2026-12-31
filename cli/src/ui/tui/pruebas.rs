@@ -1008,6 +1008,7 @@ fn manejar_comando_ayuda_envia_aviso() {
             assert!(t.contains("/modo"), "ayuda: {t}");
             assert!(t.contains("/plan aprobar"), "ayuda: {t}");
             assert!(t.contains("/undo"), "ayuda: {t}");
+            assert!(t.contains("/compactar"), "ayuda: {t}");
         }
         _ => panic!("no llegó EventoTui::Aviso"),
     }
@@ -1833,7 +1834,7 @@ fn paleta_incluye_modo_plan_y_undo() {
         .iter()
         .map(|c| c.comando)
         .collect();
-    for esperado in ["/ayuda", "/modo", "/plan", "/plan aprobar", "/plan descartar", "/undo", "/nuevo", "/export", "/tema", "/salir"] {
+    for esperado in ["/ayuda", "/modo", "/plan", "/plan aprobar", "/plan descartar", "/undo", "/nuevo", "/export", "/compactar", "/tema", "/salir"] {
         assert!(nombres.contains(&esperado), "falta {esperado}: {nombres:?}");
     }
 }
@@ -2508,4 +2509,183 @@ async fn tema_persistido_se_restaura_al_iniciar() {
     }
     paleta::fijar_tema(antes_tema);
     let _ = std::fs::remove_file(&archivo);
+}
+
+// ---------- [V85] `/compactar` en la TUI ----------
+
+#[tokio::test]
+async fn compactar_en_tui_persiste_el_punto_y_el_turno_arranca_del_resumen() {
+    use glory_harness_core::PersistenciaTurnos;
+    let sqlite = Arc::new(crate::PersistenciaSqlite::en_memoria().expect("BD en memoria"));
+    let user = Uuid::new_v4();
+    let conv = sqlite
+        .conversacion_crear(user, "prueba compactar")
+        .expect("crear conversación");
+    let base = chrono::Utc::now() - chrono::Duration::hours(1);
+    for i in 0..60 {
+        for (rol, contenido) in [
+            (
+                "user",
+                format!(
+                    "Revisa src/modulo_{i}.rs y corrige el aviso. {}",
+                    "detalle ".repeat(60)
+                ),
+            ),
+            (
+                "assistant",
+                format!(
+                    "Ajusté src/modulo_{i}.rs y pasé las pruebas. {}",
+                    "nota ".repeat(60)
+                ),
+            ),
+        ] {
+            sqlite
+                .guardar_mensaje(&glory_harness_core::ports::MensajePersistido {
+                    id: Uuid::new_v4(),
+                    conversacion_id: conv,
+                    rol: rol.into(),
+                    contenido,
+                    creado_en: base + chrono::Duration::seconds(i as i64),
+                })
+                .await
+                .expect("sembrar mensaje");
+        }
+    }
+    let mut harness = crate::construir_harness_con(
+        &OpcionesRun::default(),
+        sqlite.clone(),
+        Arc::new(crate::ProgramadorMemoria::nuevo()),
+        user,
+    );
+    harness.sqlite = Some(sqlite.clone());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    crate::tui::comandos::compactar_en_tui(
+        &harness,
+        conv,
+        Some("prioriza los pendientes".into()),
+        &tx,
+    )
+    .await;
+    let punto = sqlite
+        .conversacion_compactacion(user, conv)
+        .expect("leer punto")
+        .expect("punto persistido");
+    assert!(!punto.resumen.trim().is_empty(), "resumen vacío");
+    let mut aviso = String::new();
+    let mut contexto = None;
+    while let Ok(ev) = rx.try_recv() {
+        match ev {
+            EventoTui::Aviso(t) => aviso = t,
+            EventoTui::Contexto(pct) => contexto = Some(pct),
+            _ => {}
+        }
+    }
+    assert!(aviso.contains("compactada"), "aviso: {aviso}");
+    assert!(contexto.is_some_and(|p| p >= 0.0), "falta EventoTui::Contexto");
+    let historial = crate::tui::comandos::historial_turno_tui(
+        &harness.persistencia,
+        harness.sqlite.as_deref(),
+        user,
+        conv,
+    )
+    .await
+    .expect("historial");
+    assert_eq!(historial.len(), 1, "solo el resumen debe viajar");
+    assert_eq!(historial[0].role, "system");
+    assert_eq!(historial[0].content.as_str().expect("texto"), punto.resumen);
+    sqlite
+        .guardar_mensaje(&glory_harness_core::ports::MensajePersistido {
+            id: Uuid::new_v4(),
+            conversacion_id: conv,
+            rol: "user".into(),
+            contenido: "sigue con el siguiente archivo".into(),
+            creado_en: chrono::Utc::now(),
+        })
+        .await
+        .expect("mensaje posterior");
+    let siguiente = crate::tui::comandos::historial_turno_tui(
+        &harness.persistencia,
+        harness.sqlite.as_deref(),
+        user,
+        conv,
+    )
+    .await
+    .expect("historial posterior");
+    assert_eq!(siguiente.len(), 2);
+    assert_eq!(siguiente[1].role, "user");
+    assert!(siguiente[1]
+        .content
+        .as_str()
+        .expect("texto")
+        .contains("sigue con el siguiente archivo"));
+}
+
+#[tokio::test]
+async fn compactar_en_tui_sin_material_avisa_y_no_persiste() {
+    use glory_harness_core::PersistenciaTurnos;
+    let sqlite = Arc::new(crate::PersistenciaSqlite::en_memoria().expect("BD en memoria"));
+    let user = Uuid::new_v4();
+    let conv = sqlite.conversacion_crear(user, "corta").expect("crear");
+    sqlite
+        .guardar_mensaje(&glory_harness_core::ports::MensajePersistido {
+            id: Uuid::new_v4(),
+            conversacion_id: conv,
+            rol: "user".into(),
+            contenido: "hola".into(),
+            creado_en: chrono::Utc::now(),
+        })
+        .await
+        .expect("sembrar");
+    let mut harness = crate::construir_harness_con(
+        &OpcionesRun::default(),
+        sqlite.clone(),
+        Arc::new(crate::ProgramadorMemoria::nuevo()),
+        user,
+    );
+    harness.sqlite = Some(sqlite.clone());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    crate::tui::comandos::compactar_en_tui(&harness, conv, None, &tx).await;
+    assert!(sqlite
+        .conversacion_compactacion(user, conv)
+        .expect("leer punto")
+        .is_none());
+    assert!(
+        matches!(rx.try_recv(), Ok(EventoTui::Aviso(t)) if t.contains("no se compactó")),
+        "debe avisar del no-op"
+    );
+    let historial = crate::tui::comandos::historial_turno_tui(
+        &harness.persistencia,
+        harness.sqlite.as_deref(),
+        user,
+        conv,
+    )
+    .await
+    .expect("historial");
+    assert_eq!(historial.len(), 1);
+    assert_eq!(historial[0].role, "user");
+}
+
+#[tokio::test]
+async fn compactar_en_tui_sin_bd_durable_avisa() {
+    let sqlite = Arc::new(crate::PersistenciaSqlite::en_memoria().expect("BD en memoria"));
+    let harness = crate::construir_harness_con(
+        &OpcionesRun::default(),
+        sqlite,
+        Arc::new(crate::ProgramadorMemoria::nuevo()),
+        Uuid::new_v4(),
+    );
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    crate::tui::comandos::compactar_en_tui(&harness, Uuid::new_v4(), None, &tx).await;
+    assert!(matches!(rx.try_recv(), Ok(EventoTui::Aviso(t)) if t.contains("BD durable")));
+}
+
+#[test]
+fn paleta_y_ayuda_incluyen_compactar() {
+    assert!(crate::tui::paleta::AYUDA_TUI.contains("/compactar"));
+    assert!(crate::tui::paleta::comando_lleva_args("/compactar"));
+    let nombres: Vec<&str> = crate::tui::paleta::COMANDOS_PALETA
+        .iter()
+        .map(|c| c.comando)
+        .collect();
+    assert!(nombres.contains(&"/compactar"), "paleta: {nombres:?}");
 }

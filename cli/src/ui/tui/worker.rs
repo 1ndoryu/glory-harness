@@ -163,6 +163,29 @@ async fn asegurar_harness(
     }
 }
 
+/// [V85] Atiende `/compactar [instrucción]` fuera de turno: asegura el
+/// harness (como el despacho normal) y delega en `comandos::compactar_en_tui`.
+async fn atender_compactar(
+    harness: &mut Option<HarnessCli>,
+    opciones: &OpcionesRun,
+    sesion: &comandos::SesionTui,
+    texto: &str,
+    tx_eventos: &tokio::sync::mpsc::UnboundedSender<EventoTui>,
+) {
+    let instruccion = texto
+        .strip_prefix("/compactar")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    if !asegurar_harness(harness, opciones, tx_eventos).await {
+        return;
+    }
+    let Some(h) = harness.as_ref() else {
+        return;
+    };
+    comandos::compactar_en_tui(h, sesion.conversacion_id, instruccion, tx_eventos).await;
+}
+
 /// a la UI. El historial sale de la persistencia real (misma fuente que el
 /// REPL); los errores se muestran en vivo vía `EventoTui`.
 pub(crate) fn spawn_worker(
@@ -210,6 +233,12 @@ pub(crate) fn spawn_worker(
                 super::selector::cambiar_sesion(&mut sesion, id.trim(), &tx_eventos).await;
                 continue;
             }
+            /* [V85] `/compactar [instrucción]`: como `/sesiones <id>`, necesita
+             * await (runtime + SQLite) y se intercepta antes del despacho de `/`. */
+            if texto == "/compactar" || texto.starts_with("/compactar ") {
+                atender_compactar(&mut harness, &opciones, &sesion, &texto, &tx_eventos).await;
+                continue;
+            }
             let mut ctx = comandos::CtxComando {
                 tx: &tx_eventos,
                 sesion: &mut sesion,
@@ -243,6 +272,7 @@ pub(crate) fn spawn_worker(
                 runtime: &h.runtime,
                 user_id: h.user_id,
                 conversacion_id: sesion.conversacion_id,
+                sqlite: h.sqlite.as_deref(),
                 tx_eventos: &tx_eventos,
                 texto: &texto,
                 es_reenvio,
@@ -284,6 +314,8 @@ struct CtxTurnoTui<'a> {
     runtime: &'a Arc<AgentRuntime>,
     user_id: Uuid,
     conversacion_id: Uuid,
+    /// [V85] BD durable (punto de compactación): `None` en persistencia efímera.
+    sqlite: Option<&'a crate::PersistenciaSqlite>,
     tx_eventos: &'a tokio::sync::mpsc::UnboundedSender<EventoTui>,
     texto: &'a str,
     es_reenvio: bool,
@@ -299,6 +331,7 @@ async fn ejecutar_turno_tui(ctx: CtxTurnoTui<'_>) {
         runtime,
         user_id,
         conversacion_id,
+        sqlite,
         tx_eventos,
         texto,
         es_reenvio,
@@ -310,16 +343,19 @@ async fn ejecutar_turno_tui(ctx: CtxTurnoTui<'_>) {
     let _ = tx_eventos.send(EventoTui::MensajeUsuario(texto.to_string()));
     let _ = tx_eventos.send(EventoTui::EmpiezaTurno);
 
-    let historial = match persistencia.listar_mensajes(conversacion_id).await {
-        Ok(mensajes) => historial_desde_persistencia(mensajes),
-        Err(e) => {
-            let _ = tx_eventos.send(EventoTui::Error(format!(
-                "no se pudo leer el historial: {e}"
-            )));
-            let _ = tx_eventos.send(EventoTui::FinTurno);
-            return;
-        }
-    };
+    /* [V85] Con punto de compactación persistido (`/compactar`), el turno
+     * arranca del resumen + los mensajes posteriores (como el servicio). */
+    let historial =
+        match comandos::historial_turno_tui(persistencia, sqlite, user_id, conversacion_id).await {
+            Ok(historial) => historial,
+            Err(e) => {
+                let _ = tx_eventos.send(EventoTui::Error(format!(
+                    "no se pudo leer el historial: {e}"
+                )));
+                let _ = tx_eventos.send(EventoTui::FinTurno);
+                return;
+            }
+        };
     /* [069A-4] Memoria a largo plazo antepuesta al hilo (mismo camino que
      * el REPL lineal; un fallo avisa y el turno sigue). */
     let historial = crate::memoria::anteponer_memoria(
