@@ -29,10 +29,13 @@ pub const TODAS: &[&dyn Regla] = &[
     &universal::errores::error_silenciado::ErrorSilenciado,
     &universal::errores::error_enmascarado::ErrorEnmascarado,
     &universal::errores::except_desnudo::ExceptDesnudo,
+    &universal::python::subprocess_shell::SubprocessShell,
+    &universal::python::comparacion_none::ComparacionNone,
     &universal::codigo_incompleto::CodigoIncompleto,
     &universal::emoji_en_codigo::EmojiEnCodigo,
     &universal::git_add_all::GitAddAll,
     &universal::higiene::supresion_sin_justificacion::SupresionSinJustificacion,
+    &universal::higiene::supresion_sin_uso::SupresionSinUso,
     &universal::higiene::test_desactivado_o_vacio::TestDesactivadoOVacio,
     &universal::estructura::fan_out_excesivo::FanOutExcesivo,
     &universal::estructura::cast_doble_inseguro::CastDobleInseguro,
@@ -79,6 +82,7 @@ pub const TODAS: &[&dyn Regla] = &[
     &ts::react::zustand_sin_selector::ZustandObjetoSelector,
     &ts::estilo::mixed_barrel_logic::MixedBarrelLogic,
     &ts::red::api_obsoleta::ApiObsoleta,
+    &ts::red::promesa_flotante::PromesaFlotante,
     // UI
     &ui::input_numerico_crudo::InputNumericoCrudo,
 ];

@@ -69,7 +69,7 @@ pub fn compilar(patron: &'static str) -> Option<Regex> {
 /// [por que] `sentinela-ok(css-inline-prohibido)` no aparece en el código; el autor escribió la
 /// supresión con el nombre viejo de glory-sentinel (`inline-style-prohibido`) y la línea seguía
 /// reportada. Una supresión existente que no se reconoce es un falso positivo con firma.
-fn alias_de(regla: &str) -> &'static [&'static str] {
+pub(crate) fn alias_de(regla: &str) -> &'static [&'static str] {
     match regla {
         "css-inline-prohibido" => &["inline-style-prohibido", "cssInlineScript"],
         "css-clase-huerfana" => &["class-orphan", "clase-huerfana"],

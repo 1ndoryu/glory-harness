@@ -10,6 +10,7 @@ pub mod codigo_incompleto;
 pub mod directorio_abarrotado;
 pub mod emoji_en_codigo;
 pub mod errores;
+pub mod python;
 pub mod funcion_larga;
 pub mod git_add_all;
 pub mod parametros_excesivos;
