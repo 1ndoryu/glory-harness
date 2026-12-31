@@ -83,7 +83,7 @@ p {
 .marca-etiqueta {
   font-family: var(--fuente-mono);
   font-size: var(--texto-xs);
-  color: var(--color-acento);
+  color: var(--color-acento-texto);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -162,7 +162,7 @@ p {
 .boton-primario {
   background: var(--color-acento);
   border-color: var(--color-acento);
-  color: var(--color-fondo);
+  color: var(--color-sobre-acento);
 }
 
 .boton-primario:hover:not(:disabled) {
@@ -200,7 +200,7 @@ p {
 
 .boton-peligro:hover:not(:disabled) {
   background: var(--color-peligro);
-  color: var(--color-texto);
+  color: var(--color-sobre-peligro);
 }
 
 .boton-chip {
@@ -221,7 +221,7 @@ p {
 .boton-chip[data-activo="si"] {
   background: var(--color-acento-suave);
   border-color: var(--color-acento);
-  color: var(--color-acento);
+  color: var(--color-acento-texto);
 }
 
 .boton-fila {
@@ -337,7 +337,7 @@ p {
 
 .aviso[data-tipo="info"] {
   background: var(--color-acento-suave);
-  color: var(--color-acento);
+  color: var(--color-acento-texto);
 }
 
 .aviso-texto {

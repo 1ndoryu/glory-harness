@@ -3,9 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Front nuevo de glory-harness (24CA-1 F0): SolidJS + TypeScript estricto + Vite sobre TransporteApp.",
+  "description": "Front nuevo de glory-harness (24CA-1): SolidJS + TypeScript estricto + Vite sobre TransporteApp; identidad WANDORI-OS (3 temas, iconos Mac 1-Bit).",
   "scripts": {
     "dev": "vite",
+    "dev:mock": "vite --open \"/?transporte=mock\"",
+    "dev:real": "vite --open \"/?transporte=http\"",
     "build": "tsc --noEmit && vite build",
     "type-check": "tsc --noEmit",
     "preview": "vite preview"

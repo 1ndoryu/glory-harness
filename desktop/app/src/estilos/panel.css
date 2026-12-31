@@ -44,7 +44,7 @@
 .panel-titulo {
   font-family: var(--fuente-mono);
   font-size: var(--texto-xs);
-  color: var(--color-acento);
+  color: var(--color-acento-texto);
 }
 
 .meta-lista {

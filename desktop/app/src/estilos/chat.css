@@ -70,7 +70,7 @@
 }
 
 .cursor-turno {
-  color: var(--color-acento);
+  color: var(--color-acento-texto);
   animation: parpadeo 1s steps(2, start) infinite;
 }
 
@@ -109,7 +109,7 @@
 }
 
 .pie-modelo {
-  color: var(--color-acento);
+  color: var(--color-acento-texto);
 }
 
 /* Bloques de código */
@@ -185,7 +185,7 @@
 
 .tarjeta-tool-nombre {
   font-weight: 600;
-  color: var(--color-acento);
+  color: var(--color-acento-texto);
 }
 
 .tarjeta-resumen {

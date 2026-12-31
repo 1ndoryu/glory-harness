@@ -1,44 +1,85 @@
-/* Tokens del front nuevo (24CA-1 F0). Única fuente de color, tipografía y medidas.
-   El tema claro u otro acento se cambia redefiniendo estos valores en :root. */
+/* Tokens del front nuevo (24CA-1 F3a): identidad WANDORI-OS (Macintosh 1-Bit).
+   Única fuente de color, tipografía y medidas. Tres temas con [data-tema] en
+   <html>: :root = claro, [data-tema='oscuro'] y [data-tema='analogico'].
+   Rasgos de los 3 temas: bordes de 1px, sin esquinas redondeadas (--radio-* = 0)
+   y un único acento (#f97316). Todo texto pasa AA (≥ 4.5) sobre su fondo:
+   --color-acento-texto para tinta de acento, --color-sobre-* para texto sobre
+   relleno de acento o peligro. Las fuentes viven en public/fonts/ (Dosage Grotesk
+   con permiso expreso del autor; MEK Sans y Departure Mono con su licencia). */
+
+@font-face {
+  /* sentinela-ok(css-valor-hardcoded): @font-face exige el nombre literal de la familia; el uso va por --fuente-ui. */
+  font-family: 'Dosage Grotesk';
+  src: url('/fonts/Dosage-Grotesk.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  /* sentinela-ok(css-valor-hardcoded): @font-face exige el nombre literal de la familia; el uso va por --fuente-ui. */
+  font-family: 'MEK Sans';
+  src: url('/fonts/MEKSans-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  /* sentinela-ok(css-valor-hardcoded): @font-face exige el nombre literal de la familia; el uso va por --fuente-mono. */
+  font-family: 'Departure Mono';
+  src: url('/fonts/DepartureMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --color-fondo: #0e1116;
-  --color-superficie: #141922;
-  --color-superficie-alta: #1a212c;
-  --color-superficie-activa: #222b39;
-  --color-codigo: #0b0e13;
-  --color-borde: #263041;
-  --color-borde-suave: #1c2431;
-  --color-texto: #e7ebf2;
-  --color-texto-suave: #a3adc0;
-  --color-texto-tenue: #6f7a90;
-  --color-acento: #58a6ff;
-  --color-acento-fuerte: #79b8ff;
-  --color-acento-suave: rgba(88, 166, 255, 0.16);
-  --color-ok: #3fb950;
-  --color-ok-suave: rgba(63, 185, 80, 0.14);
-  --color-aviso: #d29922;
-  --color-aviso-suave: rgba(210, 153, 34, 0.16);
-  --color-peligro: #f85149;
-  --color-peligro-suave: rgba(248, 81, 73, 0.14);
-  --color-sombra: rgba(0, 0, 0, 0.45);
-  --color-velo: rgba(4, 7, 12, 0.62);
+  color-scheme: light;
 
-  --fuente-ui: "Inter", "Segoe UI", system-ui, sans-serif;
-  --fuente-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+  /* WANDORI-OS claro: fondo #dcdcdc, superficie #ffffff, tinta #000000 */
+  --color-fondo: #dcdcdc;
+  --color-superficie: #ffffff;
+  /* En los 3 temas WANDORI-OS hay un solo nivel de superficie: el alias conserva
+     el vocabulario del CSS existente. */
+  --color-superficie-alta: var(--color-superficie);
+  --color-superficie-activa: #cfcfcf;
+  --color-codigo: #f2f2f2;
+  --color-texto: #000000;
+  --color-borde: var(--color-texto);
+  --color-texto-suave: #3f3f3f;
+  --color-texto-tenue: #5c5c5c;
+  --color-borde-suave: #b0b0b0;
+  --color-acento: #f97316;
+  --color-acento-fuerte: var(--color-acento);
+  --color-acento-texto: #a83a08;
+  --color-acento-suave: rgba(249, 115, 22, 0.14);
+  --color-sobre-acento: #070707;
+  /* sentinela-ok(css-token-duplicado): el texto sobre peligro es la superficie clara y comparte --color-superficie con --color-superficie-alta (superficie única del tema). */
+  --color-sobre-peligro: var(--color-superficie);
+  --color-ok: #2e6b34;
+  --color-ok-suave: rgba(46, 107, 52, 0.12);
+  --color-aviso: #8a5300;
+  --color-aviso-suave: rgba(138, 83, 0, 0.14);
+  --color-peligro: #a3261b;
+  --color-peligro-suave: rgba(163, 38, 27, 0.12);
+  --color-velo: rgba(0, 0, 0, 0.35);
 
-  --texto-xs: 0.6875rem;
-  --texto-sm: 0.75rem;
-  --texto-md: 0.875rem;
-  --texto-lg: 1rem;
-  --texto-xl: 1.25rem;
+  --fuente-ui: 'Dosage Grotesk', 'MEK Sans', 'JetBrains Mono', ui-monospace, sans-serif;
+  --fuente-mono: 'Departure Mono', 'JetBrains Mono', ui-monospace, monospace;
 
-  --radio-sm: 0.25rem;
-  --radio-md: 0.5rem;
-  --radio-lg: 0.625rem;
-  --radio-redondo: 999px;
+  --texto-xs: 11px;
+  --texto-sm: 12px;
+  --texto-md: 13px;
+  --texto-lg: 15px;
+  --texto-xl: 20px;
 
-  --sombra-panel: 0 8px 24px var(--color-sombra);
-  --sombra-paleta: 0 18px 48px var(--color-sombra);
+  --radio-sm: 0;
+  --radio-md: 0;
+  --radio-lg: 0;
+  --radio-redondo: 0;
+
+  --sombra-paleta: none;
   --transicion: 120ms ease;
 
   --ancho-lateral: 260px;
@@ -50,7 +91,65 @@
 
   --espacio-xs: 4px;
   --espacio-sm: 8px;
+  /* sentinela-ok(css-token-duplicado): --espacio-md coincide con --texto-sm (12px); son escalas independientes (espaciado y tipografía). */
   --espacio-md: 12px;
   --espacio-lg: 16px;
   --espacio-xl: 24px;
+
+  /* Puente con el vocabulario de WANDORI-OS: los iconos Mac 1-Bit pintan su
+     fondo con --sistema-superficie y la tinta con currentColor. Vive solo aquí:
+     las referencias var() se resuelven por elemento y siguen el tema activo. */
+  --sistema-superficie: var(--color-superficie-alta);
+}
+
+/* WANDORI-OS oscuro: fondo #070707, bordes #7a7a7a, tinta #ffffff */
+[data-tema='oscuro'] {
+  color-scheme: dark;
+  --color-fondo: #070707;
+  --color-superficie: var(--color-fondo);
+  --color-superficie-alta: var(--color-superficie);
+  --color-superficie-activa: #1c1c1c;
+  --color-codigo: #0f0f0f;
+  --color-texto: #ffffff;
+  --color-borde: #7a7a7a;
+  --color-texto-suave: rgba(255, 255, 255, 0.7);
+  --color-texto-tenue: rgba(255, 255, 255, 0.55);
+  --color-borde-suave: #3a3a3a;
+  --color-acento: #f97316;
+  --color-acento-texto: var(--color-acento);
+  --color-acento-suave: rgba(249, 115, 22, 0.18);
+  /* sentinela-ok(css-token-duplicado): en oscuro el texto sobre peligro es la tinta de fondo; comparte --color-fondo con --color-superficie. */
+  --color-sobre-peligro: var(--color-fondo);
+  --color-ok: #7fbf7a;
+  --color-ok-suave: rgba(127, 191, 122, 0.16);
+  --color-aviso: #e0a33c;
+  --color-aviso-suave: rgba(224, 163, 60, 0.16);
+  --color-peligro: #ff7a6e;
+  --color-peligro-suave: rgba(255, 122, 110, 0.16);
+  --color-velo: rgba(0, 0, 0, 0.7);
+}
+
+/* WANDORI-OS analogico: chasis crema y tinta carbón, hover físico de botón */
+[data-tema='analogico'] {
+  color-scheme: light;
+  --color-fondo: #e7e5df;
+  --color-superficie: #f3f1ec;
+  --color-superficie-alta: var(--color-superficie);
+  --color-superficie-activa: linear-gradient(180deg, #f7f6f2 0%, #e4e2db 100%);
+  --color-codigo: #eceae4;
+  --color-texto: #1c1b18;
+  --color-borde: #75736e;
+  --color-texto-suave: #5a564e;
+  --color-texto-tenue: #66625a;
+  --color-borde-suave: #b5b3ac;
+  --color-acento: #f97316;
+  --color-acento-texto: #a83a08;
+  --color-acento-suave: rgba(249, 115, 22, 0.14);
+  --color-ok: #3a6230;
+  --color-ok-suave: rgba(58, 98, 48, 0.14);
+  --color-aviso: #805200;
+  --color-aviso-suave: rgba(128, 82, 0, 0.14);
+  --color-peligro: #a8322a;
+  --color-peligro-suave: rgba(168, 50, 42, 0.14);
+  --color-velo: rgba(28, 27, 24, 0.35);
 }

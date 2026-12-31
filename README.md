@@ -178,6 +178,25 @@ proceso de fondo sin acoplarse al build del núcleo. Probado contra el daemon
 release: `sesion_abierta` → stream de eventos → `turno_done` → `sesion_cerrada`
 (exit 0).
 
+## App de escritorio (`desktop/app`) — modo `dev` para ajustar la UI
+
+`desktop/app/` es el front nuevo (SolidJS + TS estricto + Vite) con identidad
+`WANDORI-OS`: 3 temas (`claro`, `oscuro`, `analogico`, botón de tema en la
+cabecera), iconos Mac 1-Bit (`src/iconos/`) y fuentes `Dosage Grotesk`,
+`MEK Sans` y `Departure Mono` en `public/fonts/`.
+
+```bash
+npm --prefix desktop/app install        # una sola vez
+node scripts/dev-app.mjs mock           # http://127.0.0.1:5183/?transporte=mock (fixture rico, cero tokens)
+node scripts/dev-app.mjs real           # glory-harness web --puerto 8799 + Vite (?transporte=http, turnos reales)
+```
+
+En `mock` el fixture trae 2 proyectos, varias sesiones, historial con
+razonamiento, tools con diff `+`/`-`, una aprobación pendiente, consola y un
+error simulado (escribe «falla» para verlo). En `real` el binario sale de
+`GLORY_HARNESS_BIN` o del `glory-harness` del `PATH`.
+
+---
 ## Gate
 
 Gate oficial: `sentinela check` / `sentinela test` (el `npm run quality:*` de

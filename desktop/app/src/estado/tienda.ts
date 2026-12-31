@@ -11,6 +11,7 @@ import type {
 } from "../api/tipos";
 import { estadoInicial, metaInicial, usoInicial, type EstadoApp } from "./estado";
 import { aplicarEvento, type ContextoEventos } from "./eventos";
+import { aplicarTema, guardarTema, siguienteTema, type TemaApp } from "./tema";
 
 const transporte = crearTransporte();
 const [estado, setEstado] = createStore<EstadoApp>(estadoInicial());
@@ -111,6 +112,7 @@ async function activarProyecto(proyectoId: string): Promise<void> {
 }
 
 async function iniciar(): Promise<void> {
+  aplicarTema(estado.tema);
   setEstado("cargando", true);
   await conAviso(async () => {
     const proyectos = await transporte.listarProyectos();
@@ -283,6 +285,16 @@ function cerrarAviso(): void {
   setEstado("aviso", null);
 }
 
+function fijarTema(tema: TemaApp): void {
+  setEstado("tema", tema);
+  aplicarTema(tema);
+  guardarTema(tema);
+}
+
+function ciclarTema(): void {
+  fijarTema(siguienteTema(estado.tema));
+}
+
 function detener(): void {
   desuscribirActual();
   transporte.cerrar();
@@ -314,6 +326,8 @@ export const acciones = {
   cerrarPaleta,
   fijarBusqueda,
   cerrarAviso,
+  fijarTema,
+  ciclarTema,
   detener,
 };
 

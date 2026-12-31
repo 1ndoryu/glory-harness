@@ -1,7 +1,13 @@
 import { Show } from "solid-js";
 import type { ModoAgente } from "../api/tipos";
 import { acciones, estado } from "../estado/tienda";
+import { siguienteTema, type TemaApp } from "../estado/tema";
+import { Icono } from "../iconos/Icono";
 import { Boton } from "./Boton";
+
+const ICONO_TEMA: Record<TemaApp, string> = { claro: "Sun", oscuro: "Moon", analogico: "SlidersHorizontal" };
+
+const ETIQUETA_TEMA: Record<TemaApp, string> = { claro: "claro", oscuro: "oscuro", analogico: "analógico" };
 
 const ETIQUETA_MODO: Record<ModoAgente, string> = {
   plan: "plan",
@@ -54,6 +60,14 @@ export function Cabecera() {
         <span class="chip" title="Ocupación del contexto">{etiquetaOcupacion()}</span>
         <Boton variante="chip" activo={estado.panelAbierto} titulo="Abrir o cerrar el panel" onClick={() => acciones.alternarPanel()}>
           panel
+        </Boton>
+        <Boton
+          variante="chip"
+          titulo={`Tema ${ETIQUETA_TEMA[estado.tema]}: clic para cambiar a ${ETIQUETA_TEMA[siguienteTema(estado.tema)]}`}
+          onClick={() => acciones.ciclarTema()}
+        >
+          <Icono nombre={ICONO_TEMA[estado.tema]} tamano={16} />
+          tema: {ETIQUETA_TEMA[estado.tema]}
         </Boton>
         <Boton variante="chip" titulo="Paleta de comandos (Ctrl+K)" onClick={() => acciones.abrirPaleta()}>
           Ctrl+K

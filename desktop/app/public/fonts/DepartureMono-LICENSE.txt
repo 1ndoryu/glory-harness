@@ -1,0 +1,4 @@
+Departure Mono (DepartureMono-Regular.woff2)
+Copyright (c) Helena Zhang — https://github.com/rektdeckard/departure-mono
+SIL Open Font License, Version 1.1.
+Usada por la página «Todos los VST» del Navegador y por las placas del 3D.

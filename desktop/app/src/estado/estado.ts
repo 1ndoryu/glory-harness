@@ -15,6 +15,7 @@ import type {
   ZonaMovil,
   ZonaPanel,
 } from "../api/tipos";
+import { temaGuardado, type TemaApp } from "./tema";
 
 /** Forma completa del estado de la app (un solo store de Solid). */
 export interface EstadoApp {
@@ -47,6 +48,8 @@ export interface EstadoApp {
   zonaPanel: ZonaPanel;
   zonaMovil: ZonaMovil;
   paletaAbierta: boolean;
+  /** Tema activo (24CA-1 F3a): claro, oscuro o analogico. */
+  tema: TemaApp;
 }
 
 /** Contadores de uso en cero (estado inicial y cambio de sesión). */
@@ -96,5 +99,6 @@ export function estadoInicial(): EstadoApp {
     zonaPanel: "cambios",
     zonaMovil: "chat",
     paletaAbierta: false,
+    tema: temaGuardado(),
   };
 }
