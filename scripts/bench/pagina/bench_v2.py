@@ -49,7 +49,7 @@ def _bloque_cli_opencode(gh51, oc_bench, gh_bin_ver):
     return (
         f'<h3 style="font-size:14px;margin:20px 0 8px">CLI real opencode 1.19.6 vs glory-harness {gh_bin_ver} · bench-v2 30 tareas (n=1, hy4-flash)</h3>'
         '<p class="sub">Mismo modelo hy4-flash vía proveedor opencode-go; 30 tareas en 3 trozos de 10, n=1 (diagnóstico). '
-        f'glory-harness {gh_bin_ver} con --razonamiento none y sentinela OFF; CLI con --pure --auto --format json y --timeout 300.</p>'
+        f'glory-harness {gh_bin_ver} con --razonamiento none y sentinela OFF; CLI con --pure --auto --format json, --variant none (mismo razonamiento) y --timeout 300.</p>'
         '<div class="grid2">'
         + _par("Tareas resueltas", "30 tareas · n=1 (diagnóstico)", _items_cli(gh51, oc_bench, nombre_a, gh51["pasan"], oc_bench["pasan"]), unidad="/30", max_val=30, decimales=0)
         + _par("Tokens de prompt", "prompt total (incluye caché)", _items_cli(gh51, oc_bench, nombre_a, gh51["tokens_prompt"], oc_bench["tokens_prompt"]), decimales=0)
@@ -105,13 +105,13 @@ def seccion_bench_v2(bv2):
     if not bv2:
         return ""
     cal = bv2.get("calibracion_opencode_go") or bv2["calibracion_opencode"]
-    gh51 = bv2.get("glory_harness_v82") or bv2.get("glory_harness_v74") or bv2.get("glory_harness_v66") or bv2.get("glory_harness_v58") or bv2.get("glory_harness_v51")
-    gh_ver = "V82" if bv2.get("glory_harness_v82") else ("V74" if bv2.get("glory_harness_v74") else ("V66" if bv2.get("glory_harness_v66") else ("V58" if bv2.get("glory_harness_v58") else "V51")))
-    gh_bin_ver = "V82" if bv2.get("glory_harness_v82") else ("V73" if bv2.get("glory_harness_v74") else "V65")
+    gh51 = bv2.get("glory_harness_v94") or bv2.get("glory_harness_v82") or bv2.get("glory_harness_v74") or bv2.get("glory_harness_v66") or bv2.get("glory_harness_v58") or bv2.get("glory_harness_v51")
+    gh_ver = "V94" if bv2.get("glory_harness_v94") else ("V82" if bv2.get("glory_harness_v82") else ("V74" if bv2.get("glory_harness_v74") else ("V66" if bv2.get("glory_harness_v66") else ("V58" if bv2.get("glory_harness_v58") else "V51"))))
+    gh_bin_ver = "V94" if bv2.get("glory_harness_v94") else ("V82" if bv2.get("glory_harness_v82") else ("V73" if bv2.get("glory_harness_v74") else "V65"))
     rev57 = bv2.get("revision_v57")
     autopsia = bv2.get("autopsia_v61")
-    oc_bench = bv2.get("opencode_cli_bench_v82") or bv2.get("opencode_cli_bench_v74") or bv2.get("opencode_cli_bench_v66")
-    sm = bv2.get("segundo_modelo_v82") or bv2.get("segundo_modelo_v74") or bv2.get("segundo_modelo_v66")
+    oc_bench = bv2.get("opencode_cli_bench_v94") or bv2.get("opencode_cli_bench_v82") or bv2.get("opencode_cli_bench_v74") or bv2.get("opencode_cli_bench_v66")
+    sm = bv2.get("segundo_modelo_v94") or bv2.get("segundo_modelo_v82") or bv2.get("segundo_modelo_v74") or bv2.get("segundo_modelo_v66")
     return (
         '<h2 style="font-size:18px;margin:28px 0 12px">Bench propio · bench-v2</h2>'
         f'<p class="sub">Modelo común: {esc(bv2["modelo"])}; {esc(bv2["fecha"])}. '

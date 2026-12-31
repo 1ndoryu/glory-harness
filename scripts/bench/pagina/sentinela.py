@@ -49,6 +49,7 @@ def _experimentos_ab(bv2):
         ("ab_sentinela_v66", "A/B V66 (Python activo) · canario-v2 · hy4-flash · n=3"),
         ("ab_sentinela_v74", "A/B V74 (regla error-silenciado corregida) · canario-v2 · hy4-flash · n=3"),
         ("ab_sentinela_v82", "A/B V82 (vendor main 5b983db) · canario-v2 · hy4-flash · n=3"),
+        ("ab_sentinela_v94", "A/B V94 (vendor main 6f5cf98) · canario-v2 · hy4-flash · n=3"),
     ):
         if bv2.get(clave):
             experimentos.append((titulo, titulo, bv2[clave]))
@@ -96,7 +97,7 @@ def seccion_ab(bv2):
     return (
         '<h2 style="font-size:18px;margin:28px 0 12px">A/B sentinela (opt-in)</h2>'
         '<p class="sub">Mismo modelo y tareas con sentinela encendida (GLORY_SENTINELA=1) y apagada. '
-        'Históricos V34/V42 pre-Python (sentinela-core aún no analizaba .py; V64); V66, V74 y V82 con Python activo y n=3 (18 corridas por lado; V74 con la regla error-silenciado corregida en 9e9ccbd; V82 con vendor main 5b983db). '
+        'Históricos V34/V42 pre-Python (sentinela-core aún no analizaba .py; V64); V66, V74, V82 y V94 con Python activo y n=3 (18 corridas por lado; V74 con la regla error-silenciado corregida en 9e9ccbd; V82 con vendor main 5b983db; V94 con vendor main 6f5cf98). '
         'En azul, el lado que gana cada métrica.</p>'
         + _cuadro_ab(experimentos)
         + "".join(bloques)

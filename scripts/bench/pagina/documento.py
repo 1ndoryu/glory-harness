@@ -1,6 +1,7 @@
 """Documento HTML completo: encabezado, secciones y pie."""
 from .bench_v1 import seccion_bench_v1
 from .bench_v2 import seccion_bench_v2
+from .bench_v3 import seccion_bench_v3
 from .comun import cargar, esc
 from .rendimiento import (
     seccion_confianza,
@@ -116,6 +117,7 @@ def generar_html():
         seccion_prompt_tools(jcode, gh),
         seccion_bench_v1(gh),
         seccion_bench_v2(bv2),
+        seccion_bench_v3(gh.get("bench_v3")),
         seccion_ab(bv2),
         seccion_confianza(jcode),
         _pie(),
