@@ -1,8 +1,9 @@
-/* Paridad visual con opencode (24CA-2 F3b): burbuja de usuario, fila de tool
-   sin tarjeta, composer flotante y dock de permiso. Todo va bajo
+/* Paridad visual con opencode (24CA-2 F3b): mensajes, tools, composer con su
+   caja, dock de permiso, rail y panel lateral, y cabecera. Todo va bajo
    [data-tema='opencode'] para dejar intactos los temas WANDORI-OS; los valores
    salen del CSS de opencode (message-part.css, basic-tool-v2.css,
-   tool-error-card-v2.css, prompt-input/index.tsx y dock-surface.css). */
+   tool-error-card-v2.css, prompt-input/index.tsx, dock-surface.css y
+   sidebar-shell.tsx). */
 
 /* Mensajes: el usuario va en burbuja bg-layer-02 sin borde (radio 10px,
    padding 8x12, ancho máximo min(82%, 64ch), peso 440); el agente es texto
@@ -27,6 +28,18 @@
   border: none;
   border-radius: 0;
   background: transparent;
+}
+
+[data-tema='opencode'] .razonamiento summary {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+[data-tema='opencode'] .pie-turno {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
 }
 
 /* Tools: fila plana como basic-tool-v2 (sin tarjeta; título 13px Inter en
@@ -72,27 +85,75 @@
   color: var(--color-texto-suave);
 }
 
-/* Composer: caja de prompt-input de opencode (radio 12px, borde 0.5px, mínimo
-   96px, texto 13px/20px con padding 16/16/8) flotando sobre bg-base, sin la
-   línea superior del composer WANDORI. */
+/* Columna del chat centrada a 820px, como la columna de mensajes de opencode. */
+
+[data-tema='opencode'] .chat-lista {
+  padding-left: max(var(--espacio-lg), calc((100% - var(--ancho-max-chat)) / 2));
+  padding-right: max(var(--espacio-lg), calc((100% - var(--ancho-max-chat)) / 2));
+}
+
+/* Composer: caja de prompt-input de opencode (radio 12px, borde 0.5px,
+   elevation-raised, mínimo 96px, texto 13px/20px) con la barra del pie dentro
+   de la caja y sin la línea superior del composer WANDORI. */
 
 [data-tema='opencode'] .composer {
+  padding-left: max(var(--espacio-lg), calc((100% - var(--ancho-max-chat)) / 2));
+  padding-right: max(var(--espacio-lg), calc((100% - var(--ancho-max-chat)) / 2));
   border-top: none;
   background: transparent;
 }
 
-[data-tema='opencode'] .composer .area-texto {
-  min-height: 96px;
-  padding: var(--espacio-lg) var(--espacio-lg) var(--espacio-sm);
+[data-tema='opencode'] .composer-caja {
   border: 0.5px solid var(--color-borde);
   border-radius: var(--radio-xl);
+  background: var(--color-fondo);
+  box-shadow: var(--sombra-elevada);
+  overflow: hidden;
+}
+
+[data-tema='opencode'] .composer-caja .area-texto-prompt {
+  min-height: 96px;
+  padding: var(--espacio-lg) var(--espacio-lg) var(--espacio-sm);
+  border: none;
+  border-radius: 0;
+  background: transparent;
   font-size: var(--texto-sm);
   line-height: 20px;
+  resize: none;
+}
+
+[data-tema='opencode'] .composer-pie {
+  align-items: center;
+  height: 44px;
+  padding: 0 var(--espacio-sm);
+}
+
+[data-tema='opencode'] .composer-pie .boton-chip {
+  height: 24px;
+  padding: 0 var(--espacio-sm);
+  border: none;
+  border-radius: var(--radio-md);
+  background: transparent;
+  color: var(--color-texto-suave);
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+}
+
+[data-tema='opencode'] .composer-pie .boton-chip:hover:not(:disabled) {
+  background: var(--color-superficie-alta);
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .composer-acciones .boton-primario {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radio-md);
 }
 
 /* Aprobación: dock de permiso de opencode (DockShell con elevation-raised,
    radio 12px y surface-raised-stronger; el título va en tinta base 14px/500,
-   sin el amarillo de aviso de WANDORI). */
+   sin el amarillo de aviso de WANDORI). Flota sobre la caja de prompt. */
 
 [data-tema='opencode'] .aprobacion {
   padding: var(--espacio-md);
@@ -105,5 +166,158 @@
 [data-tema='opencode'] .aprobacion-titulo {
   font-size: var(--texto-md);
   font-weight: 500;
+  color: var(--color-texto);
+}
+
+/* Barra lateral: rail de 64px (avatares de proyecto y acciones al pie) y panel
+   con marca, filtro, «Nueva sesión» y listas planas, como sidebar-shell.tsx. */
+
+[data-tema='opencode'] .barra-lateral {
+  background: var(--color-fondo);
+  border-right: 0.5px solid var(--color-borde-suave);
+}
+
+[data-tema='opencode'] .rail-lateral {
+  background: var(--color-fondo);
+  border-right: none;
+}
+
+[data-tema='opencode'] .boton-icono {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radio-lg);
+}
+
+[data-tema='opencode'] .boton-icono[data-activo="si"] {
+  border-color: transparent;
+  background: var(--color-superficie-activa);
+}
+
+[data-tema='opencode'] .rail-avatar {
+  border-radius: var(--radio-sm);
+  font-size: var(--texto-sm);
+  font-weight: 500;
+}
+
+[data-tema='opencode'] .panel-cabecera {
+  border-bottom: none;
+  padding: var(--espacio-xs);
+}
+
+[data-tema='opencode'] .marca-nombre {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+[data-tema='opencode'] .marca-etiqueta {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--color-texto-tenue);
+}
+
+[data-tema='opencode'] .panel-busqueda .area-texto-busqueda {
+  height: 30px;
+  padding-left: 30px;
+  border: 0.5px solid var(--color-borde-suave);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie-alta);
+  font-size: var(--texto-xs);
+}
+
+[data-tema='opencode'] .panel-lateral > .boton-secundario {
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--espacio-sm);
+  justify-content: flex-start;
+  gap: var(--espacio-xs);
+  border: 0.5px solid var(--color-borde);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie-alta);
+  font-size: var(--texto-xs);
+  font-weight: 400;
+}
+
+[data-tema='opencode'] .panel-lateral > .boton-secundario:hover:not(:disabled) {
+  background: var(--color-superficie-activa);
+}
+
+[data-tema='opencode'] .titulo-bloque {
+  padding: 0 var(--espacio-sm);
+  font-size: var(--texto-xs);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+[data-tema='opencode'] .boton-fila {
+  gap: 1px;
+  padding: 6px var(--espacio-sm);
+  border-color: transparent;
+  border-radius: var(--radio-md);
+}
+
+[data-tema='opencode'] .boton-fila:hover:not(:disabled) {
+  background: var(--color-superficie-alta);
+}
+
+[data-tema='opencode'] .boton-fila[data-activo="si"] {
+  border-color: transparent;
+  background: var(--color-superficie-activa);
+}
+
+[data-tema='opencode'] .fila-nombre {
+  font-size: var(--texto-sm);
+  font-weight: 400;
+}
+
+[data-tema='opencode'] .fila-detalle {
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+}
+
+[data-tema='opencode'] .pie-lateral {
+  border-top: none;
+}
+
+/* Cabecera: titlebar de 44px sobre bg-base, con chips de 24px (Inter 12px,
+   borde alpha, radio 6px) como los controles del header de opencode. */
+
+[data-tema='opencode'] .cabecera {
+  min-height: var(--alto-cabecera);
+  padding: var(--espacio-sm) var(--espacio-lg);
+  background: var(--color-fondo);
+  border-bottom: 0.5px solid var(--color-borde-suave);
+}
+
+[data-tema='opencode'] .cabecera-nombre {
+  font-size: var(--texto-md);
+  font-weight: 500;
+}
+
+[data-tema='opencode'] .chip,
+[data-tema='opencode'] .cabecera-chips .boton-chip {
+  height: 24px;
+  padding: 0 var(--espacio-sm);
+  gap: var(--espacio-xs);
+  border: 1px solid var(--color-borde-suave);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie-alta);
+  color: var(--color-texto-suave);
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-xs);
+}
+
+[data-tema='opencode'] .cabecera-chips .boton-chip:hover:not(:disabled) {
+  border-color: var(--color-borde);
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .cabecera-chips .boton-chip[data-activo="si"] {
+  border-color: var(--color-borde);
+  background: var(--color-superficie-activa);
   color: var(--color-texto);
 }

@@ -1,9 +1,8 @@
 import { createEffect, createMemo, For, Show } from "solid-js";
 import type { EntradaChat, PieTurno as PieTurnoDatos } from "../estado/linea";
 import { construirLinea } from "../estado/linea";
-import { acciones, estado } from "../estado/tienda";
+import { estado } from "../estado/tienda";
 import { Composer } from "./Composer";
-import { TarjetaAprobacion } from "./TarjetaAprobacion";
 import { TarjetaTool } from "./TarjetaTool";
 
 /** Número corto con sufijo k (mismo formato que el pie legacy). */
@@ -104,14 +103,6 @@ export function Chat() {
             </div>
           </Show>
           <For each={linea()}>{(entrada) => <FilaEntrada entrada={entrada} />}</For>
-          <Show when={estado.aprobacion}>
-            {(aprobacion) => (
-              <TarjetaAprobacion
-                aprobacion={aprobacion()}
-                onResponder={(decision) => void acciones.responder(decision)}
-              />
-            )}
-          </Show>
           <div ref={fin} class="chat-fin" />
         </div>
         <Composer />

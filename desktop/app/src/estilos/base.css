@@ -54,16 +54,72 @@ p {
 
 .barra-lateral {
   display: flex;
-  flex-direction: column;
-  gap: var(--espacio-md);
+  flex-direction: row;
   min-height: 0;
   overflow: hidden;
-  padding: var(--espacio-md);
   background: var(--color-superficie);
   border-right: 1px solid var(--color-borde);
 }
 
-.marca {
+/* Rail de proyectos y acciones (anatomía de opencode, 24CA-2 F3b-2) */
+
+.rail-lateral {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  flex: none;
+  width: 64px;
+  padding: var(--espacio-md) 0;
+  gap: var(--espacio-md);
+  background: var(--color-superficie);
+  border-right: 1px solid var(--color-borde-suave);
+}
+
+.rail-grupo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espacio-md);
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.rail-pie {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espacio-sm);
+}
+
+.rail-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radio-md);
+  background: var(--color-superficie-activa);
+  color: var(--color-texto);
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.panel-lateral {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--espacio-md);
+  overflow: hidden;
+}
+
+.panel-cabecera {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -86,6 +142,23 @@ p {
   color: var(--color-acento-texto);
   text-transform: uppercase;
   letter-spacing: 0.08em;
+}
+
+.panel-busqueda {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.panel-busqueda-icono {
+  position: absolute;
+  left: var(--espacio-sm);
+  color: var(--color-texto-tenue);
+  pointer-events: none;
+}
+
+.panel-busqueda .area-texto-busqueda {
+  padding-left: 30px;
 }
 
 .bloque-lateral {
@@ -222,6 +295,36 @@ p {
   background: var(--color-acento-suave);
   border-color: var(--color-acento);
   color: var(--color-acento-texto);
+}
+
+.boton-icono {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--radio-lg);
+  background: transparent;
+  color: var(--color-texto-suave);
+}
+
+.boton-icono:hover:not(:disabled) {
+  background: var(--color-superficie-alta);
+  color: var(--color-texto);
+}
+
+.boton-icono[data-activo="si"] {
+  border-color: var(--color-borde);
+  background: var(--color-superficie-activa);
+  color: var(--color-texto);
+}
+
+/* Caja del composer: agrupa el área de texto y el pie (24CA-2 F3b-2) */
+
+.composer-caja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  width: 100%;
 }
 
 .boton-fila {

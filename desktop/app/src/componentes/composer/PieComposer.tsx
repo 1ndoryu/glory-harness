@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import type { ModoAgente } from "../../api/tipos";
 import { acciones, estado } from "../../estado/tienda";
 import { Boton } from "../Boton";
+import { IconoTrazo } from "../../iconos/IconoTrazo";
 
 const ETIQUETA_MODO: Record<ModoAgente, string> = {
   plan: "plan",
@@ -62,8 +63,10 @@ export function PieComposer(props: PieComposerProps) {
             Detener
           </Boton>
         </Show>
-        <Boton variante="primario" deshabilitado={!props.puedeEnviar} onClick={props.onEnviar}>
-          Enviar
+        <Boton variante="primario" titulo="Enviar" deshabilitado={!props.puedeEnviar} onClick={props.onEnviar}>
+          <Show when={estado.tema === "opencode"} fallback={"Enviar"}>
+            <IconoTrazo nombre="enviar" tamano={16} />
+          </Show>
         </Boton>
       </div>
     </div>

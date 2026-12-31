@@ -188,6 +188,9 @@
    de opencode (--texto-*: 12/13/14/16/20, --radio-*: 4/6/8/10/12/pill). */
 [data-tema='opencode'] {
   color-scheme: light dark;
+  /* Rail de 64px + panel de 236px y titlebar de 44px, como opencode (V91). */
+  --ancho-lateral: 300px;
+  --alto-cabecera: 44px;
   /* sentinela-ok(css-token-duplicado): oc-2 claro da #ffffff a bg-base (--color-fondo) y al texto sobre acento (--color-sobre-acento). */
   --color-fondo: #ffffff;
   --color-superficie: var(--color-fondo);

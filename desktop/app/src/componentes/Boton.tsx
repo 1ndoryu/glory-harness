@@ -1,6 +1,6 @@
 import type { JSX } from "solid-js";
 
-export type VarianteBoton = "primario" | "secundario" | "fantasma" | "peligro" | "fila" | "chip";
+export type VarianteBoton = "primario" | "secundario" | "fantasma" | "peligro" | "fila" | "chip" | "icono";
 
 const CLASE_VARIANTE: Record<VarianteBoton, string> = {
   primario: "boton-primario",
@@ -9,6 +9,7 @@ const CLASE_VARIANTE: Record<VarianteBoton, string> = {
   peligro: "boton-peligro",
   fila: "boton-fila",
   chip: "boton-chip",
+  icono: "boton-icono",
 };
 
 export interface BotonProps {
