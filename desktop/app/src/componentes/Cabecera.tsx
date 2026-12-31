@@ -5,9 +5,19 @@ import { siguienteTema, type TemaApp } from "../estado/tema";
 import { Icono } from "../iconos/Icono";
 import { Boton } from "./Boton";
 
-const ICONO_TEMA: Record<TemaApp, string> = { claro: "Sun", oscuro: "Moon", analogico: "SlidersHorizontal" };
+const ICONO_TEMA: Record<TemaApp, string> = {
+  opencode: "Code",
+  claro: "Sun",
+  oscuro: "Moon",
+  analogico: "SlidersHorizontal",
+};
 
-const ETIQUETA_TEMA: Record<TemaApp, string> = { claro: "claro", oscuro: "oscuro", analogico: "analógico" };
+const ETIQUETA_TEMA: Record<TemaApp, string> = {
+  opencode: "opencode",
+  claro: "claro",
+  oscuro: "oscuro",
+  analogico: "analógico",
+};
 
 const ETIQUETA_MODO: Record<ModoAgente, string> = {
   plan: "plan",

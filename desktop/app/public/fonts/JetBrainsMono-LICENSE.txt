@@ -1,0 +1,4 @@
+JetBrains Mono (JetBrainsMonoNerdFontMono-Regular.woff2)
+Copyright (c) 2020 The JetBrains Mono Project Authors — https://github.com/JetBrains/JetBrainsMono
+Variante Nerd Font Mono. SIL Open Font License, Version 1.1.
+Copiada de opencode (packages/app/public/assets/JetBrainsMonoNerdFontMono-Regular.woff2) para el tema `opencode`.

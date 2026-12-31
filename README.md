@@ -180,10 +180,14 @@ release: `sesion_abierta` → stream de eventos → `turno_done` → `sesion_cer
 
 ## App de escritorio (`desktop/app`) — modo `dev` para ajustar la UI
 
-`desktop/app/` es el front nuevo (SolidJS + TS estricto + Vite) con identidad
-`WANDORI-OS`: 3 temas (`claro`, `oscuro`, `analogico`, botón de tema en la
-cabecera), iconos Mac 1-Bit (`src/iconos/`) y fuentes `Dosage Grotesk`,
-`MEK Sans` y `Departure Mono` en `public/fonts/`.
+`desktop/app/` es el front nuevo (SolidJS + TS estricto + Vite). El tema por
+defecto es `opencode`, copia del tema `oc-2` de opencode (claro y oscuro por
+`prefers-color-scheme`, fuentes `Inter` y `JetBrainsMono Nerd Font Mono`, azul
+`#3b5cf6`), porque el eje de la app es la **paridad visual con opencode**. Se
+conservan los 3 temas de `WANDORI-OS` (`claro`, `oscuro`, `analogico`, con
+iconos Mac 1-Bit y fuentes `Dosage Grotesk`, `MEK Sans` y `Departure Mono`):
+botón de tema en la cabecera, ciclo `opencode` → `claro` → `oscuro` →
+`analogico`.
 
 ```bash
 npm --prefix desktop/app install        # una sola vez

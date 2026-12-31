@@ -1,27 +1,30 @@
 /**
- * Tema de la app (24CA-1 F3a): los 3 temas de WANDORI-OS (`claro`, `oscuro`,
- * `analogico`) con su ciclo y su persistencia local. El tema se aplica como
- * `data-tema` en `<html>`; `claro` es el `:root` de tokens.css (sin atributo).
+ * Tema de la app (24CA-1 F3a + 24CA-2): los 3 temas de WANDORI-OS (`claro`,
+ * `oscuro`, `analogico`) y `opencode`, copiado de `oc-2` para la paridad
+ * visual con opencode, con su ciclo y su persistencia local. El tema se aplica
+ * como `data-tema` en `<html>`; `claro` es el `:root` de tokens.css (sin
+ * atributo) y `opencode` elige claro u oscuro por prefers-color-scheme.
  */
-export type TemaApp = "claro" | "oscuro" | "analogico";
+export type TemaApp = "opencode" | "claro" | "oscuro" | "analogico";
 
-export const ORDEN_TEMAS: readonly TemaApp[] = ["claro", "oscuro", "analogico"];
+export const ORDEN_TEMAS: readonly TemaApp[] = ["opencode", "claro", "oscuro", "analogico"];
 const CLAVE_TEMA = "glory-harness:tema";
-/** Default `analogico`, igual que WANDORI-OS (el tema de los VST). */
-const TEMA_POR_DEFECTO: TemaApp = "analogico";
+/** Default `opencode`: la paridad visual con opencode es el eje de la app. */
+const TEMA_POR_DEFECTO: TemaApp = "opencode";
 
 export function esTema(valor: string | null): valor is TemaApp {
-  return valor === "claro" || valor === "oscuro" || valor === "analogico";
+  return valor === "opencode" || valor === "claro" || valor === "oscuro" || valor === "analogico";
 }
 
-/** Siguiente tema del ciclo claro → oscuro → analogico → claro. */
+/** Siguiente tema del ciclo opencode → claro → oscuro → analogico → opencode. */
 export function siguienteTema(tema: TemaApp): TemaApp {
+  if (tema === "opencode") return "claro";
   if (tema === "claro") return "oscuro";
   if (tema === "oscuro") return "analogico";
-  return "claro";
+  return "opencode";
 }
 
-/** Tema guardado en localStorage; default `analogico` si falta o es inválido. */
+/** Tema guardado en localStorage; default `opencode` si falta o es inválido. */
 export function temaGuardado(): TemaApp {
   try {
     const valor = localStorage.getItem(CLAVE_TEMA);

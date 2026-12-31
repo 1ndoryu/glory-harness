@@ -1,11 +1,17 @@
-/* Tokens del front nuevo (24CA-1 F3a): identidad WANDORI-OS (Macintosh 1-Bit).
-   Única fuente de color, tipografía y medidas. Tres temas con [data-tema] en
-   <html>: :root = claro, [data-tema='oscuro'] y [data-tema='analogico'].
-   Rasgos de los 3 temas: bordes de 1px, sin esquinas redondeadas (--radio-* = 0)
-   y un único acento (#f97316). Todo texto pasa AA (≥ 4.5) sobre su fondo:
+/* Tokens del front nuevo (24CA-1 F3a + 24CA-2): identidad WANDORI-OS (Macintosh
+   1-Bit) y tema `opencode` copiado de su tema por defecto `oc-2` (paridad
+   visual). Única fuente de color, tipografía y medidas. Cuatro temas con
+   [data-tema] en <html>: :root = claro, [data-tema='oscuro'],
+   [data-tema='analogico'] y [data-tema='opencode'].
+   Rasgos de los 3 temas WANDORI-OS: bordes de 1px, sin esquinas redondeadas
+   (--radio-* = 0) y un único acento (#f97316). El tema `opencode` copia oc-2:
+   claro por defecto y oscuro con prefers-color-scheme (como su esquema
+   `system`), radios y fuentes de opencode (Inter y JetBrainsMono Nerd Font
+   Mono) y su azul de acento. Todo texto pasa AA (≥ 4.5) sobre su fondo:
    --color-acento-texto para tinta de acento, --color-sobre-* para texto sobre
-   relleno de acento o peligro. Las fuentes viven en public/fonts/ (Dosage Grotesk
-   con permiso expreso del autor; MEK Sans y Departure Mono con su licencia). */
+   relleno de acento o peligro. Las fuentes viven en public/fonts/ (Dosage
+   Grotesk con permiso expreso del autor; MEK Sans y Departure Mono con su
+   licencia; Inter y JetBrains Mono, SIL OFL 1.1, copiadas de opencode). */
 
 @font-face {
   /* sentinela-ok(css-valor-hardcoded): @font-face exige el nombre literal de la familia; el uso va por --fuente-ui. */
@@ -29,6 +35,24 @@
   /* sentinela-ok(css-valor-hardcoded): @font-face exige el nombre literal de la familia; el uso va por --fuente-mono. */
   font-family: 'Departure Mono';
   src: url('/fonts/DepartureMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  /* sentinela-ok(css-valor-hardcoded): @font-face exige el nombre literal de la familia; el uso va por --fuente-ui del tema opencode. */
+  font-family: 'Inter';
+  src: url('/fonts/Inter.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  /* sentinela-ok(css-valor-hardcoded): @font-face exige el nombre literal de la familia; el uso va por --fuente-mono del tema opencode. */
+  font-family: 'JetBrainsMono Nerd Font Mono';
+  src: url('/fonts/JetBrainsMonoNerdFontMono-Regular.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -59,9 +83,10 @@
   --color-sobre-peligro: var(--color-superficie);
   --color-ok: #2e6b34;
   --color-ok-suave: rgba(46, 107, 52, 0.12);
-  --color-aviso: #8a5300;
+  /* aviso y peligro oscurecidos en V89 para pasar AA sobre su fondo suave (4.89 y 5.30). */
+  --color-aviso: #744600;
   --color-aviso-suave: rgba(138, 83, 0, 0.14);
-  --color-peligro: #a3261b;
+  --color-peligro: #8f2117;
   --color-peligro-suave: rgba(163, 38, 27, 0.12);
   --color-velo: rgba(0, 0, 0, 0.35);
 
@@ -147,9 +172,92 @@
   --color-acento-suave: rgba(249, 115, 22, 0.14);
   --color-ok: #3a6230;
   --color-ok-suave: rgba(58, 98, 48, 0.14);
-  --color-aviso: #805200;
+  /* aviso y peligro oscurecidos en V89 para pasar AA sobre su fondo suave (5.24 y 5.65). */
+  --color-aviso: #744600;
   --color-aviso-suave: rgba(128, 82, 0, 0.14);
-  --color-peligro: #a8322a;
+  --color-peligro: #8f2117;
   --color-peligro-suave: rgba(168, 50, 42, 0.14);
   --color-velo: rgba(28, 27, 24, 0.35);
+}
+
+/* opencode (24CA-2): copia del tema por defecto de opencode `oc-2`
+   (packages/ui/src/theme/themes/oc-2.json) en sus tokens v2. Claro por defecto
+   y oscuro con prefers-color-scheme, como su esquema `system`: bg-base
+   #ffffff/#161616 en todas las zonas, layer-01 para superficies altas, texto
+   grey-1100/grey-100, bordes alpha 0.10, acento azul blue-600 y radios/fuentes
+   de opencode (--texto-*: 12/13/14/16/20, --radio-*: 4/6/8/pill). */
+[data-tema='opencode'] {
+  color-scheme: light dark;
+  /* sentinela-ok(css-token-duplicado): oc-2 claro da #ffffff a bg-base (--color-fondo) y al texto sobre acento (--color-sobre-acento). */
+  --color-fondo: #ffffff;
+  --color-superficie: var(--color-fondo);
+  /* sentinela-ok(css-token-duplicado): en oc-2 grey-100 (#fafafa) es bg-layer-01 y también text-base del modo oscuro. */
+  --color-superficie-alta: #fafafa;
+  --color-superficie-activa: #f2f2f2;
+  --color-codigo: #f3f3f3;
+  --color-texto: #161616;
+  --color-borde: rgba(0, 0, 0, 0.1);
+  --color-texto-suave: #5c5c5c;
+  /* text-faint de oc-2 (#808080) no llega a AA sobre blanco: se usa su text-base heredado #6F6F6F (5.03). */
+  --color-texto-tenue: #6f6f6f;
+  --color-borde-suave: rgba(0, 0, 0, 0.08);
+  /* sentinela-ok(css-token-duplicado): en oc-2 claro bg-accent y text-accent son el mismo blue-600 (#3b5cf6). */
+  --color-acento: #3b5cf6;
+  --color-acento-fuerte: #3250df;
+  --color-acento-texto: #3b5cf6;
+  --color-acento-suave: #ecf1fe;
+  --color-sobre-acento: #ffffff;
+  --color-sobre-peligro: var(--color-superficie);
+  --color-ok: #198b43;
+  --color-ok-suave: #e7f9ea;
+  /* yellow-800 de oc-2 no pasa AA sobre yellow-100: se usa yellow-1100 (#68552b). */
+  --color-aviso: #68552b;
+  --color-aviso-suave: #fefaec;
+  --color-peligro: #b82d35;
+  --color-peligro-suave: #fceceb;
+  --color-velo: rgba(0, 0, 0, 0.4);
+  --fuente-ui: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --fuente-mono: 'JetBrainsMono Nerd Font Mono', ui-monospace, monospace;
+  --texto-xs: 12px;
+  --texto-sm: 13px;
+  --texto-md: 14px;
+  --texto-lg: 16px;
+  --texto-xl: 20px;
+  --radio-sm: 4px;
+  --radio-md: 6px;
+  --radio-lg: 8px;
+  --radio-redondo: 9999px;
+  --sombra-paleta: 0 16px 32px 0 rgba(0, 0, 0, 0.04), 0 8px 16px 0 rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-tema='opencode'] {
+    color-scheme: dark;
+    /* sentinela-ok(css-token-duplicado): en oc-2 oscuro grey-1100 (#161616) es bg-base y también text-base del modo claro. */
+    --color-fondo: #161616;
+    --color-superficie: var(--color-fondo);
+    --color-superficie-alta: #242424;
+    --color-superficie-activa: #2e2e2e;
+    --color-codigo: #232323;
+    --color-texto: #fafafa;
+    --color-borde: rgba(255, 255, 255, 0.1);
+    --color-texto-suave: #aeaeae;
+    /* text-faint de oc-2 (#808080) no llega a AA sobre layer-01/02: se sube a #9a9a9a. */
+    --color-texto-tenue: #9a9a9a;
+    --color-borde-suave: rgba(255, 255, 255, 0.08);
+    --color-acento: #3b5cf6;
+    --color-acento-fuerte: #3250df;
+    --color-acento-texto: #a2bcff;
+    --color-acento-suave: #1b2852;
+    --color-sobre-acento: #ffffff;
+    --color-sobre-peligro: var(--color-superficie);
+    --color-ok: #6bd586;
+    --color-ok-suave: #14361d;
+    --color-aviso: #f2cf76;
+    --color-aviso-suave: #4b4025;
+    --color-peligro: #f17471;
+    --color-peligro-suave: #461516;
+    --color-velo: rgba(0, 0, 0, 0.6);
+    --sombra-paleta: 0 16px 32px 0 rgba(0, 0, 0, 0.3), 0 8px 16px 0 rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 -0.5px 0 0 rgba(255, 255, 255, 0.06);
+  }
 }
