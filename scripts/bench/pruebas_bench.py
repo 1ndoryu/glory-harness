@@ -110,6 +110,11 @@ class InterpretarHarnessJson(unittest.TestCase):
         self.assertIn("OPENCODE_GO_API_KEY", ref["entorno"])
         self.assertIn("1.19.6", ref["nota"])
 
+    def test_referencia_opencode_iguala_el_nivel_de_razonamiento(self):
+        programa = bench_v1.REFERENCIAS["opencode"]["programa"]
+        self.assertIn("--variant", programa)
+        self.assertEqual(programa[programa.index("--variant") + 1], "{razonamiento}")
+
 
 class RatioCache(unittest.TestCase):
     def test_sin_prompt_es_cero(self):

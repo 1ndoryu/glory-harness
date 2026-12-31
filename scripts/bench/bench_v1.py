@@ -64,14 +64,15 @@ REFERENCIAS = {
     },
     "opencode": {
         "programa": [OPENCODE_BIN, "run", "--pure", "--auto", "--format", "json",
-                     "--dir", "{dir}", "-m", "opencode-go/{modelo}", "{prompt}"],
+                     "--dir", "{dir}", "-m", "opencode-go/{modelo}",
+                     "--variant", "{razonamiento}", "{prompt}"],
         "formato": "opencode-json",
         "entorno": {"OPENCODE_GO_API_KEY": "{OPENCODE_GO_API_KEY}",
                     "OPENCODE_CONFIG": str(RAIZ / "adaptadores" / "opencode-go.json"),
                     "XDG_DATA_HOME": "{dir}/.xdg-data",
                     "XDG_STATE_HOME": "{dir}/.xdg-state",
                     "XDG_CACHE_HOME": "{dir}/.xdg-cache"},
-        "nota": "CLI real opencode 1.19.6 (OPENCODE_BIN) con proveedor opencode-go (mismo modelo hy4-flash que bench-v2); config versionada adaptadores/opencode-go.json. La medición histórica de bench-v1 (2026-12-25) usó el proveedor sybil",
+        "nota": "CLI real opencode 1.19.6 (OPENCODE_BIN) con proveedor opencode-go (mismo modelo hy4-flash que bench-v2); config versionada adaptadores/opencode-go.json; --variant {razonamiento} iguala el nivel de razonamiento con el harness (V87). La medición histórica de bench-v1 (2026-12-25) usó el proveedor sybil",
     },
     "harness-opencode-go": {
         "programa": ["{bin}", "run", "--provider", "opencode-go", "--modelo", "{modelo}",
