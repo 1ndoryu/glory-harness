@@ -81,16 +81,16 @@ impl AgentTool for ToolContentSearch {
         "content_search"
     }
     fn descripcion(&self) -> &'static str {
-        "Busca texto o regex en el contenido de los archivos del workspace y devuelve `ruta:linea:contenido` (máx 50 coincidencias). Para buscar nombres de archivo usa file_search."
+        "Busca texto o regex en archivos del workspace: `ruta:linea:contenido` (máx 50). Para nombres de archivo usa file_search."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "patron": {"type": "string", "description": "Texto o regex a buscar (ej. TODO|FIXME)"},
-                "glob": {"type": "string", "description": "Filtro de nombre: *.rs o prefijo*"},
-                "limite": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Máx. coincidencias (defecto 20)"},
-                "solo_archivos": {"type": "boolean", "description": "true → solo rutas con coincidencia"}
+                "patron": {"type": "string", "description": "Texto o regex"},
+                "glob": {"type": "string", "description": "Filtro de nombre (*.rs, prefijo*)"},
+                "limite": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Máx. coincidencias (20)"},
+                "solo_archivos": {"type": "boolean", "description": "true → solo rutas"}
             },
             "required": ["patron"]
         })

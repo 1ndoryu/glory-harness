@@ -297,6 +297,13 @@ mod tests {
     /// agnósticas de memoria/web las añade `nuevo`), LLM sin claves (no se
     /// llama) y persistencia en memoria.
     fn runtime_de_prueba(modo: &str) -> super::AgentRuntime {
+        runtime_de_prueba_con(super::construccion::TurnoConfig {
+            modo: modo.into(),
+            ..super::construccion::TurnoConfig::default()
+        })
+    }
+
+    fn runtime_de_prueba_con(config: super::construccion::TurnoConfig) -> super::AgentRuntime {
         use crate::llm::{LlavesProveedor, LlmProviderService};
         use crate::nucleo::memoria::soporte::TiendaPrueba;
         use crate::tool::AgentToolRegistry;
@@ -314,11 +321,23 @@ mod tests {
                 programador_tareas: None,
                 navegador: None,
             },
-            super::construccion::TurnoConfig {
-                modo: modo.into(),
-                ..super::construccion::TurnoConfig::default()
-            },
+            config,
         )
+    }
+
+    /// [V86] `permitir_preguntas=false` (run efímero) saca `ask_user` del
+    /// schema; con `true` (chat/TUI/escritorio) sigue visible.
+    #[test]
+    fn v86_permitir_preguntas_filtra_ask_user_del_schema() {
+        let con = runtime_de_prueba("autonomo");
+        assert!(con.ids_de_tools_visibles().contains(&"ask_user"));
+        let sin = runtime_de_prueba_con(super::construccion::TurnoConfig {
+            permitir_preguntas: false,
+            ..super::construccion::TurnoConfig::default()
+        });
+        let ids = sin.ids_de_tools_visibles();
+        assert!(!ids.contains(&"ask_user"), "ask_user visible: {ids:?}");
+        assert!(ids.contains(&"todo"), "todo debe seguir visible: {ids:?}");
     }
 
     #[test]

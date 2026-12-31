@@ -433,15 +433,15 @@ impl AgentTool for ToolRepoMap {
         "repo_map"
     }
     fn descripcion(&self) -> &'static str {
-        "Mapa de símbolos del workspace (funciones, structs, clases) por relevancia: `ruta:linea:tipo nombre`. Úsalo para orientarte en código desconocido antes de leer archivos."
+        "Mapa de símbolos por relevancia (`ruta:linea:tipo nombre`); oriéntate antes de leer archivos."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "consulta": {"type": "string", "description": "Texto para ordenar por relevancia"},
-                "ruta": {"type": "string", "description": "Subdirectorio del workspace"},
-                "limite": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Máx. símbolos (defecto 80)"}
+                "consulta": {"type": "string", "description": "Texto para ordenar"},
+                "ruta": {"type": "string", "description": "Subdirectorio"},
+                "limite": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Máx. símbolos (80)"}
             },
             "required": []
         })

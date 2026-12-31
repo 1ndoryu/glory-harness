@@ -72,14 +72,14 @@ impl AgentTool for ToolWebFetch {
         "web_fetch"
     }
     fn descripcion(&self) -> &'static str {
-        "Descarga una URL y devuelve su texto legible (título + texto, ~20 KB por defecto)."
+        "Descarga una URL y devuelve su texto legible (~20 KB)."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
                 "url": {"type": "string", "description": "URL absoluta"},
-                "limite_bytes": {"type": "integer", "description": "Tope de bytes devueltos (defecto 20000)"}
+                "limite_bytes": {"type": "integer", "description": "Tope de bytes (20000)"}
             },
             "required": ["url"]
         })

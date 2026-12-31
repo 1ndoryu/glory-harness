@@ -86,3 +86,24 @@ fn sentinela_se_carga_del_workspace_y_por_defecto_esta_apagada() {
     assert!(config.sentinela.pre_done);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn v86_permitir_preguntas_sigue_al_perfil_durable() {
+    use crate::comandos::run::construir_harness_con_impl;
+    use glory_harness_core::ports::AmbitoMemoria;
+    use glory_harness_core::tool::AgentToolRegistry;
+
+    let durable = harness_con(None, None);
+    assert!(durable.config.permitir_preguntas);
+    let efimero = construir_harness_con_impl(
+        &OpcionesRun::default(),
+        Arc::new(crate::persistencia::PersistenciaMemoria::nuevo()),
+        Arc::new(crate::persistencia::ProgramadorMemoria::nuevo()),
+        Uuid::new_v4(),
+        AmbitoMemoria::Global,
+        AgentToolRegistry::new(),
+        false,
+    );
+    assert!(!efimero.config.permitir_preguntas);
+    assert!(!efimero.runtime.turno_config.permitir_preguntas);
+}

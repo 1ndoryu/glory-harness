@@ -378,11 +378,11 @@ fn schema_todo() -> Value {
             "accion": {
                 "type": "string",
                 "enum": ["crear", "actualizar", "en_curso", "completar", "bloquear", "desbloquear"],
-                "description": "Operación del plan"
+                "description": "Acción"
             },
             "texto": {
                 "type": "string",
-                "description": "Texto del paso (crear/actualizar)"
+                "description": "Paso (crear/actualizar)"
             },
             "id": {
                 "type": "integer",
@@ -390,7 +390,7 @@ fn schema_todo() -> Value {
             },
             "motivo": {
                 "type": "string",
-                "description": "Causa concreta del bloqueo (bloquear)"
+                "description": "Motivo del bloqueo"
             }
         },
         "required": ["accion"]
@@ -405,7 +405,7 @@ impl AgentTool for ToolTodo {
         "todo"
     }
     fn descripcion(&self) -> &'static str {
-        "Plan visible de la tarea actual (lista de pasos): crea el plan en tareas de 2+ pasos, marca `en_curso` un solo paso y `completar` al terminarlo. `bloquear` exige un motivo concreto."
+        "Plan visible de pasos: úsalo en tareas de 2+ pasos, marca `en_curso` uno solo y `completar` al terminarlo. `bloquear` exige motivo concreto."
     }
     fn schema(&self) -> Value {
         schema_todo()

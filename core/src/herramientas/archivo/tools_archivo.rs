@@ -78,15 +78,15 @@ impl AgentTool for ToolFileRead {
         "file_read"
     }
     fn descripcion(&self) -> &'static str {
-        "Lee un archivo del workspace con líneas numeradas (`N| texto`). Sin rango lo lee completo (máx 1 MB); con `offset_linea` y `limite_lineas` lee una ventana (máx 400 líneas). Úsala antes de editar o citar código."
+        "Lee un archivo con líneas numeradas (`N| texto`); sin rango lo lee completo (máx 1 MB), con `offset_linea` y `limite_lineas` una ventana (máx 400 líneas). Léelo antes de editar."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
                 "ruta": {"type": "string", "description": "Ruta relativa al workspace"},
-                "offset_linea": {"type": "integer", "minimum": 1, "description": "Primera línea (1-based); va con limite_lineas"},
-                "limite_lineas": {"type": "integer", "minimum": 1, "maximum": 400, "description": "Líneas de la ventana (1-400); va con offset_linea"}
+                "offset_linea": {"type": "integer", "minimum": 1, "description": "Línea inicial (1-based)"},
+                "limite_lineas": {"type": "integer", "minimum": 1, "maximum": 400, "description": "Líneas de la ventana (1-400)"}
             },
             "required": ["ruta"]
         })
@@ -165,7 +165,7 @@ impl AgentTool for ToolFileWrite {
             "type": "object",
             "properties": {
                 "ruta": {"type": "string", "description": "Ruta relativa al workspace"},
-                "contenido": {"type": "string", "description": "Contenido completo del archivo"}
+                "contenido": {"type": "string", "description": "Contenido completo"}
             },
             "required": ["ruta", "contenido"]
         })
@@ -225,7 +225,7 @@ impl AgentTool for ToolFilePatch {
         "file_patch"
     }
     fn descripcion(&self) -> &'static str {
-        "Reemplaza en un archivo un fragmento EXACTO y ÚNICO (`buscar` → `reemplazar`). Si `buscar` aparece 0 o varias veces falla: amplía el fragmento o usa file_write."
+        "Reemplaza un fragmento EXACTO y ÚNICO (`buscar` → `reemplazar`); si aparece 0 o varias veces falla: amplía o usa file_write."
     }
     fn efecto(&self) -> bool {
         true
@@ -235,8 +235,8 @@ impl AgentTool for ToolFilePatch {
             "type": "object",
             "properties": {
                 "ruta": {"type": "string", "description": "Ruta relativa al workspace"},
-                "buscar": {"type": "string", "description": "Texto exacto y único a reemplazar (con su indentación)"},
-                "reemplazar": {"type": "string", "description": "Texto nuevo que sustituye a buscar"}
+                "buscar": {"type": "string", "description": "Texto exacto y único (con indentación)"},
+                "reemplazar": {"type": "string", "description": "Texto nuevo"}
             },
             "required": ["ruta", "buscar", "reemplazar"]
         })
@@ -307,13 +307,13 @@ impl AgentTool for ToolFileSearch {
         "file_search"
     }
     fn descripcion(&self) -> &'static str {
-        "Busca archivos por nombre o patrón en el workspace y devuelve rutas relativas (máx 50). Patrón: subcadena (`main`), `*.rs` o `main*`; ignora node_modules, target, .git y dist."
+        "Busca archivos por nombre o patrón: rutas relativas (máx 50); subcadena (`main`), `*.rs` o `main*`; ignora node_modules, target, .git y dist."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "patron": {"type": "string", "description": "Subcadena o patrón del nombre (ej. main, *.rs)"}
+                "patron": {"type": "string", "description": "Subcadena o patrón (ej. main, *.rs)"}
             },
             "required": ["patron"]
         })

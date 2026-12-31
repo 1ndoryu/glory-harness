@@ -173,14 +173,14 @@ impl AgentTool for ToolComando {
         "comando"
     }
     fn descripcion(&self) -> &'static str {
-        "Ejecuta un comando del sistema en el workspace (tests, build, git, scripts) con timeout de 120 s; devuelve el código de salida y la salida. Con `fondo=true` lo lanza en segundo plano y devuelve un id."
+        "Ejecuta un comando en el workspace (tests, build, git…) con timeout de 120 s; devuelve código y salida. `fondo=true` → segundo plano (id)."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "comando": {"type": "string", "description": "Comando a ejecutar"},
-                "fondo": {"type": "boolean", "description": "true → segundo plano (devuelve id para comando_status)"}
+                "comando": {"type": "string", "description": "Comando"},
+                "fondo": {"type": "boolean", "description": "true → segundo plano (devuelve id)"}
             },
             "required": ["comando"]
         })
@@ -279,13 +279,13 @@ impl AgentTool for ToolComandoStatus {
         "comando_status"
     }
     fn descripcion(&self) -> &'static str {
-        "Consulta una tarea de fondo lanzada con `comando` (fondo=true): estado o código de salida y salida capturada."
+        "Estado o salida de una tarea de fondo (`comando` fondo=true)."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "id": {"type": "string", "description": "Id de la tarea de fondo (devuelto por comando)"}
+                "id": {"type": "string", "description": "Id de la tarea de fondo"}
             },
             "required": ["id"]
         })
@@ -319,13 +319,13 @@ impl AgentTool for ToolComandoMatar {
         "comando_matar"
     }
     fn descripcion(&self) -> &'static str {
-        "Termina una tarea de fondo lanzada con `comando` (fondo=true)."
+        "Termina una tarea de fondo (`comando` fondo=true)."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "id": {"type": "string", "description": "Id de la tarea de fondo a terminar"}
+                "id": {"type": "string", "description": "Id de la tarea de fondo"}
             },
             "required": ["id"]
         })
@@ -361,7 +361,7 @@ impl AgentTool for ToolComandoLista {
         "comando_lista"
     }
     fn descripcion(&self) -> &'static str {
-        "Lista las tareas de fondo del comando (vivas y recientes)."
+        "Lista tareas de fondo (vivas y recientes)."
     }
     fn schema(&self) -> Value {
         json!({

@@ -368,6 +368,9 @@ pub fn construir_harness_con_impl(
      * (el único consumidor que inyecta el puerto `navegador`). */
     config.tools_producto = tools_producto;
     config.ui_escritorio = opciones.navegador.is_some();
+    /* [V86] El `run` efímero (sin BD durable) es one-shot: nadie responde una
+     * pregunta, así que `ask_user` no viaja en el schema (~128 tok/llamada). */
+    config.permitir_preguntas = tools_producto;
     aplicar_opciones_al_config(&mut config, opciones);
 
     /* [Bloque 3, F3] Skills del workspace (carpeta `.glory/skills`, archivos

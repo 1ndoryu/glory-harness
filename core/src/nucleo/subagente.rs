@@ -246,7 +246,7 @@ impl AgentTool for ToolTask {
     }
 
     fn descripcion(&self) -> &'static str {
-        "Delega una tarea acotada a un subagente (explorar, planificar, revisar o redactar) y devuelve un resumen. Úsala para trabajo independiente que no necesita tu contexto."
+        "Delega una tarea acotada a un subagente (explorar, planificar, revisar o redactar) y devuelve un resumen. Para trabajo independiente sin tu contexto."
     }
 
     fn schema(&self) -> Value {
@@ -257,10 +257,10 @@ impl AgentTool for ToolTask {
         json!({
             "type": "object",
             "properties": {
-                "agente": {"type": "string", "enum": ["explorar", "planificar", "revisar", "redactar"], "description": "Rol: explorar (sin modificar), planificar, revisar o redactar (edita archivos)"},
-                "objetivo": {"type": "string", "description": "Tarea concreta y acotada"},
-                "contexto": {"type": "string", "description": "Contexto mínimo que el subagente no tiene"},
-                "max_pasos": {"type": "integer", "minimum": 1, "maximum": 16, "description": "Tope de pasos del subagente (1-16)"}
+                "agente": {"type": "string", "enum": ["explorar", "planificar", "revisar", "redactar"], "description": "explorar (solo lectura), planificar, revisar o redactar (edita)"},
+                "objetivo": {"type": "string", "description": "Tarea concreta"},
+                "contexto": {"type": "string", "description": "Contexto mínimo necesario"},
+                "max_pasos": {"type": "integer", "minimum": 1, "maximum": 16, "description": "Pasos máximos (1-16)"}
             },
             "required": ["agente", "objetivo"]
         })

@@ -239,20 +239,13 @@ impl AgentRuntime {
         let actuales = std::mem::take(&mut estado.mensajes);
         estado.mensajes = self.preparar_contexto_iteracion(actuales, tx).await?;
 
-        let mut ids = self.registry.ids();
-        if !self.turno_config.permitir_busqueda_web {
-            ids.retain(|id| *id != "web_search");
-        }
-        if !self.turno_config.permitir_recordatorios {
-            ids.retain(|id| *id != "crear_recordatorio");
-        }
-        let ids_ref: Vec<&str> = ids;
+        let ids = self.ids_de_tools_visibles();
         /* [318A-15 F3] `schemas_openai` aplica el deny silencioso (override de
          * la conversación o modo meta): la tool denegada no aparece en el
          * schema del modelo. */
         let schemas = self
             .registry
-            .schemas_openai(Some(&ids_ref), &self.modo_efectivo());
+            .schemas_openai(Some(&ids), &self.modo_efectivo());
         /* [318A-7] Desglose de contexto: emitir el desglose de la ventana
          * (system, tools, mensajes, resultados, reserva de salida) para que el
          * front muestre la barra de uso con secciones. */

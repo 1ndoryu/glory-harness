@@ -40,6 +40,9 @@ pub struct TurnoConfig {
     pub incluir_habitos_pausados: bool,
     pub permitir_busqueda_web: bool,
     pub permitir_recordatorios: bool,
+    /// [V86] `ask_user` visible en el schema. `false` en el `run` efímero
+    /// (one-shot sin usuario que responda): su schema no viaja ni cuesta tokens.
+    pub permitir_preguntas: bool,
     pub prompt_sistema: String,
     pub incluir_memoria: bool,
     pub incluir_skills: bool,
@@ -96,6 +99,7 @@ impl Default for TurnoConfig {
             incluir_habitos_pausados: false,
             permitir_busqueda_web: true,
             permitir_recordatorios: true,
+            permitir_preguntas: true,
             prompt_sistema: String::new(),
             incluir_memoria: true,
             incluir_skills: true,
@@ -153,6 +157,23 @@ pub struct PuertosHarness {
 }
 
 impl AgentRuntime {
+    /// [V86] Ids de tools que ve el modelo en el turno tras aplicar los
+    /// permisos de la configuración: búsqueda web, recordatorios y preguntas
+    /// al usuario. Una tool filtrada no viaja en el schema (ahorra tokens).
+    pub(crate) fn ids_de_tools_visibles(&self) -> Vec<&str> {
+        let mut ids = self.registry.ids();
+        if !self.turno_config.permitir_busqueda_web {
+            ids.retain(|id| *id != "web_search");
+        }
+        if !self.turno_config.permitir_recordatorios {
+            ids.retain(|id| *id != "crear_recordatorio");
+        }
+        if !self.turno_config.permitir_preguntas {
+            ids.retain(|id| *id != "ask_user");
+        }
+        ids
+    }
+
     /// Construye el runtime con los puertos del consumidor. El `registry`
     /// puede traer ya las tools de dominio; aquí se añaden las agnósticas
     /// (web_* solo con su puerto; file_* solo con sandbox local; memoria,
