@@ -5,6 +5,7 @@ import "./estilos/tokens.css";
 import "./estilos/base.css";
 import "./estilos/chat.css";
 import "./estilos/panel.css";
+import "./estilos/opencode.css";
 
 aplicarTema(temaGuardado());
 

@@ -185,7 +185,7 @@
    y oscuro con prefers-color-scheme, como su esquema `system`: bg-base
    #ffffff/#161616 en todas las zonas, layer-01 para superficies altas, texto
    grey-1100/grey-100, bordes alpha 0.10, acento azul blue-600 y radios/fuentes
-   de opencode (--texto-*: 12/13/14/16/20, --radio-*: 4/6/8/pill). */
+   de opencode (--texto-*: 12/13/14/16/20, --radio-*: 4/6/8/10/12/pill). */
 [data-tema='opencode'] {
   color-scheme: light dark;
   /* sentinela-ok(css-token-duplicado): oc-2 claro da #ffffff a bg-base (--color-fondo) y al texto sobre acento (--color-sobre-acento). */
@@ -227,7 +227,13 @@
   --radio-md: 6px;
   --radio-lg: 8px;
   --radio-redondo: 9999px;
+  /* Radios propios de los componentes de opencode: burbuja de usuario 10px y rounded-xl (composer y dock) 12px. */
+  --radio-burbuja: 10px;
+  /* sentinela-ok(css-token-duplicado): --radio-xl coincide con --texto-xs (12px); son escalas independientes (radio y tipografía). */
+  --radio-xl: 12px;
   --sombra-paleta: 0 16px 32px 0 rgba(0, 0, 0, 0.04), 0 8px 16px 0 rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  /* v2-elevation-raised de opencode: sombra del dock de permiso (opencode.css). */
+  --sombra-elevada: 0 2px 4px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -258,6 +264,7 @@
     --color-peligro: #f17471;
     --color-peligro-suave: #461516;
     --color-velo: rgba(0, 0, 0, 0.6);
+    --sombra-elevada: 0 2px 4px 0 rgba(0, 0, 0, 0.3), 0 1px 2px 0 rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 -0.5px 0 0 rgba(255, 255, 255, 0.06);
     --sombra-paleta: 0 16px 32px 0 rgba(0, 0, 0, 0.3), 0 8px 16px 0 rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 -0.5px 0 0 rgba(255, 255, 255, 0.06);
   }
 }

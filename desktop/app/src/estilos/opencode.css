@@ -1,0 +1,109 @@
+/* Paridad visual con opencode (24CA-2 F3b): burbuja de usuario, fila de tool
+   sin tarjeta, composer flotante y dock de permiso. Todo va bajo
+   [data-tema='opencode'] para dejar intactos los temas WANDORI-OS; los valores
+   salen del CSS de opencode (message-part.css, basic-tool-v2.css,
+   tool-error-card-v2.css, prompt-input/index.tsx y dock-surface.css). */
+
+/* Mensajes: el usuario va en burbuja bg-layer-02 sin borde (radio 10px,
+   padding 8x12, ancho máximo min(82%, 64ch), peso 440); el agente es texto
+   plano sobre bg-base, sin tarjeta, con separación de 12px entre piezas. */
+
+[data-tema='opencode'] .mensaje[data-rol="usuario"] {
+  max-width: min(82%, 64ch);
+  padding: var(--espacio-sm) var(--espacio-md);
+  border: none;
+  border-radius: var(--radio-burbuja);
+  background: var(--color-superficie-activa);
+}
+
+[data-tema='opencode'] .mensaje[data-rol="usuario"] .mensaje-texto {
+  font-weight: 440;
+  line-height: 1.5;
+}
+
+[data-tema='opencode'] .mensaje[data-rol="agente"] {
+  gap: var(--espacio-md);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Tools: fila plana como basic-tool-v2 (sin tarjeta; título 13px Inter en
+   tinta base con peso 440 y resumen muted); solo el fallo conserva la barra
+   roja de 2px de tool-error-card-v2. */
+
+[data-tema='opencode'] .tarjeta-tool,
+[data-tema='opencode'] .tarjeta-tool[data-estado="iniciada"],
+[data-tema='opencode'] .tarjeta-tool[data-estado="ok"],
+[data-tema='opencode'] .tarjeta-tool[data-estado="aprobacion"] {
+  padding: var(--espacio-xs) 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-tema='opencode'] .tarjeta-tool[data-estado="fallo"] {
+  padding: var(--espacio-xs) 0 var(--espacio-xs) 10px;
+  border: none;
+  border-left: 2px solid var(--color-peligro);
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-tema='opencode'] .tarjeta-cabeza {
+  gap: var(--espacio-sm);
+  font-family: var(--fuente-ui);
+  font-size: var(--texto-sm);
+}
+
+[data-tema='opencode'] .tarjeta-estado {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+
+[data-tema='opencode'] .tarjeta-tool-nombre {
+  font-weight: 440;
+  color: var(--color-texto);
+}
+
+[data-tema='opencode'] .tarjeta-resumen {
+  color: var(--color-texto-suave);
+}
+
+/* Composer: caja de prompt-input de opencode (radio 12px, borde 0.5px, mínimo
+   96px, texto 13px/20px con padding 16/16/8) flotando sobre bg-base, sin la
+   línea superior del composer WANDORI. */
+
+[data-tema='opencode'] .composer {
+  border-top: none;
+  background: transparent;
+}
+
+[data-tema='opencode'] .composer .area-texto {
+  min-height: 96px;
+  padding: var(--espacio-lg) var(--espacio-lg) var(--espacio-sm);
+  border: 0.5px solid var(--color-borde);
+  border-radius: var(--radio-xl);
+  font-size: var(--texto-sm);
+  line-height: 20px;
+}
+
+/* Aprobación: dock de permiso de opencode (DockShell con elevation-raised,
+   radio 12px y surface-raised-stronger; el título va en tinta base 14px/500,
+   sin el amarillo de aviso de WANDORI). */
+
+[data-tema='opencode'] .aprobacion {
+  padding: var(--espacio-md);
+  border: none;
+  border-radius: var(--radio-xl);
+  background: var(--color-superficie-alta);
+  box-shadow: var(--sombra-elevada);
+}
+
+[data-tema='opencode'] .aprobacion-titulo {
+  font-size: var(--texto-md);
+  font-weight: 500;
+  color: var(--color-texto);
+}
