@@ -154,8 +154,8 @@ class PaginaBench(unittest.TestCase):
                       "json-unescape", "utf16-transcode", "System prompt", "Tool schema",
                       "bench-v1", "Confidence stepping", "Hill-climbable goals"):
             self.assertIn(texto, html)
-        self.assertIn("350 tok", html)
-        self.assertIn("1 667 tok", html)
+        self.assertIn("386 tok", html)
+        self.assertIn("1 684 tok", html)
         self.assertIn("+1.2801", html)
         self.assertIn("+0.2627", html)
         self.assertIn("+0.2644", html)
