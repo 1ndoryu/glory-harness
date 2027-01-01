@@ -1,4 +1,5 @@
 import type {
+  AjustesVista,
   AprobacionVista,
   AvisoVista,
   ArchivoLeido,
@@ -51,6 +52,10 @@ export interface EstadoApp {
   contexto: ContextoVista | null;
   /** [V99] Panel `/context` abierto sobre el composer. */
   contextoAbierto: boolean;
+  /** [V101] Agregado del panel Ajustes (`GET /ajustes`) y su visibilidad. */
+  ajustes: AjustesVista | null;
+  ajustesAbierto: boolean;
+  ajustesCargado: boolean;
   aviso: AvisoVista | null;
   uso: UsoTokens;
   ocupacion: number | null;
@@ -129,6 +134,9 @@ export function estadoInicial(): EstadoApp {
     cola: [],
     contexto: null,
     contextoAbierto: false,
+    ajustes: null,
+    ajustesAbierto: false,
+    ajustesCargado: false,
     aviso: null,
     uso: usoInicial(),
     ocupacion: null,

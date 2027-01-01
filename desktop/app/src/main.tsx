@@ -12,6 +12,7 @@ import "./estilos/complitud.css";
 import "./estilos/plan.css";
 import "./estilos/contexto.css";
 import "./estilos/panelDatos.css";
+import "./estilos/ajustes.css";
 
 aplicarTema(temaGuardado());
 

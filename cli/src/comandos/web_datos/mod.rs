@@ -4,6 +4,7 @@
 //! handlers para que comandos::web siga usando web_datos::X sin cambios.
 //! Helpers compartidos (sesion_y_comun, turno_en_curso, area_activa).
 
+mod ajustes;
 mod areas;
 mod compactar;
 mod configuracion;
@@ -16,6 +17,7 @@ mod plan;
 mod pruebas;
 mod rewind;
 
+pub(crate) use ajustes::{guardar_ajustes, leer_ajustes};
 pub(crate) use areas::{
     archivar_conversaciones_proyecto, cambiar_workspace_ep, crear_workspace,
     eliminar_conversaciones_proyecto, eliminar_workspace, leer_workspace, listar_workspaces,

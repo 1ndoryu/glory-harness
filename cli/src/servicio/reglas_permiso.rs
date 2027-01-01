@@ -40,6 +40,27 @@ pub(crate) fn guardar_regla(
         .map_err(|e| e.to_string())
 }
 
+/// [V101] Quita la regla guardada con esa categoría y patrón exactos;
+/// devuelve si existía. El runtime vigente la conserva hasta reconstruirse:
+/// el llamador que quiera efecto inmediato reconfigura después.
+pub(crate) fn quitar_regla(
+    persistencia: &PersistenciaSqlite,
+    categoria: &str,
+    patron: &str,
+) -> Result<bool, String> {
+    let mut reglas = leer_reglas(persistencia);
+    let antes = reglas.len();
+    reglas.retain(|r| !(r.categoria == categoria && r.patron == patron));
+    if reglas.len() == antes {
+        return Ok(false);
+    }
+    let texto = serde_json::to_string(&reglas).map_err(|e| e.to_string())?;
+    persistencia
+        .config_guardar(CLAVE_REGLAS, &texto)
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 /// Reaplica al registro del runtime las reglas guardadas por el usuario.
 pub(crate) fn aplicar_reglas_persistidas(
     persistencia: &PersistenciaSqlite,
@@ -64,6 +85,19 @@ mod tests {
         let leidas = leer_reglas(&p);
         assert_eq!(leidas.len(), 1);
         assert_eq!(leidas[0], regla);
+    }
+
+    #[test]
+    fn quitar_regla_elimina_solo_la_coincidente() {
+        let p = PersistenciaSqlite::en_memoria().expect("BD en memoria");
+        let una = ReglaPermiso::nueva("comando:seguro", "**", Permiso::Allow);
+        let otra = ReglaPermiso::nueva("archivo:lectura", "docs/**", Permiso::Allow);
+        guardar_regla(&p, una.clone()).expect("guardar");
+        guardar_regla(&p, otra.clone()).expect("guardar");
+        assert!(quitar_regla(&p, "comando:seguro", "**").expect("quitar"));
+        assert!(!quitar_regla(&p, "comando:seguro", "**").expect("repetida"));
+        let leidas = leer_reglas(&p);
+        assert_eq!(leidas, vec![otra]);
     }
 
     #[test]

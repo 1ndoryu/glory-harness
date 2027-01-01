@@ -19,6 +19,7 @@ import {
   type OrdenSesiones,
   type PreferenciasOrden,
 } from "./ordenSesiones";
+import { accionesAjustes } from "./ajustes";
 import { accionesCola, siguienteDeCola } from "./cola";
 import { accionesContexto } from "./contexto";
 import { aplicarEvento } from "./eventos";
@@ -48,6 +49,9 @@ function limpiarTurno(): void {
   setEstado("cola", []);
   setEstado("contexto", null);
   setEstado("contextoAbierto", false);
+  setEstado("ajustes", null);
+  setEstado("ajustesAbierto", false);
+  setEstado("ajustesCargado", false);
   setEstado("tareas", []);
   setEstado("consolas", []);
   setEstado("consolaActivaId", null);
@@ -412,6 +416,7 @@ export const acciones = {
   nuevaSesion,
   ...accionesCola,
   ...accionesContexto,
+  ...accionesAjustes,
   ...accionesPanel,
   exportarSesion: exportarSesionActual,
   responder,

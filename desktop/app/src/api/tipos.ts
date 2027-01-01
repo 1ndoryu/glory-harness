@@ -373,3 +373,70 @@ export interface MetaVista {
   herramientas: TelemetriaTool[];
   hallazgosSentinela: number;
 }
+
+/** [V101] Regla de comando de `[sentinela]` (glory-harness.toml). */
+export interface ReglaSentinelaVista {
+  binario: string;
+  motivo: string;
+  sugerencia: string;
+}
+
+/** [V101] Estado vigente de `[sentinela]` en la sesión. */
+export interface SentinelaVista {
+  habilitada: boolean;
+  bloquear_comandos: boolean;
+  analizar_escrituras: boolean;
+  pre_done: boolean;
+  max_tokens: number;
+  bloquear_git_destructivo: boolean;
+  bloquear_borrado_raiz: boolean;
+  bloquear_pipas_shell: boolean;
+  reglas: ReglaSentinelaVista[];
+}
+
+/** [V101] Regla de permiso persistida (`permisos.reglas`). */
+export interface ReglaPermisoVista {
+  categoria: string;
+  patron: string;
+  accion: string;
+}
+
+/** [V101] Hook externo previo a la compactación. */
+export interface HookPreCompactVista {
+  comando: string;
+  args: string[];
+  timeout_ms: number;
+}
+
+/** [V101] Servidor MCP declarado en `GLORY_MCP_CONFIG`. */
+export interface ServidorMcpVista {
+  nombre: string;
+  comando: string;
+  argumentos: string[];
+}
+
+/** [V101] Recuerdo del ámbito activo (`memoria_*`). */
+export interface MemoriaVista {
+  clave: string;
+  contenido: string;
+  usos: number;
+}
+
+/** [V101] Agregado del panel Ajustes (`GET/PATCH /ajustes`). */
+export interface AjustesVista {
+  workspace: string;
+  sentinela: SentinelaVista;
+  sentinela_origen: string;
+  permisos: ReglaPermisoVista[];
+  hooks: { pre_compact: HookPreCompactVista | null };
+  mcp: ServidorMcpVista[];
+  mcp_error: string | null;
+  memorias: { ambito: string; total: number; entradas: MemoriaVista[] };
+  meta: { texto: string | null };
+}
+
+/** [V101] Cambios aplicables desde el panel Ajustes. */
+export interface ParcheAjustes {
+  sentinela_habilitada?: boolean;
+  quitar_permiso?: { categoria: string; patron: string };
+}

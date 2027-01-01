@@ -93,6 +93,12 @@ function comandosBase(): ComandoPaleta[] {
       detalle: "abre o cierra el segundo panel en paralelo",
       ejecutar: () => acciones.alternarPanelSecundario(),
     },
+    {
+      id: "ajustes",
+      etiqueta: "Abrir ajustes",
+      detalle: "proveedores, sentinela, permisos, hooks, MCP, memorias y tema",
+      ejecutar: () => void acciones.alternarAjustes(),
+    },
   ];
   for (const { modo, etiqueta } of modos) {
     comandos.push({

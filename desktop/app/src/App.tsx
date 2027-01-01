@@ -6,6 +6,7 @@ import { BarraMovil } from "./componentes/BarraMovil";
 import { Cabecera } from "./componentes/Cabecera";
 import { Chat } from "./componentes/Chat";
 import { Paleta } from "./componentes/Paleta";
+import { PanelAjustes } from "./componentes/PanelAjustes";
 import { PanelLateral } from "./componentes/PanelLateral";
 import { acciones, estado } from "./estado/tienda";
 
@@ -30,9 +31,19 @@ function atajoPaleta(evento: KeyboardEvent): boolean {
   return true;
 }
 
+function atajoAjustes(evento: KeyboardEvent): boolean {
+  const conCtrl = evento.ctrlKey || evento.metaKey;
+  if (!conCtrl || evento.key !== ",") return false;
+  evento.preventDefault();
+  if (estado.ajustesAbierto) acciones.cerrarAjustes();
+  else void acciones.alternarAjustes();
+  return true;
+}
+
 function atajoEscape(evento: KeyboardEvent): boolean {
   if (evento.defaultPrevented || evento.key !== "Escape") return false;
   if (estado.paletaAbierta) acciones.cerrarPaleta();
+  else if (estado.ajustesAbierto) acciones.cerrarAjustes();
   else if (estado.selectorModeloAbierto) acciones.cerrarSelectorModelo();
   else if (estado.menuOrdenAbierto) acciones.cerrarMenuOrden();
   else if (estado.turnoActivo) void acciones.cancelar();
@@ -43,7 +54,7 @@ function atajoEscape(evento: KeyboardEvent): boolean {
 function atajoModo(evento: KeyboardEvent): boolean {
   if (evento.defaultPrevented) return false;
   if (evento.key !== "Tab" || evento.shiftKey || evento.ctrlKey || evento.metaKey || evento.altKey) return false;
-  if (estado.paletaAbierta || estado.selectorModeloAbierto) return false;
+  if (estado.paletaAbierta || estado.selectorModeloAbierto || estado.ajustesAbierto) return false;
   const enArea = esCampoTexto(evento.target);
   const enFondo = evento.target === document.body || evento.target === document.documentElement;
   if (!enArea && !enFondo) return false;
@@ -65,6 +76,7 @@ function atajoAprobacion(evento: KeyboardEvent): boolean {
 
 function manejarTecla(evento: KeyboardEvent): void {
   if (atajoPaleta(evento)) return;
+  if (atajoAjustes(evento)) return;
   if (atajoEscape(evento)) return;
   if (atajoModo(evento)) return;
   atajoAprobacion(evento);
@@ -102,6 +114,9 @@ export function App() {
       </Show>
       <Show when={estado.paletaAbierta}>
         <Paleta />
+      </Show>
+      <Show when={estado.ajustesAbierto}>
+        <PanelAjustes />
       </Show>
       <BarraMovil />
     </div>

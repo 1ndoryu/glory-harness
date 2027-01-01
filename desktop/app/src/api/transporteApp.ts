@@ -2,6 +2,7 @@ import type {
   AccionGit,
   AccionPlan,
   AgenteEvento,
+  AjustesVista,
   ArchivoLeido,
   ConsolaVista,
   ContextoVista,
@@ -11,6 +12,7 @@ import type {
   ListadoArchivos,
   ModoAgente,
   OpcionesTurno,
+  ParcheAjustes,
   PlanVista,
   ProveedorModelo,
   Proyecto,
@@ -101,5 +103,9 @@ export interface TransporteApp {
   escribirConsola(sesionId: string, idEjecucion: string, texto: string): Promise<void>;
   /** [V100] Mata una consola viva (idempotente). */
   matarConsola(sesionId: string, idEjecucion: string): Promise<void>;
+  /** [V101] Agregado del panel Ajustes (`GET /ajustes`); `null` sin soporte. */
+  obtenerAjustes(sesionId: string): Promise<AjustesVista | null>;
+  /** [V101] Interruptor de `[sentinela]` o quita de una regla guardada. */
+  cambiarAjustes(sesionId: string, parche: ParcheAjustes): Promise<AjustesVista | null>;
   cerrar(): void;
 }

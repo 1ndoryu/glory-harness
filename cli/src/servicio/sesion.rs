@@ -23,7 +23,8 @@ use super::meta::{
 };
 use super::reglas_permiso::aplicar_reglas_persistidas;
 use super::sesion_config::{
-    leer_gancho_pre_compact, leer_max_ventana, leer_pct_compactar, resolver_opciones,
+    leer_gancho_pre_compact, leer_max_ventana, leer_pct_compactar, leer_sentinela_habilitada,
+    resolver_opciones, CLAVE_SENTINELA_HABILITADA,
 };
 /* La compactación por demanda ([109A-4 F3]) vive en `sesion/compactacion.rs`:
  * crece con su flujo (punto de compactación persistido) y no con la sesión.
@@ -299,6 +300,7 @@ impl SesionComun {
             modo: modo.or_else(|| Some(cfg.modo.clone())),
             max_ventana: leer_max_ventana(&self.persistencia)?,
             pct_compactar: leer_pct_compactar(&self.persistencia)?,
+            sentinela_habilitada: leer_sentinela_habilitada(&self.persistencia),
             razonamiento: razonamiento.or_else(|| cfg.nivel_razonamiento.clone()),
             gancho_pre_compact: leer_gancho_pre_compact(&self.persistencia)
                 .map_err(Error::Persistencia)?,
@@ -310,6 +312,19 @@ impl SesionComun {
             navegador: self.navegador.clone(),
         };
         self.reconstruir(opciones)
+    }
+
+    /// [V101] Enciende o apaga `[sentinela]` desde el panel Ajustes:
+    /// persiste el interruptor y reconstruye el runtime para que el próximo
+    /// turno use la política nueva (el turno en curso conserva la suya).
+    pub fn fijar_sentinela_habilitada(&mut self, habilitada: bool) -> Result<(), Error> {
+        self.persistencia
+            .config_guardar(
+                CLAVE_SENTINELA_HABILITADA,
+                if habilitada { "1" } else { "0" },
+            )
+            .map_err(|e| Error::Persistencia(e.to_string()))?;
+        self.reconfigurar(None, None, None, None)
     }
 
     /// [069A-2 F3] Cambia el workspace a una ruta absoluta validada y
@@ -340,6 +355,7 @@ impl SesionComun {
             modo: Some(cfg.modo.clone()),
             max_ventana: leer_max_ventana(&self.persistencia)?,
             pct_compactar: leer_pct_compactar(&self.persistencia)?,
+            sentinela_habilitada: leer_sentinela_habilitada(&self.persistencia),
             razonamiento: cfg.nivel_razonamiento.clone(),
             gancho_pre_compact: leer_gancho_pre_compact(&self.persistencia)
                 .map_err(Error::Persistencia)?,

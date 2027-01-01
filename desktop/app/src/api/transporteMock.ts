@@ -3,12 +3,14 @@ import type {
   AccionGit,
   AccionPlan,
   AgenteEvento,
+  AjustesVista,
   ContextoVista,
   DecisionAprobacion,
   EdicionPlan,
   MensajeVista,
   ModoAgente,
   OpcionesTurno,
+  ParcheAjustes,
   PlanVista,
   ProveedorModelo,
   Proyecto,
@@ -197,6 +199,8 @@ interface Sala {
   planes: Map<string, PlanVista>;
   /** [V99] Umbral de auto-compactación vigente (fracción 0.5..0.95). */
   pctCompactar: number;
+  /** [V101] Agregado mutable del panel Ajustes (mock de GET/PATCH /ajustes). */
+  ajustes: AjustesVista;
 }
 
 function crearSala(): Sala {
@@ -209,6 +213,7 @@ function crearSala(): Sala {
     historial: new Map(),
     planes: new Map(),
     pctCompactar: 0.8,
+    ajustes: ajustesMock(),
   };
 }
 
@@ -563,6 +568,51 @@ function contextoMock(sala: Sala): ContextoVista {
   };
 }
 
+/** [V101] Agregado de Ajustes simulado (GET /ajustes). */
+function ajustesMock(): AjustesVista {
+  return {
+    workspace: "~/area-trabajo/glory-harness",
+    sentinela: {
+      habilitada: false,
+      bloquear_comandos: true,
+      analizar_escrituras: true,
+      pre_done: false,
+      max_tokens: 140,
+      bloquear_git_destructivo: true,
+      bloquear_borrado_raiz: true,
+      bloquear_pipas_shell: true,
+      reglas: [
+        { binario: "ssh", motivo: "el taller se usa por sentinela", sugerencia: "sentinela cargo" },
+        { binario: "scp", motivo: "el taller se usa por sentinela", sugerencia: "sentinela leer" },
+      ],
+    },
+    sentinela_origen: "glory-harness.toml",
+    permisos: [
+      { categoria: "comando:seguro", patron: "**", accion: "allow" },
+      { categoria: "archivo:lectura", patron: "docs/**", accion: "allow" },
+    ],
+    hooks: { pre_compact: { comando: "scripts/pre-compactar.sh", args: ["--breve"], timeout_ms: 5000 } },
+    mcp: [
+      { nombre: "docs", comando: "npx", argumentos: ["-y", "@modelcontextprotocol/server-filesystem", "."] },
+    ],
+    mcp_error: null,
+    memorias: {
+      ambito: "proyecto",
+      total: 2,
+      entradas: [
+        { clave: "build-colab", contenido: "El build de la app corre en colab con npm --prefix desktop/app run build.", usos: 4 },
+        { clave: "sello-completo", contenido: "close exige clippy, suite completa y análisis; firmar con check --solo-nuevo.", usos: 2 },
+      ],
+    },
+    meta: { texto: null },
+  };
+}
+
+/** Copia profunda para que la UI no mute el estado interno del mock. */
+function clonarAjustes(ajustes: AjustesVista): AjustesVista {
+  return JSON.parse(JSON.stringify(ajustes)) as AjustesVista;
+}
+
 export function crearTransporteMock(): TransporteApp {
   const sala = crearSala();
   const panel = crearPanelMock({
@@ -611,6 +661,20 @@ export function crearTransporteMock(): TransporteApp {
     obtenerContexto: async (_sesionId: string) => contextoMock(sala),
     cambiarPctCompactar: async (_sesionId: string, pct: number) => {
       sala.pctCompactar = pct;
+    },
+    obtenerAjustes: async (_sesionId: string) => clonarAjustes(sala.ajustes),
+    cambiarAjustes: async (_sesionId: string, parche: ParcheAjustes) => {
+      if (parche.sentinela_habilitada !== undefined) {
+        sala.ajustes.sentinela.habilitada = parche.sentinela_habilitada;
+        sala.ajustes.sentinela_origen = "panel";
+      }
+      if (parche.quitar_permiso !== undefined) {
+        const q = parche.quitar_permiso;
+        sala.ajustes.permisos = sala.ajustes.permisos.filter(
+          (r) => !(r.categoria === q.categoria && r.patron === q.patron),
+        );
+      }
+      return clonarAjustes(sala.ajustes);
     },
     buscarArchivos: async (_sesionId: string, consulta: string) => {
       const q = consulta.trim().toLowerCase();

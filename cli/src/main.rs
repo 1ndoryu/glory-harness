@@ -89,6 +89,7 @@ fn opciones_run(args: &[String]) -> run::OpcionesRun {
          * del core (128k, intacto). Solo el desktop inyecta (150k). */
         max_ventana: None,
         pct_compactar: None,
+        sentinela_habilitada: None,
         gancho_pre_compact: extraer_opcion(args, &["--gancho-pre-compact"])
             .map(|comando| glory_harness_core::hooks::ComandoGancho {
                 comando,
@@ -275,6 +276,7 @@ fn cmd_session(args: &[String]) -> ExitCode {
         razonamiento: extraer_opcion(args, &["--razonamiento", "--reasoning"]),
         max_ventana: None,
         pct_compactar: None,
+        sentinela_habilitada: None,
         gancho_pre_compact: None,
         /* [069A-3] `session resume` reabre el REPL: admite el mismo flag. */
         notificar: args.iter().any(|a| a == "--notificar"),

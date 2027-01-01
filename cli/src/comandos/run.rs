@@ -59,6 +59,10 @@ pub struct OpcionesRun {
     /// [V99] Fracción de la ventana efectiva a la que se dispara la
     /// auto-compactación (0.5..=0.95). `None` → default del core (0.80).
     pub pct_compactar: Option<f32>,
+    /// [V101] Interruptor persistido de `[sentinela]` (panel Ajustes):
+    /// `Some(true|false)` pisa `glory-harness.toml` antes del override de
+    /// entorno (`GLORY_SENTINELA`), que conserva la última palabra.
+    pub sentinela_habilitada: Option<bool>,
     /// Hook externo previo a la compactación. Se configura desde la sesión;
     /// `None` mantiene el comportamiento sin hooks.
     pub gancho_pre_compact: Option<ComandoGancho>,
@@ -81,6 +85,7 @@ impl std::fmt::Debug for OpcionesRun {
             .field("razonamiento", &self.razonamiento)
             .field("max_ventana", &self.max_ventana)
             .field("pct_compactar", &self.pct_compactar)
+            .field("sentinela_habilitada", &self.sentinela_habilitada)
             .field("gancho_pre_compact", &self.gancho_pre_compact)
             .field("notificar", &self.notificar)
             .field(
@@ -338,6 +343,11 @@ fn aplicar_opciones_al_config(config: &mut TurnoConfig, opciones: &OpcionesRun) 
         .filter(|n| *n > 0)
     {
         config.max_turns = Some(n);
+    }
+    /* [V101] Interruptor del panel Ajustes: pisa el archivo; el entorno
+     * (`GLORY_SENTINELA`) sigue mandando como A/B explícito. */
+    if let Some(habilitada) = opciones.sentinela_habilitada {
+        config.sentinela.habilitada = habilitada;
     }
     /* [V28] `--sentinela`/`--sin-sentinela` (por `GLORY_SENTINELA`) pisan el
      * archivo `glory-harness.toml` para A/B explícito. */

@@ -4,6 +4,7 @@ use super::*;
 use axum::{body::Body, http::{header, Method, Request, StatusCode}};
 use tower::ServiceExt;
 
+mod ajustes;
 mod consola;
 mod contexto;
 mod git;

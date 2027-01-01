@@ -80,6 +80,14 @@ export function Cabecera() {
         </Boton>
         <Boton
           variante="chip"
+          activo={estado.ajustesAbierto}
+          titulo="Ajustes: proveedores, [sentinela], permisos, hooks, MCP, memorias y tema (Ctrl+,)"
+          onClick={() => void acciones.alternarAjustes()}
+        >
+          ajustes
+        </Boton>
+        <Boton
+          variante="chip"
           titulo="Exportar la sesión activa a Markdown"
           onClick={() => acciones.exportarSesion()}
         >

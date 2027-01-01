@@ -3,6 +3,7 @@ import type {
   AccionGit,
   AccionPlan,
   AgenteEvento,
+  AjustesVista,
   ArchivoLeido,
   ConsolaVista,
   ContextoVista,
@@ -13,6 +14,7 @@ import type {
   ListadoArchivos,
   ModoAgente,
   OpcionesTurno,
+  ParcheAjustes,
   PlanVista,
   ProveedorModelo,
   Proyecto,
@@ -262,6 +264,16 @@ async function obtenerContextoH(estado: EstadoHttp, sesionId: string): Promise<C
 
 async function cambiarPctCompactarH(estado: EstadoHttp, pct: number): Promise<void> {
   await pedirSesion(estado, "PATCH", "/config", { pct_compactar: pct });
+}
+
+async function obtenerAjustesH(estado: EstadoHttp): Promise<AjustesVista | null> {
+  const r = await pedirSesion<RespuestaApi & { ajustes: AjustesVista }>(estado, "GET", "/ajustes");
+  return r.ajustes ?? null;
+}
+
+async function cambiarAjustesH(estado: EstadoHttp, parche: ParcheAjustes): Promise<AjustesVista | null> {
+  const r = await pedirSesion<RespuestaApi & { ajustes: AjustesVista }>(estado, "PATCH", "/ajustes", parche);
+  return r.ajustes ?? null;
 }
 
 async function buscarArchivosH(estado: EstadoHttp, consulta: string): Promise<ResultadoBusqueda> {
@@ -536,6 +548,8 @@ export function crearTransporteHttpSse(servidor: string): TransporteApp {
     compactar: (sesionId) => compactarH(estado, sesionId),
     obtenerContexto: (sesionId) => obtenerContextoH(estado, sesionId),
     cambiarPctCompactar: (_sesionId, pct) => cambiarPctCompactarH(estado, pct),
+    obtenerAjustes: () => obtenerAjustesH(estado),
+    cambiarAjustes: (_sesionId, parche) => cambiarAjustesH(estado, parche),
     buscarArchivos: (_sesionId, consulta) => buscarArchivosH(estado, consulta),
     reposGit: () => reposGitH(estado),
     estadoGit: (_sesionId, ruta) => estadoGitH(estado, ruta),

@@ -9,6 +9,8 @@ use crate::{OpcionesRun, PersistenciaSqlite, VENTANA_MINIMA};
 use super::sesion::{Error, OpcionesSesion};
 
 const CLAVE_GANCHO_PRE_COMPACT: &str = "gancho_pre_compact";
+/// [V101] Clave persistida del interruptor `[sentinela]` (panel Ajustes).
+pub(crate) const CLAVE_SENTINELA_HABILITADA: &str = "sentinela_habilitada";
 /// [V99] Clave persistida del umbral de auto-compactación (fracción 0.5..=0.95).
 pub(crate) const CLAVE_PCT_COMPACTAR: &str = "contexto_pct_compactar";
 const VENTANA_DEFAULT: u32 = 150_000;
@@ -50,6 +52,7 @@ pub(super) fn resolver_opciones(
         razonamiento,
         max_ventana: leer_max_ventana(persistencia)?,
         pct_compactar: leer_pct_compactar(persistencia)?,
+        sentinela_habilitada: leer_sentinela_habilitada(persistencia),
         gancho_pre_compact: leer_gancho_pre_compact(persistencia)
             .map_err(Error::Persistencia)?,
         notificar: false,
@@ -87,6 +90,21 @@ pub(super) fn leer_pct_compactar(
         .parse::<f32>()
         .ok()
         .filter(|v| (0.5..=0.95).contains(v)))
+}
+
+/// [V101] Interruptor persistido de `[sentinela]`: `Some(true|false)` si el
+/// panel Ajustes lo fijó; ausente o con valor desconocido → `None` (manda el
+/// archivo `glory-harness.toml`).
+pub(crate) fn leer_sentinela_habilitada(persistencia: &PersistenciaSqlite) -> Option<bool> {
+    let texto = persistencia
+        .config_leer(CLAVE_SENTINELA_HABILITADA)
+        .ok()
+        .flatten()?;
+    match texto.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "on" | "si" | "sí" => Some(true),
+        "0" | "false" | "off" | "no" => Some(false),
+        _ => None,
+    }
 }
 
 pub fn leer_gancho_pre_compact(
