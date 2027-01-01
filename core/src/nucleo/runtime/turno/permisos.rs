@@ -93,15 +93,21 @@ impl AgentRuntime {
         /* [129A-3] Espera en turno (solo desktop): pausar y continuar sin
          * reenvío. `false` = aprobada: el llamante ejecuta la tool pendiente
          * en este mismo turno (aquí no se empuja nada en ese camino). */
-        if !self.pausa_por_aprobacion_en_turno(call, &mut verdicto, tx).await? {
-            return Ok(true);
-        }
+        let nota = match self.pausa_por_aprobacion_en_turno(call, &mut verdicto, tx).await? {
+            None => return Ok(true),
+            Some(nota) => nota,
+        };
         /* [318A-10 02-09-2026] El tool DEBE llevar el mismo tool_call_id que la
          * tool_call del assistant previo (contrato OpenAI). */
         self.empujar_tool_call_asistente(estado, call);
         let primera_vez = estado.denegadas_en_turno.insert(call.nombre.clone());
-        let (eventos, mensaje_tool, resumen) =
-            self.eventos_y_mensaje_para_veredicto(call, verdicto, primera_vez, vetada_por_hook);
+        let (eventos, mensaje_tool, resumen) = self.eventos_y_mensaje_para_veredicto(
+            call,
+            verdicto,
+            primera_vez,
+            vetada_por_hook,
+            nota.as_deref(),
+        );
         if !eventos.is_empty() {
             /* [318A-15 F0] Telemetría: acción bloqueada emitida. */
             self.telemetria().registrar_denegacion();
@@ -132,6 +138,7 @@ impl AgentRuntime {
         verdicto: VerdictoPermiso,
         primera_vez: bool,
         vetada_por_hook: bool,
+        nota: Option<&str>,
     ) -> (Vec<AgenteEvento>, String, String) {
         let por_politica = vetada_por_hook
             || (self.registry.tiene_efecto(&call.nombre) && self.modo_efectivo() == "meta");
@@ -176,7 +183,7 @@ impl AgentRuntime {
                     ["denegada_por_usuario", "denegada_por_politica"][usize::from(por_politica)]
                         .to_string();
                 let eventos = eventos_denegacion(verdicto, call, &motivo);
-                let mensaje = mensaje_denegacion(call, &motivo, primera_vez);
+                let mensaje = mensaje_denegacion(call, &motivo, primera_vez, nota);
                 (eventos, mensaje, "permiso_denegado".to_string())
             }
             // sentinela-ok(panico-en-produccion-rs): solo se llama con veredictos no-Ejecutar; el brazo existe por exhaustividad del enum.
@@ -186,43 +193,44 @@ impl AgentRuntime {
 
     /// [129A-3] Pausa de espera en turno (solo desktop): si el veredicto es
     /// `Preguntar` y hay espera armada, aguarda la decisión del usuario.
-    /// Devuelve `false` si fue aprobada (el llamante ejecuta la tool
-    /// en espera en este mismo turno, sin empujar nada aquí); si fue
-    /// rechazada deja `verdicto` en `Denegar` (el brazo `Denegar` ya la
-    /// informa como `denegada_por_usuario`) y devuelve `true`. `true`
-    /// también en modo entre-turnos o espera degradada (el llamante sigue
-    /// el trato clásico).
+    /// `None` = aprobada (el llamante ejecuta la tool en espera en este mismo
+    /// turno, sin empujar nada aquí); `Some(nota)` = rechazada (deja
+    /// `verdicto` en `Denegar`; el brazo `Denegar` ya la informa como
+    /// `denegada_por_usuario`, con la nota del usuario si la hubo).
+    /// `Some(None)` también en modo entre-turnos o espera degradada (el
+    /// llamante sigue el trato clásico).
     async fn pausa_por_aprobacion_en_turno(
         &self,
         call: &AiToolCall,
         verdicto: &mut VerdictoPermiso,
         tx: &Sender<AgenteEvento>,
-    ) -> Result<bool> {
+    ) -> std::result::Result<Option<Option<String>>, crate::error::Error> {
         if *verdicto != VerdictoPermiso::Preguntar {
-            return Ok(true);
+            return Ok(Some(None));
         }
         match self.esperar_aprobacion_en_turno(call, tx).await {
-            Some(true) => Ok(false),
-            Some(false) => {
+            Some(Ok(())) => Ok(None),
+            Some(Err(nota)) => {
                 *verdicto = VerdictoPermiso::Denegar;
-                Ok(true)
+                Ok(Some(nota))
             }
-            None => Ok(true),
+            None => Ok(Some(None)),
         }
     }
 
     /// [129A-3] Pausa el turno en una petición de aprobación (modo espera,
     /// solo desktop): registra la petición, emite los eventos para la tarjeta
-    /// y aguarda la decisión del usuario. `Some(true)` = aprobar/siempre
-    /// (ejecutar ahora en este mismo turno); `Some(false)` = rechazar;
-    /// `None` = modo entre-turnos (el llamante sigue el trato clásico) o
-    /// espera degradada (SSE cerrado o canal perdido: mensaje de espera en
-    /// vez de colgar el turno). Nunca deniega en silencio.
+    /// y aguarda la decisión del usuario. `Some(Ok(()))` = aprobar / esta
+    /// sesión / siempre (ejecutar ahora en este mismo turno); `Some(Err(nota))`
+    /// = rechazar (con la nota opcional del usuario); `None` = modo
+    /// entre-turnos (el llamante sigue el trato clásico) o espera degradada
+    /// (SSE cerrado o canal perdido: mensaje de espera en vez de colgar el
+    /// turno). Nunca deniega en silencio.
     async fn esperar_aprobacion_en_turno(
         &self,
         call: &AiToolCall,
         tx: &Sender<AgenteEvento>,
-    ) -> Option<bool> {
+    ) -> Option<std::result::Result<(), Option<String>>> {
         if !self.registry.espera_aprobacion_en_turno() {
             return None;
         }
@@ -250,18 +258,26 @@ impl AgentRuntime {
                 argumentos: call.argumentos.clone(),
             })
             .await;
-        tokio::select! {
-            respuesta = espera => match respuesta {
-                Ok(crate::aprobacion::RespuestaAprobacion::Aprobar)
-                | Ok(crate::aprobacion::RespuestaAprobacion::Siempre) => Some(true),
-                Ok(crate::aprobacion::RespuestaAprobacion::Rechazar) => Some(false),
-                /* Emisor perdido (la petición fue supersedida por otra del
-                 * mismo turno antes de responder): degradar al clásico. */
-                Err(_) => aviso_espera_degradada(call, "petición supersedida"),
-            },
-            /* SSE cerrado (ventana cerrada o turno cancelado sin abort):
-             * terminar con mensaje de espera en vez de colgar. */
-            _ = tx.closed() => aviso_espera_degradada(call, "canal de eventos cerrado"),
+        /* SSE cerrado (ventana cerrada o turno cancelado sin abort):
+         * terminar con mensaje de espera en vez de colgar. */
+        let recibida = tokio::select! {
+            respuesta = espera => Some(respuesta),
+            _ = tx.closed() => None,
+        };
+        match recibida {
+            Some(Ok(
+                crate::aprobacion::RespuestaAprobacion::Aprobar
+                | crate::aprobacion::RespuestaAprobacion::Sesion
+                | crate::aprobacion::RespuestaAprobacion::Siempre,
+            )) => Some(Ok(())),
+            Some(Ok(crate::aprobacion::RespuestaAprobacion::Rechazar)) => Some(Err(None)),
+            Some(Ok(crate::aprobacion::RespuestaAprobacion::RechazarConNota(nota))) => {
+                Some(Err(Some(nota)))
+            }
+            /* Emisor perdido (la petición fue supersedida por otra del
+             * mismo turno antes de responder): degradar al clásico. */
+            Some(Err(_)) => aviso_espera_degradada(call, "petición supersedida"),
+            None => aviso_espera_degradada(call, "canal de eventos cerrado"),
         }
     }
 
@@ -486,8 +502,13 @@ fn eventos_pregunta(
 
 /// Mensaje que ve el modelo tras una denegación; distingue la primera vez de
 /// una repetición para no insistir. Extraído para bajar anidación.
-fn mensaje_denegacion(call: &AiToolCall, motivo: &str, primera_vez: bool) -> String {
-    if primera_vez {
+fn mensaje_denegacion(
+    call: &AiToolCall,
+    motivo: &str,
+    primera_vez: bool,
+    nota: Option<&str>,
+) -> String {
+    let base = if primera_vez {
         format!(
             "[{} DENEGADA ({})] El usuario no autorizó esta acción; NO la reintentes. Continúa con otras herramientas o explica el plan alternativo.",
             call.nombre, motivo
@@ -497,13 +518,20 @@ fn mensaje_denegacion(call: &AiToolCall, motivo: &str, primera_vez: bool) -> Str
             "[{} DENEGADA ({}) — repetida] Ya se te indicó que esta tool está denegada; NO la vuelvas a proponer en este turno.",
             call.nombre, motivo
         )
+    };
+    match nota.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(texto) => format!("{base} Nota del usuario: «{texto}». Tenla en cuenta."),
+        None => base,
     }
 }
 
 /// Aviso de espera degradada al clásico (petición supersedida o SSE cerrado):
 /// deja rastro en stderr y devuelve `None` para que el turno siga. Extraído
 /// para que las ramas del `select!` no aniden.
-fn aviso_espera_degradada(call: &AiToolCall, motivo: &str) -> Option<bool> {
+fn aviso_espera_degradada(
+    call: &AiToolCall,
+    motivo: &str,
+) -> Option<std::result::Result<(), Option<String>>> {
     eprintln!(
         "[glory] espera de aprobación degradada para {}: {motivo}, el turno sigue en clásico",
         call.nombre

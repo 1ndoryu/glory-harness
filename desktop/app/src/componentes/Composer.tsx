@@ -1,11 +1,13 @@
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { acciones, estado } from "../estado/tienda";
 import { AreaTexto } from "./AreaTexto";
+import { Boton } from "./Boton";
 import { PieComposer } from "./composer/PieComposer";
 import { SelectorModelo } from "./SelectorModelo";
 import { SugerenciasComposer } from "./composer/SugerenciasComposer";
 import { useSugerencias } from "./composer/useSugerencias";
 import { TarjetaAprobacion } from "./TarjetaAprobacion";
+import { TarjetaPlan } from "./TarjetaPlan";
 
 /**
  * Composer con anatomía de opencode (24CA-2 F3b-2): el dock de permiso flota
@@ -14,6 +16,14 @@ import { TarjetaAprobacion } from "./TarjetaAprobacion";
 export function Composer() {
   const [texto, setTexto] = createSignal("");
   const sug = useSugerencias(texto, setTexto);
+  /* [V98] "Editar" tras rebobinar deja el mensaje en el composer. */
+  createEffect(() => {
+    const borrador = estado.borradorComposer;
+    if (borrador !== null) {
+      setTexto(borrador);
+      acciones.limpiarBorrador();
+    }
+  });
   const enviar = () => {
     const valor = texto().trim();
     if (valor.length === 0 || estado.turnoActivo) return;
@@ -22,11 +32,37 @@ export function Composer() {
   };
   return (
     <footer class="composer">
+      <Show when={estado.plan}>
+        {(plan) => (
+          <TarjetaPlan
+            plan={plan()}
+            onAccion={(accion) => void acciones.accionPlan(accion)}
+            onEditar={(ruta, contenido) => void acciones.editarCambioPlan(ruta, contenido)}
+          />
+        )}
+      </Show>
+      <Show when={estado.archivosTramo.length > 0}>
+        <div class="tramo-aviso">
+          <span class="tramo-texto">
+            {estado.archivosTramo.length} archivo(s) tocados por el tramo rebobinado
+          </span>
+          <Boton
+            variante="secundario"
+            titulo="Restaurar los archivos a como estaban antes del tramo"
+            onClick={() => void acciones.restaurarArchivos()}
+          >
+            Restaurar archivos
+          </Boton>
+          <Boton variante="fantasma" titulo="No restaurar" onClick={() => acciones.ignorarArchivosTramo()}>
+            Ignorar
+          </Boton>
+        </div>
+      </Show>
       <Show when={estado.aprobacion}>
         {(aprobacion) => (
           <TarjetaAprobacion
             aprobacion={aprobacion()}
-            onResponder={(decision) => void acciones.responder(decision)}
+            onResponder={(decision, nota) => void acciones.responder(decision, nota)}
           />
         )}
       </Show>

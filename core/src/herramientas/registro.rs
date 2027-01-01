@@ -520,11 +520,14 @@ impl AgentToolRegistry {
             .into_iter()
             .next()
             .unwrap_or_else(|| (peticion.tool.clone(), "*".to_string()));
-        match respuesta {
+        match &respuesta {
             RespuestaAprobacion::Aprobar => {
                 self.registrar_aprobacion_una_vez(clave, habia_espera);
             }
-            RespuestaAprobacion::Siempre | RespuestaAprobacion::Rechazar => {
+            RespuestaAprobacion::Sesion
+            | RespuestaAprobacion::Siempre
+            | RespuestaAprobacion::Rechazar
+            | RespuestaAprobacion::RechazarConNota(_) => {
                 self.registrar_regla_clase(&respuesta, &clave);
             }
         }
@@ -550,7 +553,7 @@ impl AgentToolRegistry {
             .push(clave);
     }
 
-    /// [V62] Siempre/Rechazar = CLASE (categoría derivada, `**`): la categoría
+    /// [V62] Sesión/Siempre/Rechazar = CLASE (categoría derivada, `**`): la categoría
     /// ya separa escritura/escritura_fuera_repo/lectura_fuera_repo/red/...;
     /// `**` cubre cualquier valor de esa clase sin abrir la tool entera.
     /// (Plan: "no exactamente el mismo comando sino tipos de comando".)

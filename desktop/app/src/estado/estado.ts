@@ -4,6 +4,7 @@ import type {
   MensajeVista,
   MetaVista,
   ModoAgente,
+  PlanVista,
   ProveedorModelo,
   Proyecto,
   SeleccionModelo,
@@ -31,6 +32,12 @@ export interface EstadoApp {
   /** Uso y modelo persistidos por turno (pie de cada respuesta al recargar). */
   usosTurno: UsoTurnoVista[];
   aprobacion: AprobacionVista | null;
+  /** [V98] Propuesta de Plan Mode pendiente de revisar (null = sin plan). */
+  plan: PlanVista | null;
+  /** [V98] Archivos del tramo rebobinado pendientes de restaurar (Tauri). */
+  archivosTramo: string[];
+  /** [V98] Texto que el composer debe cargar (editar tras rebobinar). */
+  borradorComposer: string | null;
   aviso: AvisoVista | null;
   uso: UsoTokens;
   ocupacion: number | null;
@@ -85,6 +92,9 @@ export function estadoInicial(): EstadoApp {
     tools: [],
     usosTurno: [],
     aprobacion: null,
+    plan: null,
+    archivosTramo: [],
+    borradorComposer: null,
     aviso: null,
     uso: usoInicial(),
     ocupacion: null,

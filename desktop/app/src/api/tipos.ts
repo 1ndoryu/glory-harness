@@ -10,7 +10,13 @@ export type ModoAgente = "plan" | "predeterminado" | "autonomo";
 export type ZonaPanel = "cambios" | "archivos" | "terminal" | "meta";
 export type ZonaMovil = "lateral" | "chat" | "panel";
 export type EstadoTurno = "inactivo" | "recibiendo" | "error";
-export type DecisionAprobacion = "permitir" | "permitir_siempre" | "rechazar";
+export type DecisionAprobacion =
+  | "permitir"
+  | "permitir_sesion"
+  | "permitir_siempre"
+  | "rechazar";
+/** Acción sobre la propuesta de Plan Mode (24CA-1 C2). */
+export type AccionPlan = "aplicar" | "descartar" | "deshacer";
 export type FlujoConsola = "stdout" | "stderr";
 export type EstadoTareaVisible = "pendiente" | "en_curso" | "completada";
 
@@ -215,6 +221,8 @@ export interface MensajeVista {
   enCurso: boolean;
   /** `creado_en` persistido; ausente en mensajes vivos de la sesión. */
   creadoEn?: string;
+  /** [V98] Mensaje de usuario persistido al que se puede rebobinar. */
+  rebobinable?: boolean;
 }
 
 /** Tarjeta de una tool dentro del turno visible. */
@@ -231,12 +239,47 @@ export interface ToolVista {
   turnoEn?: string;
 }
 
-/** Aprobación inline pendiente de respuesta (`y`/`a`/`n`). */
+/** Aprobación inline pendiente de respuesta (`y`/`s`/`a`/`n`). */
 export interface AprobacionVista {
   id: string;
   tool: string;
   clasificacion: string;
   argumentos: string;
+  /** [V98] Argumentos crudos para el preview (comando, ruta, parche). */
+  argumentosCrudos: Record<string, unknown>;
+}
+
+/** Cambio propuesto por el Plan Mode (vista de revisión, 24CA-1 C2). */
+export interface PlanCambioVista {
+  ruta: string;
+  diff: string;
+  antes: string;
+  despues: string;
+}
+
+/** Propuesta de Plan Mode vigente en la sesión. */
+export interface PlanVista {
+  cambios: PlanCambioVista[];
+  aplicado: boolean;
+  resumen: string;
+}
+
+/** Edición manual del contenido propuesto de un cambio. */
+export interface EdicionPlan {
+  ruta: string;
+  contenido: string;
+}
+
+/** Resultado de una acción de plan: propuesta resultante + resumen legible. */
+export interface ResultadoPlan {
+  plan: PlanVista;
+  resultado: string;
+}
+
+/** Resultado de rebobinar: historial reconciliado + archivos del tramo. */
+export interface ResultadoRebobinado {
+  sesion: SesionAbierta;
+  archivosTramo: string[];
 }
 
 /** Aviso visible encima del chat (error de turno o nota informativa). */

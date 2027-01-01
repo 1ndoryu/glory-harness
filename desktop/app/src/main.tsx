@@ -9,6 +9,7 @@ import "./estilos/opencode.css";
 import "./estilos/opencode-detalles.css";
 import "./estilos/sesiones.css";
 import "./estilos/complitud.css";
+import "./estilos/plan.css";
 
 aplicarTema(temaGuardado());
 

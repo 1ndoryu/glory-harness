@@ -19,7 +19,7 @@ impl IntoResponse for ApiError {
              * dos veces, reanudar sin pausa, lograr sin meta) o con el ciclo
              * de vida (borrador todavía sin conversación). */
             "turno_activo" | "sin_conversacion" | "sin_meta_activa" | "meta_ya_pausada"
-            | "meta_no_pausada" => StatusCode::CONFLICT,
+            | "meta_no_pausada" | "sin_plan" | "sin_workspace" => StatusCode::CONFLICT,
             "mensaje_largo" | "meta_larga" => StatusCode::PAYLOAD_TOO_LARGE,
             "demasiadas_sesiones" | "limite_turnos" | "demasiados_turnos" => {
                 StatusCode::TOO_MANY_REQUESTS

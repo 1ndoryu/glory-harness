@@ -40,7 +40,7 @@ function asegurarMensajeAgente(ctx: ContextoEventos): string {
 function aplicarToken(ctx: ContextoEventos, texto: string): void {
   const id = asegurarMensajeAgente(ctx);
   ctx.setEstado("mensajes", (lista) =>
-    lista.map((m) => (m.id === id ? { ...m, texto: m.texto + texto, enCurso: true } : m)),
+    lista.map((m) => (m.id === id && m.rol === "agente" ? { ...m, texto: m.texto + texto, enCurso: true } : m)),
   );
 }
 
@@ -48,7 +48,7 @@ function aplicarRazonamiento(ctx: ContextoEventos, texto: string, delta: boolean
   const id = asegurarMensajeAgente(ctx);
   ctx.setEstado("mensajes", (lista) =>
     lista.map((m) =>
-      m.id === id ? { ...m, razonamiento: delta ? m.razonamiento + texto : texto } : m,
+      m.id === id && m.rol === "agente" ? { ...m, razonamiento: delta ? m.razonamiento + texto : texto } : m,
     ),
   );
 }
@@ -107,6 +107,7 @@ function aplicarPeticionAprobacion(ctx: ContextoEventos, evento: Evento<"peticio
     tool: evento.tool,
     clasificacion: evento.clasificacion,
     argumentos,
+    argumentosCrudos: evento.argumentos,
   };
   ctx.setEstado("aprobacion", vista);
   agregarTool(ctx, {

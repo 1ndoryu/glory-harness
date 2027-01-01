@@ -11,6 +11,7 @@ pub mod meta;
 pub mod sesion_config;
 pub mod sesion;
 pub(crate) mod compactacion;
+pub(crate) mod reglas_permiso;
 
 pub use meta::{
     aplicar_en_borrador, comando_desde_payload, elapsed_ms, resolver_meta, ComandoMeta, ErrorMeta,

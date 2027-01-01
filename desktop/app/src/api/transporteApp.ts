@@ -1,11 +1,16 @@
 import type {
+  AccionPlan,
   AgenteEvento,
   DecisionAprobacion,
+  EdicionPlan,
   ModoAgente,
   OpcionesTurno,
+  PlanVista,
   ProveedorModelo,
   Proyecto,
   ResultadoBusqueda,
+  ResultadoPlan,
+  ResultadoRebobinado,
   Sesion,
   SesionAbierta,
   SeleccionModelo,
@@ -35,7 +40,22 @@ export interface TransporteApp {
     sesionId: string,
     aprobacionId: string,
     decision: DecisionAprobacion,
+    nota?: string,
   ): Promise<void>;
+  /** [V98] Propuesta de Plan Mode vigente; `null` si no hay o no se soporta. */
+  obtenerPlan(sesionId: string): Promise<PlanVista | null>;
+  /** [V98] Aplicar, descartar o deshacer (checkpoint) la propuesta. */
+  accionPlan(sesionId: string, accion: AccionPlan): Promise<ResultadoPlan | null>;
+  /** [V98] Sustituir el contenido propuesto de un cambio. */
+  editarPlan(sesionId: string, edicion: EdicionPlan): Promise<ResultadoPlan | null>;
+  /** [V98] Rebobinar la conversación hasta un mensaje de usuario. */
+  rebobinar(
+    sesionId: string,
+    mensajeId: string,
+    editar: boolean,
+  ): Promise<ResultadoRebobinado>;
+  /** [V98] Restaurar los archivos del último tramo rebobinado (Tauri). */
+  restaurarArchivos(sesionId: string): Promise<string>;
   /** Suscribe a los eventos de la sesión; devuelve la función que desuscribe. */
   suscribirEventos(sesionId: string, alRecibir: (evento: AgenteEvento) => void): () => void;
   cambiarModo(sesionId: string, modo: ModoAgente): Promise<void>;

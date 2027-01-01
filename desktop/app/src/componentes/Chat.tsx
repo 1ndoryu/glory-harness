@@ -1,7 +1,8 @@
 import { createEffect, createMemo, For, Show } from "solid-js";
 import type { EntradaChat, PieTurno as PieTurnoDatos } from "../estado/linea";
 import { construirLinea } from "../estado/linea";
-import { estado } from "../estado/tienda";
+import { acciones, estado } from "../estado/tienda";
+import { Boton } from "./Boton";
 import { Cargador } from "./Cargador";
 import { Composer } from "./Composer";
 import { Copiar } from "./Copiar";
@@ -71,6 +72,28 @@ function FilaEntrada(props: { entrada: EntradaChat }) {
         <Show when={!mensaje.enCurso && mensaje.texto.length > 0}>
           <div class="mensaje-pie">
             <Copiar texto={mensaje.texto} etiqueta="Copiar mensaje" titulo="Copiar mensaje" clase="copiar-mini" />
+          </div>
+        </Show>
+        <Show when={!mensaje.enCurso && mensaje.rebobinable === true}>
+          <div class="mensaje-pie mensaje-pie-usuario">
+            <Boton
+              variante="fantasma"
+              clase="copiar copiar-mini"
+              titulo="Rebobinar la conversación hasta aquí"
+              atributos={{ "data-accion": "rebobinar" }}
+              onClick={() => void acciones.rebobinar(mensaje.id, false)}
+            >
+              Rebobinar
+            </Boton>
+            <Boton
+              variante="fantasma"
+              clase="copiar copiar-mini"
+              titulo="Rebobinar y editar este mensaje"
+              atributos={{ "data-accion": "editar-mensaje" }}
+              onClick={() => void acciones.rebobinar(mensaje.id, true)}
+            >
+              Editar
+            </Boton>
           </div>
         </Show>
       </article>

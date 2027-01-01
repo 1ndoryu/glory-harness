@@ -54,4 +54,10 @@ impl AgentRuntime {
             .unwrap_or_else(|p| p.into_inner())
             .clone()
     }
+
+    /// [V98] Fija la store del plan vigente (el fixture web la usa para
+    /// simular una propuesta de Plan Mode sin ejecutar el turno real).
+    pub fn fijar_plan_actual(&self, plan: Option<crate::plan::PlanCompartida>) {
+        *self.plan_actual.lock().unwrap_or_else(|p| p.into_inner()) = plan;
+    }
 }

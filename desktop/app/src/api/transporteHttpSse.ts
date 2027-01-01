@@ -1,27 +1,35 @@
 import type { TransporteApp } from "./transporteApp";
 import type {
+  AccionPlan,
   AgenteEvento,
   DecisionAprobacion,
+  EdicionPlan,
   ModoAgente,
   OpcionesTurno,
+  PlanVista,
   ProveedorModelo,
   Proyecto,
   ResultadoBusqueda,
+  ResultadoPlan,
+  ResultadoRebobinado,
   Sesion,
   SesionAbierta,
   SeleccionModelo,
 } from "./tipos";
 import {
   aHistorial,
+  aPlanVista,
   aProveedoresWeb,
   aResumenUso,
   aProyecto,
+  aResultadoPlan,
   aSesion,
   cuerpoAprobacionHttp,
   mensajeDe,
   textoCompactacion,
   type CargaConversacionCruda,
   type ConversacionCruda,
+  type PlanCrudo,
   type ProveedorWebCrudo,
   type ResumenCompactacion,
   type WorkspaceCrudo,
@@ -255,13 +263,64 @@ async function responderAprobacionH(
   estado: EstadoHttp,
   aprobacionId: string,
   decision: DecisionAprobacion,
+  nota?: string,
 ): Promise<void> {
   await pedirSesion(
     estado,
     "POST",
     `/approvals/${encodeURIComponent(aprobacionId)}`,
-    cuerpoAprobacionHttp(decision),
+    cuerpoAprobacionHttp(decision, nota),
   );
+}
+
+/** [V98] Propuesta de Plan Mode vigente (`GET /plan`); `null` si está vacía. */
+async function obtenerPlanH(estado: EstadoHttp): Promise<PlanVista | null> {
+  const r = await pedirSesion<RespuestaApi & PlanCrudo>(estado, "GET", "/plan");
+  const plan = aPlanVista(r);
+  return plan.cambios.length > 0 ? plan : null;
+}
+
+async function accionPlanH(estado: EstadoHttp, accion: AccionPlan): Promise<ResultadoPlan | null> {
+  const r = await pedirSesion<RespuestaApi & PlanCrudo>(estado, "POST", "/plan", { accion });
+  return aResultadoPlan(r);
+}
+
+async function editarPlanH(estado: EstadoHttp, edicion: EdicionPlan): Promise<ResultadoPlan | null> {
+  const r = await pedirSesion<RespuestaApi & PlanCrudo>(estado, "POST", "/plan", {
+    accion: "editar",
+    ruta: edicion.ruta,
+    contenido: edicion.contenido,
+  });
+  return aResultadoPlan(r);
+}
+
+/** [V98] Rebobinar hasta un mensaje de usuario y reconciliar el historial. */
+async function rebobinarH(
+  estado: EstadoHttp,
+  sesionId: string,
+  mensajeId: string,
+  editar: boolean,
+): Promise<ResultadoRebobinado> {
+  const r = await pedirSesion<RespuestaApi & CargaConversacionCruda>(
+    estado,
+    "POST",
+    `/conversations/${encodeURIComponent(sesionId)}/rewind`,
+    { hasta_mensaje_id: mensajeId, editar },
+  );
+  const cache = estado.sesiones.get(sesionId);
+  const sesion: Sesion =
+    cache !== undefined
+      ? { ...cache, titulo: r.titulo }
+      : { id: r.id, proyectoId: estado.activaId ?? "", titulo: r.titulo, actualizada: "" };
+  return {
+    sesion: { sesion, ...aHistorial(r), uso: aResumenUso(r) },
+    archivosTramo: r.archivos_tramo ?? [],
+  };
+}
+
+/** [V98] El servidor web no tiene vault de archivos: no hay nada que restaurar. */
+async function restaurarArchivosH(): Promise<string> {
+  throw new Error("restaurar archivos solo está disponible en el escritorio Tauri");
 }
 
 function leerEvento(ev: Event): MessageEvent<string> {
@@ -337,8 +396,13 @@ export function crearTransporteHttpSse(servidor: string): TransporteApp {
     ramaActiva: () => ramaActivaH(estado),
     enviarTurno: (sesionId, texto, opciones) => enviarTurnoH(estado, sesionId, texto, opciones),
     cancelarTurno: (_sesionId, turnoId) => cancelarTurnoH(estado, turnoId),
-    responderAprobacion: (_sesionId, aprobacionId, decision) =>
-      responderAprobacionH(estado, aprobacionId, decision),
+    responderAprobacion: (_sesionId, aprobacionId, decision, nota) =>
+      responderAprobacionH(estado, aprobacionId, decision, nota),
+    obtenerPlan: () => obtenerPlanH(estado),
+    accionPlan: (_sesionId, accion) => accionPlanH(estado, accion),
+    editarPlan: (_sesionId, edicion) => editarPlanH(estado, edicion),
+    rebobinar: (sesionId, mensajeId, editar) => rebobinarH(estado, sesionId, mensajeId, editar),
+    restaurarArchivos: () => restaurarArchivosH(),
     suscribirEventos: (sesionId, alRecibir) => suscribirEventosH(estado, sesionId, alRecibir),
     cambiarModo: (_sesionId, modo) => aplicarModoH(estado, modo),
     listarProveedores: () => listarProveedoresH(estado),

@@ -1,0 +1,176 @@
+/* [V98] Complitud C2 (24CA-1): Plan Mode revisable, preview de aprobación
+ * (comando/parche/escritura), nota de rechazo y aviso de tramo rebobinado.
+ * Solo tokens de tema (AA en los 4 temas). */
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+  width: 100%;
+  max-width: var(--ancho-max-chat);
+  padding: var(--espacio-md);
+  border: 1px solid var(--color-acento);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie);
+}
+
+.plan[data-aplicado="si"] {
+  border-color: var(--color-ok);
+}
+
+.plan-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-sm);
+  font-size: var(--texto-sm);
+}
+
+.plan-titulo {
+  font-weight: 600;
+  color: var(--color-acento-texto);
+}
+
+.plan-conteo {
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-suave);
+}
+
+.plan-estado {
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+}
+
+.plan-cambios {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.plan-cambio {
+  padding: var(--espacio-sm);
+  border: 1px solid var(--color-borde-suave);
+  border-radius: var(--radio-sm);
+  background: var(--color-superficie);
+}
+
+.plan-cambio > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-sm);
+  cursor: pointer;
+  font-size: var(--texto-xs);
+}
+
+.plan-ruta {
+  font-family: var(--fuente-mono);
+  color: var(--color-acento-texto);
+  overflow-wrap: anywhere;
+}
+
+.plan-cambio .bloque-diff {
+  margin-top: var(--espacio-xs);
+  max-height: 220px;
+  overflow: auto;
+}
+
+.plan-cambio-acciones,
+.plan-editor-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-xs);
+  margin-top: var(--espacio-xs);
+}
+
+.plan-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  margin-top: var(--espacio-xs);
+}
+
+.plan-editor-texto {
+  width: 100%;
+  min-height: 120px;
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+}
+
+.plan-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-sm);
+}
+
+/* Preview de la acción en la tarjeta de permiso */
+
+.aprobacion-previo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  min-width: 0;
+}
+
+.aprobacion-comando {
+  white-space: pre-wrap;
+}
+
+.aprobacion-prompt {
+  font-weight: 600;
+  color: var(--color-acento-texto);
+}
+
+.aprobacion-tenue {
+  color: var(--color-texto-tenue);
+}
+
+.aprobacion-ruta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-sm);
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.aprobacion-nota {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+}
+
+.aprobacion-nota-texto {
+  width: 100%;
+  font-size: var(--texto-sm);
+}
+
+/* Aviso de archivos del tramo rebobinado (restaurar / ignorar) */
+
+.tramo-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-sm);
+  width: 100%;
+  max-width: var(--ancho-max-chat);
+  padding: var(--espacio-sm) var(--espacio-md);
+  border: 1px solid var(--color-aviso);
+  border-radius: var(--radio-md);
+  background: var(--color-aviso-suave);
+  font-size: var(--texto-sm);
+}
+
+.tramo-texto {
+  color: var(--color-texto);
+}
+
+.mensaje-pie-usuario {
+  gap: var(--espacio-sm);
+}

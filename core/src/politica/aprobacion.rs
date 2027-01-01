@@ -54,13 +54,21 @@ impl PeticionAprobacion {
 }
 
 /// Decisión del usuario sobre una petición pendiente.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// [V98] C2: se añaden `Sesion` (permitir esta sesión: regla `Allow` en el
+/// registro del runtime, sin persistir) y `RechazarConNota` (denegar y
+/// devolver al modelo la nota del usuario para que corrija el rumbo).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RespuestaAprobacion {
     /// Permitir esta llamada una sola vez (sin regla persistente).
     Aprobar,
+    /// Permitir esta clase durante la sesión (regla `Allow` en memoria).
+    Sesion,
     /// Denegar esta clase de acción (regla `Deny` por categoría+patrón).
     Rechazar,
+    /// Denegar con nota para el modelo (por qué no y qué hacer en su lugar).
+    RechazarConNota(String),
     /// Permitir siempre esta clase de acción (regla `Allow` por categoría+patrón).
     Siempre,
 }
@@ -69,15 +77,24 @@ impl RespuestaAprobacion {
     /// La regla F1 que materializa la respuesta sobre una clase derivada
     /// (categoría + patrón). `Aprobar` no crea regla: usa un token de una vez.
     #[must_use]
-    pub fn regla_para(self, categoria: &str, patron: &str) -> Option<ReglaPermiso> {
+    pub fn regla_para(&self, categoria: &str, patron: &str) -> Option<ReglaPermiso> {
         match self {
-            RespuestaAprobacion::Siempre => {
+            RespuestaAprobacion::Siempre | RespuestaAprobacion::Sesion => {
                 Some(ReglaPermiso::nueva(categoria, patron, Permiso::Allow))
             }
-            RespuestaAprobacion::Rechazar => {
+            RespuestaAprobacion::Rechazar | RespuestaAprobacion::RechazarConNota(_) => {
                 Some(ReglaPermiso::nueva(categoria, patron, Permiso::Deny))
             }
             RespuestaAprobacion::Aprobar => None,
+        }
+    }
+
+    /// Nota del usuario cuando rechaza explicando el motivo (`None` si no hay).
+    #[must_use]
+    pub fn nota(&self) -> Option<&str> {
+        match self {
+            RespuestaAprobacion::RechazarConNota(nota) => Some(nota.as_str()),
+            _ => None,
         }
     }
 }
@@ -106,5 +123,24 @@ mod tests {
         assert!(RespuestaAprobacion::Aprobar
             .regla_para("escritura", "**")
             .is_none());
+    }
+
+    #[test]
+    fn respuesta_aprobacion_sesion_crea_regla_allow() {
+        let regla = RespuestaAprobacion::Sesion
+            .regla_para("comando", "**")
+            .expect("Sesion debe crear regla");
+        assert_eq!(regla.accion, Permiso::Allow);
+    }
+
+    #[test]
+    fn respuesta_aprobacion_rechazar_con_nota_deniega_y_conserva_nota() {
+        let r = RespuestaAprobacion::RechazarConNota("usa otro directorio".into());
+        assert_eq!(r.nota(), Some("usa otro directorio"));
+        assert_eq!(
+            r.regla_para("comando", "**").map(|reg| reg.accion),
+            Some(Permiso::Deny)
+        );
+        assert_eq!(RespuestaAprobacion::Aprobar.nota(), None);
     }
 }

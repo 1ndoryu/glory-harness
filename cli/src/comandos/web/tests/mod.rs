@@ -6,6 +6,7 @@ use tower::ServiceExt;
 
 mod consola;
 mod meta;
+mod plan;
 mod sesiones;
 
 /// Estado de prueba con token maestro conocido (sin fixture).

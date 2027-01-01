@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::Utc;
+use glory_harness_core::historial::{historial_compartido, HistorialCompartido};
 use glory_harness_core::llm::{AiMessage, LlavesProveedor};
 use glory_harness_core::ports::{MensajePersistido, NavegadorPort, PersistenciaTurnos};
 use glory_harness_core::runtime::AgentRuntime;
@@ -20,6 +21,7 @@ use super::meta::{
     resolver_meta, ComandoMeta, ErrorMeta, EstadoMeta, ResultadoBloqueo, ResultadoMeta,
     UMBRAL_BLOQUEO_TURNOS,
 };
+use super::reglas_permiso::aplicar_reglas_persistidas;
 use super::sesion_config::{leer_gancho_pre_compact, leer_max_ventana, resolver_opciones};
 /* La compactación por demanda ([109A-4 F3]) vive en `sesion/compactacion.rs`:
  * crece con su flujo (punto de compactación persistido) y no con la sesión.
@@ -129,6 +131,9 @@ pub struct SesionComun {
     /// reap (`matar_por_conversacion` al eliminar, `matar_todas` al cerrar
     /// la sesión/app). Se adopta del harness al abrir y al reconstruir.
     pub ejecutor: Option<Arc<EjecutorCliente>>,
+    /// [V98] Checkpoints de archivos de la sesión (aplicar plan y deshacer):
+    /// la store vive aquí para compartirse entre clones de `SesionComun`.
+    pub historial: HistorialCompartido,
 }
 
 /// Datos preparados para que el consumidor ejecute y transporte un turno.
@@ -226,6 +231,9 @@ impl SesionComun {
             }
         }
 
+        /* [V98] Las reglas "siempre" guardadas por el usuario se reaplican
+         * al runtime recién construido (fail-closed: solo Allow persistidas). */
+        aplicar_reglas_persistidas(&persistencia, &harness.runtime);
         let workspace = harness
             .workspace
             .map(|p| p.to_string_lossy().into_owned())
@@ -241,9 +249,10 @@ impl SesionComun {
              * conserva para que `reconfigurar`/`cambiar_workspace` lo
              * reinyecten al reconstruir el runtime. */
             navegador: opciones_run.navegador.clone(),
-            /* [209A-1 F4-resto] El ejecutor viaja con la sesión para el
-             * reap en cierres (eliminar conversación, cerrar sesión/app). */
+            /* [209A-1 F4-resto] El ejecutor viaja con la sesión para el reap
+             * en cierres (eliminar conversación, cerrar sesión/app). */
             ejecutor: harness.ejecutor_comando.clone(),
+            historial: historial_compartido(),
         };
         /* [069A-7] `info()` reporta `conv_autocreada:false`; la apertura real
          * propaga si el servicio auto-creó la fila vacía (ver struct). */
@@ -354,6 +363,7 @@ impl SesionComun {
             self.user_id,
         );
         self.runtime = harness.runtime;
+        aplicar_reglas_persistidas(&self.persistencia, &self.runtime);
         /* [209A-1 F4-resto] Se adopta el ejecutor fresco (sus tools son las
          * vigentes): el anterior queda huerfano como hoy —sus pumps
          * archivan al terminar— y el reap futuro usa el nuevo. */

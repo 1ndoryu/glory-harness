@@ -17,6 +17,7 @@
  */
 
 use crate::permiso::Permiso;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /* Categorías del plan (port de `external_directory`/`bash`/`edit`/`webfetch`
@@ -42,7 +43,7 @@ pub const CAT_MCP: &str = "mcp";
 /// La lista está ordenada por inserción; la ÚLTIMA coincidencia gana
 /// (findLast de opencode): las aprobaciones de la sesión se agregan después de
 /// las reglas de configuración y, por tanto, mandan sobre ellas.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReglaPermiso {
     pub categoria: String,
     pub patron: String,

@@ -1,12 +1,17 @@
 import type { TransporteApp } from "./transporteApp";
 import type {
+  AccionPlan,
   AgenteEvento,
   DecisionAprobacion,
+  EdicionPlan,
   ModoAgente,
   OpcionesTurno,
+  PlanVista,
   ProveedorModelo,
   Proyecto,
   ResultadoBusqueda,
+  ResultadoPlan,
+  ResultadoRebobinado,
   Sesion,
   SesionAbierta,
   SeleccionModelo,
@@ -207,8 +212,55 @@ async function responderAprobacionT(
   _estado: EstadoTauri,
   aprobacionId: string,
   decision: DecisionAprobacion,
+  nota?: string,
 ): Promise<void> {
-  await invocar("responder_aprobacion", { id: aprobacionId, respuesta: respuestaTauri(decision) });
+  await invocar("responder_aprobacion", {
+    id: aprobacionId,
+    respuesta: respuestaTauri(decision, nota),
+  });
+}
+
+/** [V98] El escritorio Tauri aún no expone comandos de plan (pendiente). */
+async function obtenerPlanT(): Promise<PlanVista | null> {
+  return null;
+}
+
+async function sinPlanT(): Promise<ResultadoPlan | null> {
+  return null;
+}
+
+/** [V98] Rewind del escritorio: comando existente `rewind_conversacion`. */
+async function rebobinarT(
+  estado: EstadoTauri,
+  sesionId: string,
+  mensajeId: string,
+  editar: boolean,
+): Promise<ResultadoRebobinado> {
+  const cargada = await invocar<CargaConversacionCruda & { archivos_tramo?: string[] }>(
+    "rewind_conversacion",
+    { hastaMensajeId: mensajeId, editar, panelId: PANEL },
+  );
+  const cache = estado.sesiones.get(sesionId);
+  const sesion: Sesion =
+    cache !== undefined
+      ? { ...cache, titulo: cargada.titulo }
+      : { id: cargada.id, proyectoId: estado.activaId ?? "", titulo: cargada.titulo, actualizada: "" };
+  return {
+    sesion: { sesion, ...aHistorial(cargada), uso: aResumenUso(cargada) },
+    archivosTramo: cargada.archivos_tramo ?? [],
+  };
+}
+
+/** [V98] Restaurar archivos del tramo rebobinado (comando existente). */
+async function restaurarArchivosT(): Promise<string> {
+  const r = await invocar<{
+    archivos?: string[];
+    restaurados?: Array<{ ruta?: string }>;
+    omitidos?: Array<{ ruta?: string }>;
+  }>("restaurar_archivos_tramo", { panelId: PANEL });
+  const restaurados = r.restaurados?.length ?? 0;
+  const omitidos = r.omitidos?.length ?? 0;
+  return `archivos restaurados: ${restaurados}${omitidos > 0 ? ` · omitidos: ${omitidos}` : ""}`;
 }
 
 function suscribirEventosT(
@@ -273,8 +325,13 @@ export function crearTransporteTauri(): TransporteApp {
     ramaActiva: () => ramaActivaT(),
     enviarTurno: (sesionId, texto, opciones) => enviarTurnoT(estado, sesionId, texto, opciones),
     cancelarTurno: () => invocar<void>("cancelar_turno", { panelId: PANEL }),
-    responderAprobacion: (_sesionId, aprobacionId, decision) =>
-      responderAprobacionT(estado, aprobacionId, decision),
+    responderAprobacion: (_sesionId, aprobacionId, decision, nota) =>
+      responderAprobacionT(estado, aprobacionId, decision, nota),
+    obtenerPlan: () => obtenerPlanT(),
+    accionPlan: (_sesionId: string, _accion: AccionPlan) => sinPlanT(),
+    editarPlan: (_sesionId: string, _edicion: EdicionPlan) => sinPlanT(),
+    rebobinar: (sesionId, mensajeId, editar) => rebobinarT(estado, sesionId, mensajeId, editar),
+    restaurarArchivos: () => restaurarArchivosT(),
     suscribirEventos: (sesionId, alRecibir) => suscribirEventosT(estado, sesionId, alRecibir),
     cambiarModo: (_sesionId, modo) => aplicarModoT(estado, modo),
     listarProveedores: () => listarProveedoresT(),

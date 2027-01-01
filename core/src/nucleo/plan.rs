@@ -107,6 +107,27 @@ pub fn cuenta_cambios(plan: &PlanCompartida) -> usize {
     guardia.cambios.len()
 }
 
+/// Copia de los cambios propuestos (vista de revisión del Plan Mode).
+#[must_use]
+pub fn cambios_plan(plan: &PlanCompartida) -> Vec<CambioPropuesto> {
+    let guardia = plan.read().unwrap_or_else(|p| p.into_inner());
+    guardia.cambios.clone()
+}
+
+/// ¿La propuesta ya se aplicó?
+#[must_use]
+pub fn plan_aplicado(plan: &PlanCompartida) -> bool {
+    let guardia = plan.read().unwrap_or_else(|p| p.into_inner());
+    guardia.aplicado
+}
+
+/// Reabre una propuesta ya aplicada (tras deshacer sus archivos con el
+/// checkpoint): vuelve a quedar pendiente para aplicar o descartar.
+pub fn reabrir_plan(plan: &PlanCompartida) {
+    let mut guardia = plan.write().unwrap_or_else(|p| p.into_inner());
+    guardia.aplicado = false;
+}
+
 /// Resumen legible de la propuesta (difícil de confundir con la salida de una
 /// tool: es el artefacto que ve el humano antes de aprobar).
 #[must_use]

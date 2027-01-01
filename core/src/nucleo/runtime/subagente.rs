@@ -422,16 +422,23 @@ impl AgentRuntime {
                 argumentos: call.argumentos.clone(),
             })
             .await;
-        tokio::select! {
-            respuesta = espera => match respuesta {
-                Ok(crate::aprobacion::RespuestaAprobacion::Aprobar)
-                | Ok(crate::aprobacion::RespuestaAprobacion::Siempre) => Ok(Some(
-                    self.ejecutar_call_hijo(user_id, turno_id, call, tx).await?,
-                )),
-                Ok(crate::aprobacion::RespuestaAprobacion::Rechazar) => rechazar_y_responder(self, call, denegadas_hijo, tx).await,
-                Err(_) => Ok(None),
-            },
-            _ = tx.closed() => Ok(None),
+        let recibida = tokio::select! {
+            respuesta = espera => Some(respuesta),
+            _ = tx.closed() => None,
+        };
+        match recibida {
+            Some(Ok(
+                crate::aprobacion::RespuestaAprobacion::Aprobar
+                | crate::aprobacion::RespuestaAprobacion::Sesion
+                | crate::aprobacion::RespuestaAprobacion::Siempre,
+            )) => Ok(Some(
+                self.ejecutar_call_hijo(user_id, turno_id, call, tx).await?,
+            )),
+            Some(Ok(
+                crate::aprobacion::RespuestaAprobacion::Rechazar
+                | crate::aprobacion::RespuestaAprobacion::RechazarConNota(_),
+            )) => rechazar_y_responder(self, call, denegadas_hijo, tx).await,
+            _ => Ok(None),
         }
     }
 

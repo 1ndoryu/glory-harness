@@ -153,6 +153,17 @@ fn rutas_datos() -> Router<Arc<AppState>> {
             "/api/v1/session/{id}/conversations/{cid}/messages",
             get(super::web_datos::cargar_conversacion),
         )
+        /* [V98] C2: rebobinar la conversación hasta un mensaje de usuario. */
+        .route(
+            "/api/v1/session/{id}/conversations/{cid}/rewind",
+            post(super::web_datos::rebobinar),
+        )
+        /* [V98] C2: Plan Mode revisable (leer / aplicar / editar / descartar /
+         * deshacer con checkpoint). */
+        .route(
+            "/api/v1/session/{id}/plan",
+            get(super::web_datos::leer_plan).post(super::web_datos::accion_plan),
+        )
         .route(
             "/api/v1/session/{id}/conversations/{cid}",
             patch(super::web_datos::parchear_conversacion)

@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 use super::seguridad::control_inicio_turno;
 use super::{autorizar_sesion, cable, error, ApiError, AppState, SesionWeb, TurnoActivo};
-use crate::servicio::ResultadoBloqueo;
+use crate::servicio::{reglas_permiso, ResultadoBloqueo};
 
 /// Límite de mensaje (F6 fijará rate limits; el tamaño se valida desde F2).
 const MAX_MENSAJE_CHARS: usize = 32_000;
@@ -39,6 +39,10 @@ pub(crate) struct CrearTurno {
 pub(crate) struct ResponderAprobacion {
     pub(crate) approved: bool,
     pub(crate) siempre: Option<bool>,
+    /// [V98] "Permitir esta sesión": regla Allow solo en el runtime actual.
+    pub(crate) sesion: Option<bool>,
+    /// [V98] Nota del usuario al rechazar: se le devuelve al modelo.
+    pub(crate) nota: Option<String>,
 }
 
 /// Aborta el turno activo (si lo hay) y lo marca `cancelado` en BD para que
@@ -206,20 +210,44 @@ pub(crate) async fn responder_aprobacion(
     let runtime = sesion.comun.lock().await.runtime.clone();
     let pendiente = runtime
         .peticiones_aprobacion_pendientes()
-        .iter()
-        .any(|p| p.id == approval_id);
-    if !pendiente {
+        .into_iter()
+        .find(|p| p.id == approval_id);
+    if pendiente.is_none() {
         return Ok(Json(serde_json::json!({ "ok": true, "duplicada": true, "desperto": false })));
     }
 
-    let respuesta = match (peticion.approved, peticion.siempre) {
-        (true, Some(true)) => RespuestaAprobacion::Siempre,
-        (true, _) => RespuestaAprobacion::Aprobar,
-        (false, _) => RespuestaAprobacion::Rechazar,
+    let nota = peticion
+        .nota
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty());
+    let respuesta = if !peticion.approved {
+        match nota {
+            Some(texto) => RespuestaAprobacion::RechazarConNota(texto),
+            None => RespuestaAprobacion::Rechazar,
+        }
+    } else if peticion.siempre == Some(true) {
+        RespuestaAprobacion::Siempre
+    } else if peticion.sesion == Some(true) {
+        RespuestaAprobacion::Sesion
+    } else {
+        RespuestaAprobacion::Aprobar
     };
+    let persistir = matches!(respuesta, RespuestaAprobacion::Siempre);
     let desperto = runtime
         .responder_aprobacion(&approval_id, respuesta)
         .map_err(|e| error("turno", e))?;
+    /* [V98] "Siempre" = la regla Allow que el registro acaba de crear para la
+     * clase derivada (p. ej. "comando:seguro"), persistida en config: se
+     * reaplica al reconstruir el runtime y en arranques siguientes. Best-effort:
+     * la respuesta ya se aplicó. */
+    if persistir {
+        let comun = sesion.comun.lock().await.clone();
+        if let Some(regla) = runtime.registry.reglas().last().cloned() {
+            if let Err(e) = reglas_permiso::guardar_regla(&comun.persistencia, regla) {
+                tracing::warn!(error = %e, "regla de permiso no persistida");
+            }
+        }
+    }
     Ok(Json(serde_json::json!({ "ok": true, "desperto": desperto })))
 }
 
@@ -253,7 +281,10 @@ async fn titulo_actual(sesion: &Arc<SesionWeb>) -> Option<String> {
 async fn turno_fixture(sesion: &Arc<SesionWeb>, turno_id: Uuid, mensaje: &str) {
     /* [V97] Fixture rico: además del eco, un mensaje Markdown (tabla, código
      * cercado y enlace) y dos tools con salida/diff para que la app ejercite
-     * el render Markdown y la tarjeta de tool en el preview 8799 y en CDP. */
+     * el render Markdown y la tarjeta de tool en el preview 8799 y en CDP.
+     * [V98] C2: en modo plan (o si el mensaje menciona «plan») el fixture
+     * fija una propuesta real en el runtime para recorrer GET/POST /plan. */
+    let plan = preparar_plan_fixture(sesion, mensaje).await;
     let markdown = "\n\n**Resumen** del turno de fixture (V97):\n\n| Pieza | Estado |\n|---|---|\n| Markdown rico | tablas, código y enlaces |\n| Tarjeta de tool | argumentos, salida y diff |\n\n```rust\nfn saludo(nombre: &str) -> String {\n    format!(\"hola, {nombre}\")\n}\n```\n\nMás detalles en la [documentación](https://example.com/glory-harness).\n\n- Lecturas agrupadas\n- Verificación en un comando\n";
     let diff = "@@ -1,2 +1,2 @@\n-let viejo = 1;\n+let nuevo = 2;\n";
     let salida_patch = "ok: 1 archivo actualizado (+1 −1)";
@@ -302,8 +333,12 @@ async fn turno_fixture(sesion: &Arc<SesionWeb>, turno_id: Uuid, mensaje: &str) {
             provider: None,
             modelo: None,
         },
-        AgenteEvento::Done { turno_id },
     ];
+    let mut eventos = eventos;
+    if let Some((cambios, resumen)) = plan {
+        eventos.push(AgenteEvento::PlanPropuesto { cambios, resumen });
+    }
+    eventos.push(AgenteEvento::Done { turno_id });
     for ev in eventos {
         sesion
             .emitir(cable(
@@ -327,6 +362,44 @@ async fn turno_fixture(sesion: &Arc<SesionWeb>, turno_id: Uuid, mensaje: &str) {
             }),
         ))
         .await;
+}
+
+/// [V98] Propuesta de Plan Mode del fixture: en modo plan o cuando el mensaje
+/// menciona «plan» fija en el runtime una propuesta con dos cambios (uno de
+/// edición y uno de archivo nuevo) y devuelve `(cambios, resumen)` para el
+/// evento `PlanPropuesto`. Fuera de plan limpia la store (igual que el
+/// runtime real, que la resetea por turno).
+async fn preparar_plan_fixture(
+    sesion: &Arc<SesionWeb>,
+    mensaje: &str,
+) -> Option<(usize, String)> {
+    use glory_harness_core::plan::{
+        cuenta_cambios, registrar_cambio, resumen_plan, PlanPropuesto,
+    };
+    let comun = sesion.comun.lock().await.clone();
+    let en_plan = comun.runtime.turno_config.modo == "plan"
+        || mensaje.to_lowercase().contains("plan");
+    if !en_plan {
+        comun.runtime.fijar_plan_actual(None);
+        return None;
+    }
+    let plan = std::sync::Arc::new(std::sync::RwLock::new(PlanPropuesto::default()));
+    registrar_cambio(
+        &plan,
+        "desktop/app/src/ejemplo.ts",
+        "export const version = 1;\n",
+        "export const version = 2;\nexport const plan = true;\n",
+    );
+    registrar_cambio(
+        &plan,
+        "docs/plan-ejemplo.md",
+        "",
+        "# Plan de ejemplo\n\n- Revisar la propuesta\n- Aplicar los cambios\n",
+    );
+    let cambios = cuenta_cambios(&plan);
+    let resumen = resumen_plan(&plan);
+    comun.runtime.fijar_plan_actual(Some(plan));
+    Some((cambios, resumen))
 }
 
 /// [109A-5 F4] Aplica la escalada de un bloqueo YA leído del plan: al tercer

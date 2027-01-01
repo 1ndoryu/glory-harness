@@ -10,8 +10,10 @@ mod configuracion;
 mod conversaciones;
 mod files;
 mod git;
+mod plan;
 #[cfg(test)]
 mod pruebas;
+mod rewind;
 
 pub(crate) use areas::{
     archivar_conversaciones_proyecto, cambiar_workspace_ep, crear_workspace,
@@ -21,11 +23,14 @@ pub(crate) use areas::{
 pub(crate) use compactar::compactar_web;
 pub(crate) use configuracion::{guardar_config, leer_config, leer_proveedores};
 pub(crate) use conversaciones::{
-    cargar_conversacion, crear_consola, crear_conversacion, eliminar_conversacion, escribir_consola,
-    listar_consolas, listar_conversaciones, matar_consola, parchear_conversacion, salida_consola,
+    cargar_conversacion, conv_propia, crear_consola, crear_conversacion, eliminar_conversacion,
+    escribir_consola, listar_consolas, listar_conversaciones, matar_consola,
+    parchear_conversacion, salida_consola,
 };
 pub(crate) use files::{files_buscar, files_info, files_leer, files_listar};
 pub(crate) use git::git_estado;
+pub(crate) use plan::{accion_plan, leer_plan};
+pub(crate) use rewind::rebobinar;
 
 use std::sync::Arc;
 
@@ -88,6 +93,63 @@ fn area_activa(comun: &SesionComun) -> Result<Option<crate::Workspace>, ApiError
 /// `true` si la sesión tiene un turno en curso.
 async fn turno_en_curso(sesion: &Arc<SesionWeb>) -> bool {
     sesion.turno.lock().await.is_some()
+}
+
+/// [V98] Carga JSON de una conversación con su historial: la usan
+/// `GET …/messages` y el rewind para que el front se reconcilie con la misma
+/// forma (`mensajes`, `acciones`, `ultimo_uso`, `usos_turno`).
+pub(crate) async fn carga_conversacion_json(
+    comun: &SesionComun,
+    conv: &crate::InfoConversacion,
+) -> Result<serde_json::Value, ApiError> {
+    use glory_harness_core::PersistenciaTurnos as _;
+    let mensajes = comun
+        .persistencia
+        .listar_mensajes(conv.id)
+        .await
+        .map_err(|e| error("sesion", e.to_string()))?;
+    let acciones = comun
+        .persistencia
+        .acciones_por_conversacion(conv.id)
+        .map_err(|e| error("sesion", e.to_string()))?;
+    let ultimo_uso = comun
+        .persistencia
+        .turno_ultimo_uso_por_conversacion(conv.id)
+        .map_err(|e| error("sesion", e.to_string()))?
+        .map(|(provider, modelo, tokens_prompt, tokens_complecion)| {
+            serde_json::json!({
+                "provider": provider,
+                "modelo": modelo,
+                "tokens_prompt": tokens_prompt,
+                "tokens_complecion": tokens_complecion,
+            })
+        });
+    // [20-09-2026] Usos de TODOS los turnos (cada pie de turno al recargar,
+    // no solo el último). Ordenados por `creado_en` desde la query.
+    let usos_turno = comun
+        .persistencia
+        .usos_turno_por_conversacion(conv.id)
+        .map_err(|e| error("sesion", e.to_string()))?
+        .into_iter()
+        .map(|u| {
+            serde_json::json!({
+                "turno_en": u.turno_en,
+                "provider": u.provider,
+                "modelo": u.modelo,
+                "tokens_prompt": u.tokens_prompt,
+                "tokens_complecion": u.tokens_complecion,
+            })
+        })
+        .collect::<Vec<_>>();
+    Ok(serde_json::json!({
+        "ok": true,
+        "id": conv.id,
+        "titulo": conv.titulo,
+        "mensajes": mensajes,
+        "acciones": acciones,
+        "ultimo_uso": ultimo_uso,
+        "usos_turno": usos_turno,
+    }))
 }
 
 async fn sesion_y_comun(

@@ -2,8 +2,11 @@ import { etiquetaTiempo } from "../estado/ordenSesiones";
 import type {
   DecisionAprobacion,
   MensajeVista,
+  PlanCambioVista,
+  PlanVista,
   ProveedorModelo,
   Proyecto,
+  ResultadoPlan,
   ResumenUsoSesion,
   Sesion,
   ToolVista,
@@ -37,6 +40,14 @@ export interface MensajeCrudo {
   contenido: string;
   /** `creado_en` ISO del mensaje (ancla de tools y pies al recargar). */
   creado_en?: string;
+}
+
+/** Propuesta de Plan Mode tal como la devuelve el servidor web (`GET /plan`). */
+export interface PlanCrudo {
+  cambios?: Array<{ ruta?: string; diff?: string; antes?: string; despues?: string }>;
+  aplicado?: boolean;
+  resumen?: string;
+  resultado?: string;
 }
 
 /** Acción (tool) recuperada de la conversación (`AccionRecuperada`). */
@@ -74,6 +85,8 @@ export interface CargaConversacionCruda {
   acciones?: AccionCruda[];
   ultimo_uso?: UsoCrudo | null;
   usos_turno?: UsoTurnoCrudo[];
+  /** [V98] Archivos que tocó el tramo rebobinado (solo Tauri trae vault). */
+  archivos_tramo?: string[];
 }
 
 /** Repo del resumen Git de Tauri (`ResumenRepo` en `proyecto/git.rs`). */
@@ -107,13 +120,15 @@ export function aSesion(conv: ConversacionCruda, proyectoId: string): Sesion {
 
 /** Mensaje persistido → mensaje visible (`user` → `usuario`; resto `agente`). */
 export function aMensajeVista(mensaje: MensajeCrudo): MensajeVista {
+  const esUsuario = mensaje.rol === "user";
   return {
     id: mensaje.id,
-    rol: mensaje.rol === "user" ? "usuario" : "agente",
+    rol: esUsuario ? "usuario" : "agente",
     texto: mensaje.contenido,
     razonamiento: "",
     enCurso: false,
     creadoEn: mensaje.creado_en,
+    rebobinable: esUsuario,
   };
 }
 
@@ -197,22 +212,43 @@ export function mensajeDe(error: unknown): string {
   return JSON.stringify(error);
 }
 
-/** Decisión de la app → `respuesta` que espera `responder_aprobacion` de Tauri. */
-export function respuestaTauri(decision: DecisionAprobacion): string {
+/** Decisión de la app → `respuesta` que espera `responder_aprobacion` de Tauri.
+ * [V98] El backend de escritorio aún no distingue sesión/siempre ni nota: las
+ * dos formas de permitir mapean a "siempre" (regla en el runtime actual). */
+export function respuestaTauri(decision: DecisionAprobacion, _nota?: string): string {
   if (decision === "permitir") return "aprobar";
-  if (decision === "permitir_siempre") return "siempre";
+  if (decision === "permitir_sesion" || decision === "permitir_siempre") return "siempre";
   return "rechazar";
 }
 
 /** Decisión de la app → cuerpo de `POST /approvals/:id` del servidor web. */
-export function cuerpoAprobacionHttp(decision: DecisionAprobacion): {
-  approved: boolean;
-  siempre: boolean;
-} {
-  return {
-    approved: decision !== "rechazar",
-    siempre: decision === "permitir_siempre",
-  };
+export function cuerpoAprobacionHttp(
+  decision: DecisionAprobacion,
+  nota?: string,
+): { approved: boolean; siempre?: boolean; sesion?: boolean; nota?: string } {
+  if (decision === "rechazar") {
+    const limpia = (nota ?? "").trim();
+    return limpia.length > 0 ? { approved: false, nota: limpia } : { approved: false };
+  }
+  if (decision === "permitir_sesion") return { approved: true, sesion: true };
+  if (decision === "permitir_siempre") return { approved: true, siempre: true };
+  return { approved: true };
+}
+
+/** `GET/POST /plan` crudo → propuesta visible. */
+export function aPlanVista(crudo: PlanCrudo): PlanVista {
+  const cambios: PlanCambioVista[] = (crudo.cambios ?? []).map((c) => ({
+    ruta: c.ruta ?? "",
+    diff: c.diff ?? "",
+    antes: c.antes ?? "",
+    despues: c.despues ?? "",
+  }));
+  return { cambios, aplicado: crudo.aplicado === true, resumen: crudo.resumen ?? "" };
+}
+
+/** `POST /plan` crudo → propuesta resultante + resumen legible. */
+export function aResultadoPlan(crudo: PlanCrudo): ResultadoPlan {
+  return { plan: aPlanVista(crudo), resultado: crudo.resultado ?? "" };
 }
 
 

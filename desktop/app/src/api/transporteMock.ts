@@ -1,12 +1,17 @@
 import type { TransporteApp } from "./transporteApp";
 import type {
+  AccionPlan,
   AgenteEvento,
   DecisionAprobacion,
+  EdicionPlan,
   MensajeVista,
   ModoAgente,
   OpcionesTurno,
+  PlanVista,
   ProveedorModelo,
   Proyecto,
+  ResultadoPlan,
+  ResultadoRebobinado,
   Sesion,
   SesionAbierta,
   SeleccionModelo,
@@ -79,15 +84,16 @@ function hace(minutos: number): string {
 function mensajesRicos(): MensajeVista[] {
   return [
     {
-      id: "m-1",
+      id: "mr-1",
       rol: "usuario",
       texto: "Mide el arranque en frío y el repintado del bucle; dime dónde se va el tiempo.",
       razonamiento: "",
       enCurso: false,
       creadoEn: hace(22),
+      rebobinable: true,
     },
     {
-      id: "m-2",
+      id: "mr-2",
       rol: "agente",
       texto:
         "Medí el arranque (4 ms frente a 9 ms de la referencia) y el bucle repinta en cada tick aunque nada cambie. Propongo dos cambios: repintar solo bajo cambio y podar el prompt de ingeniería.",
@@ -97,15 +103,16 @@ function mensajesRicos(): MensajeVista[] {
       creadoEn: hace(21),
     },
     {
-      id: "m-3",
+      id: "mr-3",
       rol: "usuario",
       texto: "Aplica el repintado solo bajo cambio y pásale los tests del módulo.",
       razonamiento: "",
       enCurso: false,
       creadoEn: hace(15),
+      rebobinable: true,
     },
     {
-      id: "m-4",
+      id: "mr-4",
       rol: "agente",
       texto:
         "Hecho: el repintado solo ocurre cuando hay cambio. Queda verificar con los tests.\n\n| Archivo | Cambio |\n|---|---|\n| `worker.rs` | marca `sucio` en tecla, ratón y red |\n| `bucle.rs` | repinta solo si `sucio` |\n\n```rust\nif !self.sucio {\n    return Ok(());\n}\nself.terminal.draw(|f| self.dibujar(f))?;\n```\n\nVer [la guía](https://example.com/glory-harness) para más detalle; y <b>esto no es HTML</b>.\n\n- Tabla con alineación\n- Bloque de código resaltado\n\n> Cita de cierre.",
@@ -115,7 +122,7 @@ function mensajesRicos(): MensajeVista[] {
       creadoEn: hace(14),
     },
     {
-      id: "m-5",
+      id: "mr-5",
       rol: "agente",
       texto: "76/76 tests de la TUI en verde; el flake de cancelación queda anotado para V79.",
       razonamiento: "Los tests pasan salvo un flake de cancelación que ya existía; lo anoto.",
@@ -123,15 +130,16 @@ function mensajesRicos(): MensajeVista[] {
       creadoEn: hace(13),
     },
     {
-      id: "m-6",
+      id: "mr-6",
       rol: "usuario",
       texto: "Perfecto. Resume el estado y deja el siguiente paso apuntado.",
       razonamiento: "",
       enCurso: false,
       creadoEn: hace(6),
+      rebobinable: true,
     },
     {
-      id: "m-7",
+      id: "mr-7",
       rol: "agente",
       texto:
         "Estado: repintado bajo cambio aplicado y verificado. Siguiente paso: correr bench-v2 con el binario nuevo y comparar con la referencia.",
@@ -158,13 +166,13 @@ function toolRica(
 
 function toolsRicas(): ToolVista[] {
   return [
-    toolRica("t-1", "file_read", "ok", "leído cli/src/ui/tui/bucle.rs (312 líneas)", "", "1→//! Bucle de la TUI: entrada, pintado y despacho de eventos.\n2→pub fn ejecutar(&mut self) -> Result<()> { … }", '{\n  "ruta": "cli/src/ui/tui/bucle.rs"\n}', hace(21.6)),
-    toolRica("t-2", "file_search", "ok", "3 coincidencias de «repintar»", "", "cli/src/ui/tui/bucle.rs:118: fn repintar(&mut self) -> Result<()>\ncli/src/ui/tui/bucle.rs:204: self.repintar()?;\ncli/src/ui/tui/worker.rs:77: self.repintar()?;", '{\n  "patron": "repintar",\n  "ruta": "cli/src/ui/tui"\n}', hace(21.3)),
-    toolRica("t-3", "comando", "fallo", "salida 1 · el test de arranque no encuentra la referencia", "", "running 1 test\ntest arranque::referencia ... FAILED\n\nfailures:\n    arranque::referencia\n\ntest result: FAILED. 0 passed; 1 failed", '{\n  "comando": "cargo test -p glory-harness arranque"\n}', hace(20.8)),
-    toolRica("t-4", "file_patch", "ok", "2 archivos, +18 −7", DIFF_PARCHE, "ok: 2 archivos actualizados (+18 −7)", '{\n  "ruta": "cli/src/ui/tui/worker.rs"\n}', hace(14.6)),
-    toolRica("t-5", "file_write", "ok", "1 archivo, +4 −0", DIFF_ESCRITURA, "ok: cli/src/ui/tui/estado.rs escrito (4 líneas nuevas)", '{\n  "ruta": "cli/src/ui/tui/estado.rs"\n}', hace(14.3)),
-    toolRica("t-6", "comando", "ok", "salida 0 · 76 tests ok", "", "running 76 tests\ntest result: ok. 76 passed; 0 failed; 0 ignored", '{\n  "comando": "cargo test -p glory-harness ui::tui"\n}', hace(13.8)),
-    toolRica("t-7", "todo", "ok", "3 tareas actualizadas", "", "ListaTodo: 3 tareas (medir, aplicar, verificar)", '{\n  "items": ["medir", "aplicar", "verificar"]\n}', hace(5.5)),
+    toolRica("tr-1", "file_read", "ok", "leído cli/src/ui/tui/bucle.rs (312 líneas)", "", "1→//! Bucle de la TUI: entrada, pintado y despacho de eventos.\n2→pub fn ejecutar(&mut self) -> Result<()> { … }", '{\n  "ruta": "cli/src/ui/tui/bucle.rs"\n}', hace(21.6)),
+    toolRica("tr-2", "file_search", "ok", "3 coincidencias de «repintar»", "", "cli/src/ui/tui/bucle.rs:118: fn repintar(&mut self) -> Result<()>\ncli/src/ui/tui/bucle.rs:204: self.repintar()?;\ncli/src/ui/tui/worker.rs:77: self.repintar()?;", '{\n  "patron": "repintar",\n  "ruta": "cli/src/ui/tui"\n}', hace(21.3)),
+    toolRica("tr-3", "comando", "fallo", "salida 1 · el test de arranque no encuentra la referencia", "", "running 1 test\ntest arranque::referencia ... FAILED\n\nfailures:\n    arranque::referencia\n\ntest result: FAILED. 0 passed; 1 failed", '{\n  "comando": "cargo test -p glory-harness arranque"\n}', hace(20.8)),
+    toolRica("tr-4", "file_patch", "ok", "2 archivos, +18 −7", DIFF_PARCHE, "ok: 2 archivos actualizados (+18 −7)", '{\n  "ruta": "cli/src/ui/tui/worker.rs"\n}', hace(14.6)),
+    toolRica("tr-5", "file_write", "ok", "1 archivo, +4 −0", DIFF_ESCRITURA, "ok: cli/src/ui/tui/estado.rs escrito (4 líneas nuevas)", '{\n  "ruta": "cli/src/ui/tui/estado.rs"\n}', hace(14.3)),
+    toolRica("tr-6", "comando", "ok", "salida 0 · 76 tests ok", "", "running 76 tests\ntest result: ok. 76 passed; 0 failed; 0 ignored", '{\n  "comando": "cargo test -p glory-harness ui::tui"\n}', hace(13.8)),
+    toolRica("tr-7", "todo", "ok", "3 tareas actualizadas", "", "ListaTodo: 3 tareas (medir, aplicar, verificar)", '{\n  "items": ["medir", "aplicar", "verificar"]\n}', hace(5.5)),
   ];
 }
 
@@ -176,6 +184,12 @@ function usosRicos(): UsoTurnoVista[] {
   ];
 }
 
+interface HistorialMock {
+  mensajes: MensajeVista[];
+  tools: ToolVista[];
+  usosTurno: UsoTurnoVista[];
+}
+
 interface Sala {
   oyentes: Map<string, Set<Oyente>>;
   temporizadores: Map<string, number[]>;
@@ -183,10 +197,22 @@ interface Sala {
   secuencia: number;
   /** La aprobación pendiente del fixture se emite una sola vez por carga. */
   ricoPendiente: boolean;
+  /** [V98] Historial por sesión (rebobinar poda y persiste en memoria). */
+  historial: Map<string, HistorialMock>;
+  /** [V98] Propuesta de Plan Mode por sesión (mock de GET/POST /plan). */
+  planes: Map<string, PlanVista>;
 }
 
 function crearSala(): Sala {
-  return { oyentes: new Map(), temporizadores: new Map(), continuaciones: new Map(), secuencia: 0, ricoPendiente: true };
+  return {
+    oyentes: new Map(),
+    temporizadores: new Map(),
+    continuaciones: new Map(),
+    secuencia: 0,
+    ricoPendiente: true,
+    historial: new Map(),
+    planes: new Map(),
+  };
 }
 
 /** Guion de un turno normal: razonamiento, tools, consola, tokens, uso y cierre. */
@@ -284,9 +310,55 @@ function limpiar(sala: Sala, sesionId: string): void {
   sala.temporizadores.delete(sesionId);
 }
 
-function enviarTurno(sala: Sala, sesionId: string, texto: string): string {
+/** [V98] Guion de un turno en modo plan: propone y no toca archivos. */
+function guionPlan(turnoId: string): Paso[] {
+  return [
+    [60, { tipo: "razonamiento", texto: "Preparo la propuesta sin tocar archivos (modo plan)." }],
+    [160, { tipo: "token", texto: "He preparado una propuesta de plan con 2 cambios para que la revises." }],
+    [260, { tipo: "plan_propuesto", cambios: 2, resumen: "2 cambios propuestos (mock)" }],
+    [320, { tipo: "done", turno_id: turnoId }],
+  ];
+}
+
+/** [V98] Propuesta de ejemplo del mock (edición + archivo nuevo). */
+function planMock(): PlanVista {
+  return {
+    aplicado: false,
+    resumen: "PROPUESTA EN MODO PLAN (2 cambio(s), aún NO aplicados):",
+    cambios: [
+      {
+        ruta: "desktop/app/src/ejemplo.ts",
+        diff: "@@ -1,1 +1,2 @@\n-export const version = 1;\n+export const version = 2;\n+export const plan = true;",
+        antes: "export const version = 1;\n",
+        despues: "export const version = 2;\nexport const plan = true;\n",
+      },
+      {
+        ruta: "docs/plan-ejemplo.md",
+        diff: "@@ -0,0 +1,4 @@\n+# Plan de ejemplo\n+\n+- Revisar la propuesta\n+- Aplicar los cambios",
+        antes: "",
+        despues: "# Plan de ejemplo\n\n- Revisar la propuesta\n- Aplicar los cambios\n",
+      },
+    ],
+  };
+}
+
+function diffSimple(antes: string, despues: string): string {
+  const viejas = antes.length > 0 ? antes.replace(/\n$/, "").split("\n") : [];
+  const nuevas = despues.length > 0 ? despues.replace(/\n$/, "").split("\n") : [];
+  const lineas = [`@@ -1,${viejas.length} +1,${nuevas.length} @@`];
+  for (const l of viejas) lineas.push(`-${l}`);
+  for (const l of nuevas) lineas.push(`+${l}`);
+  return lineas.join("\n");
+}
+
+function enviarTurno(sala: Sala, sesionId: string, texto: string, opciones: OpcionesTurno): string {
   sala.secuencia += 1;
   const turnoId = `t-${sala.secuencia}`;
+  if (opciones.modo === "plan" || /\bplan\b/i.test(texto)) {
+    sala.planes.set(sesionId, planMock());
+    programarPasos(sala, sesionId, guionPlan(turnoId));
+    return turnoId;
+  }
   const pidePermiso = /\brm\s|\bborrar\b|\beliminar\b/i.test(texto);
   if (pidePermiso) {
     const aprobacionId = `ap-${sala.secuencia}`;
@@ -302,7 +374,13 @@ function enviarTurno(sala: Sala, sesionId: string, texto: string): string {
   return turnoId;
 }
 
-function responderAprobacion(sala: Sala, sesionId: string, aprobacionId: string, decision: DecisionAprobacion): void {
+function responderAprobacion(
+  sala: Sala,
+  sesionId: string,
+  aprobacionId: string,
+  decision: DecisionAprobacion,
+  _nota?: string,
+): void {
   const continuar = sala.continuaciones.get(aprobacionId);
   sala.continuaciones.delete(aprobacionId);
   if (decision === "rechazar") {
@@ -352,27 +430,115 @@ function crearSesion(sala: Sala, proyectoId: string, titulo: string): Sesion {
   return { ...sesion };
 }
 
-function historialRico(sesion: Sesion): SesionAbierta {
+/** [V98] Historial en memoria de la sesión (se siembra al abrir la rica). */
+function historialDe(sala: Sala, sesion: Sesion): HistorialMock {
+  const guardado = sala.historial.get(sesion.id);
+  if (guardado !== undefined) return guardado;
+  const inicial: HistorialMock =
+    sesion.id === SESION_RICA
+      ? { mensajes: mensajesRicos(), tools: toolsRicas(), usosTurno: usosRicos() }
+      : { mensajes: [], tools: [], usosTurno: [] };
+  sala.historial.set(sesion.id, inicial);
+  return inicial;
+}
+
+function abrirSesion(sala: Sala, sesionId: string): SesionAbierta {
+  const sesion = SESIONES.find((s) => s.id === sesionId);
+  if (sesion === undefined) throw new Error(`sesión desconocida: ${sesionId}`);
+  const h = historialDe(sala, sesion);
+  const uso =
+    sesionId === SESION_RICA
+      ? { provider: "opencode-go", modelo: "hy4-flash", prompt: 11240, completacion: 128, llamadas: 9 }
+      : { provider: null, modelo: null, prompt: 0, completacion: 0, llamadas: 0 };
   return {
     sesion: { ...sesion },
-    mensajes: mensajesRicos(),
-    tools: toolsRicas(),
-    uso: { provider: "opencode-go", modelo: "hy4-flash", prompt: 11240, completacion: 128, llamadas: 9 },
-    usosTurno: usosRicos(),
+    mensajes: h.mensajes.map((m) => ({ ...m })),
+    tools: h.tools.map((t) => ({ ...t })),
+    uso,
+    usosTurno: h.usosTurno.map((u) => ({ ...u })),
   };
 }
 
-function abrirSesion(sesionId: string): SesionAbierta {
+function copiarPlan(plan: PlanVista): PlanVista {
+  return { ...plan, cambios: plan.cambios.map((c) => ({ ...c })) };
+}
+
+function obtenerPlanMock(sala: Sala, sesionId: string): PlanVista | null {
+  const plan = sala.planes.get(sesionId);
+  return plan === undefined ? null : copiarPlan(plan);
+}
+
+function accionPlanMock(sala: Sala, sesionId: string, accion: AccionPlan): ResultadoPlan | null {
+  const actual = sala.planes.get(sesionId);
+  if (actual === undefined) return null;
+  let plan: PlanVista;
+  let resultado: string;
+  if (accion === "aplicar") {
+    plan = { ...actual, aplicado: true };
+    resultado = `Propuesta aplicada (${actual.cambios.length} cambio(s))`;
+  } else if (accion === "deshacer") {
+    plan = { ...actual, aplicado: false };
+    resultado = "Checkpoint restaurado: archivos como estaban antes del plan";
+  } else {
+    plan = { ...actual, cambios: [], aplicado: false, resumen: "" };
+    resultado = `Propuesta descartada (${actual.cambios.length} cambio(s) sin aplicar).`;
+  }
+  sala.planes.set(sesionId, plan);
+  return { plan: copiarPlan(plan), resultado };
+}
+
+function editarPlanMock(sala: Sala, sesionId: string, edicion: EdicionPlan): ResultadoPlan | null {
+  const actual = sala.planes.get(sesionId);
+  if (actual === undefined) return null;
+  const cambios = actual.cambios.map((c) =>
+    c.ruta === edicion.ruta
+      ? { ...c, despues: edicion.contenido, diff: diffSimple(c.antes, edicion.contenido) }
+      : c,
+  );
+  const plan = { ...actual, cambios };
+  sala.planes.set(sesionId, plan);
+  return { plan: copiarPlan(plan), resultado: `Cambio editado: ${edicion.ruta}` };
+}
+
+function rutaDeArgumentos(argumentos: string): string {
+  try {
+    const j = JSON.parse(argumentos) as { ruta?: unknown };
+    return typeof j.ruta === "string" ? j.ruta : "";
+  } catch {
+    return "";
+  }
+}
+
+function rebobinarMock(
+  sala: Sala,
+  sesionId: string,
+  mensajeId: string,
+  editar: boolean,
+): ResultadoRebobinado {
   const sesion = SESIONES.find((s) => s.id === sesionId);
   if (sesion === undefined) throw new Error(`sesión desconocida: ${sesionId}`);
-  if (sesionId === SESION_RICA) return historialRico(sesion);
-  return {
-    sesion: { ...sesion },
-    mensajes: [],
-    tools: [],
-    uso: { provider: null, modelo: null, prompt: 0, completacion: 0, llamadas: 0 },
-    usosTurno: [],
-  };
+  const h = historialDe(sala, sesion);
+  const indice = h.mensajes.findIndex((m) => m.id === mensajeId);
+  const objetivo = indice >= 0 ? h.mensajes[indice] : undefined;
+  if (objetivo === undefined || objetivo.rol !== "usuario") {
+    throw new Error("mensaje objetivo no encontrado o no es de usuario");
+  }
+  const corte = editar ? indice : indice + 1;
+  const mensajes = h.mensajes.slice(0, corte);
+  const creado = objetivo.creadoEn ?? "";
+  const delTramo = h.tools.filter(
+    (t) =>
+      t.turnoEn !== undefined &&
+      t.turnoEn > creado &&
+      (t.tool === "file_write" || t.tool === "file_patch"),
+  );
+  const archivosTramo = editar
+    ? []
+    : [...new Set(delTramo.map((t) => rutaDeArgumentos(t.argumentos)).filter((r) => r.length > 0))];
+  const tools = h.tools.filter((t) => t.turnoEn === undefined || t.turnoEn <= creado);
+  const usosTurno = h.usosTurno.filter((u) => u.turnoEn <= creado);
+  sala.historial.set(sesionId, { mensajes, tools, usosTurno });
+  return { sesion: abrirSesion(sala, sesionId), archivosTramo };
 }
 
 export function crearTransporteMock(): TransporteApp {
@@ -386,16 +552,29 @@ export function crearTransporteMock(): TransporteApp {
       return SESIONES.filter((s) => s.proyectoId === proyectoId).map((s) => ({ ...s }));
     },
     crearSesion: async (proyectoId: string, titulo = "Nueva sesión") => crearSesion(sala, proyectoId, titulo),
-    abrirSesion: async (sesionId: string) => abrirSesion(sesionId),
+    abrirSesion: async (sesionId: string) => abrirSesion(sala, sesionId),
     ramaActiva: async () => PROYECTOS.find((p) => p.id === proyectoActivo)?.rama ?? "",
-    enviarTurno: async (sesionId: string, texto: string, _opciones: OpcionesTurno) => enviarTurno(sala, sesionId, texto),
+    enviarTurno: async (sesionId: string, texto: string, opciones: OpcionesTurno) =>
+      enviarTurno(sala, sesionId, texto, opciones),
     cancelarTurno: async (sesionId: string, _turnoId: string) => {
       limpiar(sala, sesionId);
       emitir(sala, sesionId, { tipo: "error", mensaje: "turno interrumpido por el usuario", retryable: true });
     },
-    responderAprobacion: async (sesionId: string, aprobacionId: string, decision: DecisionAprobacion) => {
-      responderAprobacion(sala, sesionId, aprobacionId, decision);
+    responderAprobacion: async (
+      sesionId: string,
+      aprobacionId: string,
+      decision: DecisionAprobacion,
+      nota?: string,
+    ) => {
+      responderAprobacion(sala, sesionId, aprobacionId, decision, nota);
     },
+    obtenerPlan: async (sesionId: string) => obtenerPlanMock(sala, sesionId),
+    accionPlan: async (sesionId: string, accion: AccionPlan) => accionPlanMock(sala, sesionId, accion),
+    editarPlan: async (sesionId: string, edicion: EdicionPlan) =>
+      editarPlanMock(sala, sesionId, edicion),
+    rebobinar: async (sesionId: string, mensajeId: string, editar: boolean) =>
+      rebobinarMock(sala, sesionId, mensajeId, editar),
+    restaurarArchivos: async (_sesionId: string) => "Archivos restaurados (mock)",
     suscribirEventos: (sesionId: string, alRecibir: Oyente) => suscribir(sala, sesionId, alRecibir),
     cambiarModo: async (_sesionId: string, _modo: ModoAgente) => undefined,
     listarProveedores: async (_sesionId: string) =>

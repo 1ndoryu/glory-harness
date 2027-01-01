@@ -12,7 +12,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::{
-    area_activa, error, sesion_y_comun, turno_en_curso, ApiError, AppState, MAX_TITULO_CHARS,
+    area_activa, carga_conversacion_json, error, sesion_y_comun, turno_en_curso, ApiError,
+    AppState, MAX_TITULO_CHARS,
 };
 use crate::servicio::SesionComun;
 use glory_harness_core::error::Error as ErrorNucleo;
@@ -32,7 +33,10 @@ pub(crate) struct ParcheConversacion {
 }
 
 /// Conversación con ownership (existe en la lista del usuario).
-async fn conv_propia(comun: &SesionComun, cid: &str) -> Result<crate::InfoConversacion, ApiError> {
+pub(crate) async fn conv_propia(
+    comun: &SesionComun,
+    cid: &str,
+) -> Result<crate::InfoConversacion, ApiError> {
     let id = Uuid::parse_str(cid.trim())
         .map_err(|_| error("peticion_invalida", "id de conversación malformado"))?;
     comun
@@ -120,60 +124,13 @@ pub(crate) async fn cargar_conversacion(
     headers: HeaderMap,
     Path((id, cid)): Path<(String, String)>,
 ) -> Result<Json<Value>, ApiError> {
-    use glory_harness_core::PersistenciaTurnos as _;
     let (sesion, comun) = sesion_y_comun(&headers, &Method::GET, &state, &id).await?;
     if turno_en_curso(&sesion).await {
         return Err(error("turno_activo", "hay un turno en curso"));
     }
     let conv = conv_propia(&comun, &cid).await?;
-    let mensajes = comun
-        .persistencia
-        .listar_mensajes(conv.id)
-        .await
-        .map_err(|e| error("sesion", e.to_string()))?;
-    let acciones = comun
-        .persistencia
-        .acciones_por_conversacion(conv.id)
-        .map_err(|e| error("sesion", e.to_string()))?;
-    let ultimo_uso = comun
-        .persistencia
-        .turno_ultimo_uso_por_conversacion(conv.id)
-        .map_err(|e| error("sesion", e.to_string()))?
-        .map(|(provider, modelo, tokens_prompt, tokens_complecion)| {
-            serde_json::json!({
-                "provider": provider,
-                "modelo": modelo,
-                "tokens_prompt": tokens_prompt,
-                "tokens_complecion": tokens_complecion,
-            })
-        });
-    // [20-09-2026] Usos de TODOS los turnos (cada pie de turno al recargar,
-    // no solo el último). Ordenados por `creado_en` desde la query.
-    let usos_turno = comun
-        .persistencia
-        .usos_turno_por_conversacion(conv.id)
-        .map_err(|e| error("sesion", e.to_string()))?
-        .into_iter()
-        .map(|u| {
-            serde_json::json!({
-                "turno_en": u.turno_en,
-                "provider": u.provider,
-                "modelo": u.modelo,
-                "tokens_prompt": u.tokens_prompt,
-                "tokens_complecion": u.tokens_complecion,
-            })
-        })
-        .collect::<Vec<_>>();
     *sesion.conversacion_id.lock().await = Some(conv.id);
-    Ok(Json(serde_json::json!({
-        "ok": true,
-        "id": conv.id,
-        "titulo": conv.titulo,
-        "mensajes": mensajes,
-        "acciones": acciones,
-        "ultimo_uso": ultimo_uso,
-        "usos_turno": usos_turno,
-    })))
+    Ok(Json(carga_conversacion_json(&comun, &conv).await?))
 }
 
 /// `PATCH /api/v1/conversations/:cid` — renombrar y/o archivar.

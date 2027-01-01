@@ -24,7 +24,8 @@
  */
 
 /// Decisión de permiso por tool: ask | allow | deny.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Permiso {
     /// Preguntar al usuario antes de ejecutar (evento `RequiereAprobacion`).
     Ask,

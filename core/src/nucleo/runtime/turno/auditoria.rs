@@ -173,6 +173,16 @@ impl AgentRuntime {
             e
         };
         let _ = tx.send(evento).await;
+        /* [V98] C2: propuesta de Plan Mode al cerrar el turno (la app la
+         * revisa y la aplica, descarta o edita; el resumen trae los diffs). */
+        if let Some(plan) = self.plan_actual().filter(crate::plan::tiene_cambios) {
+            let _ = tx
+                .send(AgenteEvento::PlanPropuesto {
+                    cambios: crate::plan::cuenta_cambios(&plan),
+                    resumen: crate::plan::resumen_plan(&plan),
+                })
+                .await;
+        }
         let _ = tx.send(AgenteEvento::Done { turno_id }).await;
     }
 }

@@ -15,6 +15,7 @@ function esCampoTexto(objetivo: EventTarget | null): boolean {
 
 function teclasDeAprobacion(tecla: string): DecisionAprobacion | null {
   if (tecla === "y") return "permitir";
+  if (tecla === "s") return "permitir_sesion";
   if (tecla === "a") return "permitir_siempre";
   if (tecla === "n") return "rechazar";
   return null;

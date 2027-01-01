@@ -1,10 +1,12 @@
 import { createStore } from "solid-js/store";
 import { crearTransporte } from "../api/transporte";
 import type {
+  AccionPlan,
   DecisionAprobacion,
   EntradaBusqueda,
   ModoAgente,
   NivelRazonamiento,
+  ResultadoPlan,
   SeleccionModelo,
   ZonaMovil,
   ZonaPanel,
@@ -60,6 +62,9 @@ function limpiarTurno(): void {
   setEstado("tools", []);
   setEstado("usosTurno", []);
   setEstado("aprobacion", null);
+  setEstado("plan", null);
+  setEstado("archivosTramo", []);
+  setEstado("borradorComposer", null);
   setEstado("tareas", []);
   setEstado("consola", []);
   setEstado("archivo", null);
@@ -95,9 +100,12 @@ async function activarSesion(sesionId: string): Promise<void> {
     setEstado("meta", (m) => ({ ...m, provider: abierta.uso.provider, modelo: abierta.uso.modelo }));
   }
   setEstado("sesionActivaId", abierta.sesion.id);
-  desuscribir = transporte.suscribirEventos(abierta.sesion.id, (evento) =>
-    aplicarEvento(evento, contexto),
-  );
+  desuscribir = transporte.suscribirEventos(abierta.sesion.id, (evento) => {
+    aplicarEvento(evento, contexto);
+    /* [V98] Al cerrar un turno en modo plan se refresca la propuesta
+     * (GET /plan): el evento solo trae el conteo y el resumen. */
+    if (evento.tipo === "done" && estado.modo === "plan") void refrescarPlan();
+  });
   void cargarProveedores(abierta.sesion.id);
 }
 
@@ -162,6 +170,7 @@ async function enviar(texto: string): Promise<void> {
   setEstado("turnoActivo", true);
   setEstado("aviso", null);
   setEstado("aprobacion", null);
+  setEstado("plan", null);
   try {
     const turnoId = await transporte.enviarTurno(sesionId, limpio, { modo: estado.modo });
     setEstado("turnoId", turnoId);
@@ -183,12 +192,82 @@ async function cancelar(): Promise<void> {
   setEstado("turnoId", null);
 }
 
-async function responder(decision: DecisionAprobacion): Promise<void> {
+async function responder(decision: DecisionAprobacion, nota?: string): Promise<void> {
   const sesionId = estado.sesionActivaId;
   const aprobacion = estado.aprobacion;
   if (sesionId === null || aprobacion === null) return;
   setEstado("aprobacion", null);
-  await conAviso(() => transporte.responderAprobacion(sesionId, aprobacion.id, decision));
+  await conAviso(() => transporte.responderAprobacion(sesionId, aprobacion.id, decision, nota));
+}
+
+/** [V98] Aplica la propuesta devuelta por el transporte y avisa del efecto. */
+function aplicarResultadoPlan(resultado: ResultadoPlan | null): void {
+  if (resultado === null) return;
+  setEstado("plan", resultado.plan.cambios.length > 0 ? resultado.plan : null);
+  if (resultado.resultado.length > 0) {
+    setEstado("aviso", { tipo: "info", texto: resultado.resultado });
+  }
+}
+
+async function refrescarPlan(): Promise<void> {
+  const sesionId = estado.sesionActivaId;
+  if (sesionId === null) return;
+  const plan = await conAviso(() => transporte.obtenerPlan(sesionId));
+  if (plan === undefined) return;
+  setEstado("plan", plan !== null && plan.cambios.length > 0 ? plan : null);
+}
+
+async function accionPlan(accion: AccionPlan): Promise<void> {
+  const sesionId = estado.sesionActivaId;
+  if (sesionId === null || estado.turnoActivo) return;
+  const resultado = await conAviso(() => transporte.accionPlan(sesionId, accion));
+  aplicarResultadoPlan(resultado ?? null);
+}
+
+async function editarCambioPlan(ruta: string, contenido: string): Promise<void> {
+  const sesionId = estado.sesionActivaId;
+  if (sesionId === null) return;
+  const resultado = await conAviso(() => transporte.editarPlan(sesionId, { ruta, contenido }));
+  aplicarResultadoPlan(resultado ?? null);
+}
+
+/** [V98] Rebobina hasta un mensaje de usuario y reconcilia el historial. */
+async function rebobinar(mensajeId: string, editar: boolean): Promise<void> {
+  const sesionId = estado.sesionActivaId;
+  if (sesionId === null || estado.turnoActivo) return;
+  const texto = estado.mensajes.find((m) => m.id === mensajeId)?.texto ?? "";
+  await conAviso(async () => {
+    const r = await transporte.rebobinar(sesionId, mensajeId, editar);
+    setEstado("mensajes", r.sesion.mensajes);
+    setEstado("tools", r.sesion.tools);
+    setEstado("usosTurno", r.sesion.usosTurno);
+    setEstado("uso", {
+      prompt: r.sesion.uso.prompt,
+      completacion: r.sesion.uso.completacion,
+      cache: 0,
+      llamadas: r.sesion.uso.llamadas,
+    });
+    setEstado("archivosTramo", r.archivosTramo);
+    setEstado("aprobacion", null);
+    setEstado("plan", null);
+    if (editar) setEstado("borradorComposer", texto);
+  });
+}
+
+async function restaurarArchivos(): Promise<void> {
+  const sesionId = estado.sesionActivaId;
+  if (sesionId === null || estado.archivosTramo.length === 0) return;
+  const resumen = await conAviso(() => transporte.restaurarArchivos(sesionId));
+  setEstado("archivosTramo", []);
+  if (resumen !== undefined) setEstado("aviso", { tipo: "info", texto: resumen });
+}
+
+function ignorarArchivosTramo(): void {
+  setEstado("archivosTramo", []);
+}
+
+function limpiarBorrador(): void {
+  setEstado("borradorComposer", null);
 }
 
 async function cambiarModo(modo: ModoAgente): Promise<void> {
@@ -370,6 +449,12 @@ export const acciones = {
   enviar,
   cancelar,
   responder,
+  accionPlan,
+  editarCambioPlan,
+  rebobinar,
+  restaurarArchivos,
+  ignorarArchivosTramo,
+  limpiarBorrador,
   cambiarModo,
   ciclarModo,
   cambiarModelo,
