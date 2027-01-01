@@ -22,7 +22,9 @@ export type NombreTrazo =
   | "carpeta"
   | "ordenar"
   | "fijar"
-  | "agarre";
+  | "agarre"
+  | "etiqueta"
+  | "dividir";
 
 const TRAZOS: Record<NombreTrazo, readonly string[]> = {
   mas: ["M8 3.2v9.6", "M3.2 8h9.6"],
@@ -52,6 +54,8 @@ const TRAZOS: Record<NombreTrazo, readonly string[]> = {
   ordenar: ["M2.8 4.4h10.4", "M2.8 8h7", "M2.8 11.6h3.6"],
   fijar: ["M6.2 2.8h3.6v3.4l1.7 1.6v.8H4.5v-.8l1.7-1.6z", "M8 8.6v4.6"],
   agarre: ["M6 4.4h.01", "M10 4.4h.01", "M6 8h.01", "M10 8h.01", "M6 11.6h.01", "M10 11.6h.01"],
+  etiqueta: ["M2.6 2.6h4.6l6.2 6.2-4.6 4.6-6.2-6.2z", "M5.1 5.1h.01"],
+  dividir: ["M3.2 3.2h9.6v9.6H3.2z", "M8 3.2v9.6"],
 };
 
 export interface IconoTrazoProps {

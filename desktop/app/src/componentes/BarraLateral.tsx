@@ -10,7 +10,10 @@ import { SelectorOrden } from "./SelectorOrden";
 function sesionesFiltradas(): Sesion[] {
   const texto = estado.busqueda.trim().toLowerCase();
   if (texto.length === 0) return estado.sesiones;
-  return estado.sesiones.filter((s) => s.titulo.toLowerCase().includes(texto));
+  return estado.sesiones.filter((s) => {
+    if (s.titulo.toLowerCase().includes(texto)) return true;
+    return (estado.etiquetas[s.id] ?? []).some((e) => e.toLowerCase().includes(texto));
+  });
 }
 
 function gruposVisibles(): GrupoSesiones[] {
@@ -57,6 +60,47 @@ function RailLateral() {
   );
 }
 
+/** [V100] Editor inline de etiquetas de una sesión (Enter agrega, × quita). */
+function EditorEtiquetas(props: { sesionId: string }) {
+  const [texto, setTexto] = createSignal("");
+  const etiquetas = (): string[] => estado.etiquetas[props.sesionId] ?? [];
+  const agregar = (): void => {
+    const valor = texto();
+    setTexto("");
+    acciones.agregarEtiqueta(props.sesionId, valor);
+  };
+  return (
+    <div class="sesion-editor" data-rol="editor-etiqueta">
+      <div class="sesion-etiquetas">
+        <For each={etiquetas()} fallback={<span class="texto-tenue">Sin etiquetas</span>}>
+          {(etiqueta) => (
+            <span class="chip-etiqueta">
+              {etiqueta}
+              <Boton
+                variante="icono"
+                titulo={`Quitar la etiqueta ${etiqueta}`}
+                onClick={() => acciones.quitarEtiqueta(props.sesionId, etiqueta)}
+              >
+                <IconoApp trazo="equis" mac="X" tamano={10} />
+              </Boton>
+            </span>
+          )}
+        </For>
+      </div>
+      <AreaTexto
+        valor={texto()}
+        onCambio={setTexto}
+        onSubmit={agregar}
+        placeholder="Etiqueta + Enter"
+        filas={1}
+        etiqueta="Nueva etiqueta de la sesión"
+        clase="area-texto area-texto-etiqueta"
+        dataRol="etiqueta-entrada"
+      />
+    </div>
+  );
+}
+
 interface FilaSesionProps {
   sesion: Sesion;
   manual: boolean;
@@ -68,6 +112,8 @@ interface FilaSesionProps {
 function FilaSesion(props: FilaSesionProps) {
   const esActiva = (): boolean => props.sesion.id === estado.sesionActivaId;
   const esFijada = (): boolean => estado.preferenciasOrden.fijadas.includes(props.sesion.id);
+  const etiquetas = (): string[] => estado.etiquetas[props.sesion.id] ?? [];
+  const editorAbierto = (): boolean => estado.edicionEtiquetaId === props.sesion.id;
   const teclaAgarre = (evento: KeyboardEvent): void => {
     if (evento.key === "ArrowUp") {
       evento.preventDefault();
@@ -78,9 +124,10 @@ function FilaSesion(props: FilaSesionProps) {
     }
   };
   return (
-    <div
-      class="fila-sesion"
-      data-sesion-id={props.sesion.id}
+    <div class="sesion-item">
+      <div
+        class="fila-sesion"
+        data-sesion-id={props.sesion.id}
       data-activo={esActiva() ? "si" : "no"}
       data-fijada={esFijada() ? "si" : "no"}
       data-arrastrando={props.arrastrando === props.sesion.id ? "si" : "no"}
@@ -93,27 +140,44 @@ function FilaSesion(props: FilaSesionProps) {
         <span class="fila-nombre">{props.sesion.titulo}</span>
         <span class="fila-detalle">{props.sesion.actualizada}</span>
       </Boton>
-      <div class="acciones-fila">
-        <Boton
-          variante="icono"
-          activo={esFijada()}
-          titulo={esFijada() ? "Quitar de fijadas" : "Fijar arriba"}
-          onClick={() => acciones.alternarFijada(props.sesion.id)}
-        >
-          <IconoApp trazo="fijar" mac="Pin" tamano={14} />
-        </Boton>
-        <Show when={props.manual}>
+        <div class="acciones-fila">
           <Boton
             variante="icono"
-            clase="boton-agarre"
-            titulo="Arrastrar para ordenar (↑/↓ con el teclado)"
-            onPointerDown={(evento) => props.onArrastre(evento, props.sesion)}
-            onKeyDown={teclaAgarre}
+            activo={esFijada()}
+            titulo={esFijada() ? "Quitar de fijadas" : "Fijar arriba"}
+            onClick={() => acciones.alternarFijada(props.sesion.id)}
           >
-            <IconoApp trazo="agarre" tamano={14} />
+            <IconoApp trazo="fijar" mac="Pin" tamano={14} />
           </Boton>
-        </Show>
+          <Boton
+            variante="icono"
+            activo={editorAbierto()}
+            titulo="Etiquetas de la sesión"
+            onClick={() => acciones.alternarEditorEtiqueta(props.sesion.id)}
+          >
+            <IconoApp trazo="etiqueta" mac="Tag" tamano={14} />
+          </Boton>
+          <Show when={props.manual}>
+            <Boton
+              variante="icono"
+              clase="boton-agarre"
+              titulo="Arrastrar para ordenar (↑/↓ con el teclado)"
+              onPointerDown={(evento) => props.onArrastre(evento, props.sesion)}
+              onKeyDown={teclaAgarre}
+            >
+              <IconoApp trazo="agarre" tamano={14} />
+            </Boton>
+          </Show>
+        </div>
       </div>
+      <Show when={etiquetas().length > 0 && !editorAbierto()}>
+        <div class="sesion-etiquetas">
+          <For each={etiquetas()}>{(etiqueta) => <span class="chip-etiqueta">{etiqueta}</span>}</For>
+        </div>
+      </Show>
+      <Show when={editorAbierto()}>
+        <EditorEtiquetas sesionId={props.sesion.id} />
+      </Show>
     </div>
   );
 }

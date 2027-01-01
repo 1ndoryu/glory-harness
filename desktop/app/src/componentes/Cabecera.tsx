@@ -80,6 +80,13 @@ export function Cabecera() {
         </Boton>
         <Boton
           variante="chip"
+          titulo="Exportar la sesión activa a Markdown"
+          onClick={() => acciones.exportarSesion()}
+        >
+          exportar
+        </Boton>
+        <Boton
+          variante="chip"
           titulo={`Tema ${ETIQUETA_TEMA[estado.tema]}: clic para cambiar a ${ETIQUETA_TEMA[siguienteTema(estado.tema)]}`}
           onClick={() => acciones.ciclarTema()}
         >

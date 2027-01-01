@@ -1,5 +1,6 @@
 import type { TransporteApp } from "./transporteApp";
 import type {
+  AccionGit,
   AccionPlan,
   AgenteEvento,
   ContextoVista,
@@ -20,6 +21,7 @@ import type {
   UsoTurnoVista,
 } from "./tipos";
 import { PROVEEDORES_CONOCIDOS } from "./mapeo";
+import { ARCHIVOS_MOCK, crearPanelMock } from "./mockPanel";
 
 type Oyente = (evento: AgenteEvento) => void;
 type Paso = [retraso: number, evento: AgenteEvento];
@@ -47,15 +49,6 @@ const PROVEEDORES_MOCK: ProveedorModelo[] = PROVEEDORES_CONOCIDOS.map((p, i) => 
   modelos: [...p.modelos],
   claves: i < 2 ? 1 : 0,
 }));
-
-const ARCHIVOS_MOCK = [
-  "cli/src/main.rs",
-  "cli/src/ui/tui/bloques.rs",
-  "core/src/nucleo/prompt.rs",
-  "desktop/app/src/App.tsx",
-  "desktop/app/src/componentes/Composer.tsx",
-  "desktop/app/src/estado/tienda.ts",
-];
 
 const DIFF_EJEMPLO = "@@ -12,3 +12,4 @@\n-const viejo = 1;\n+const nuevo = 1;\n+const extra = 2;";
 
@@ -572,6 +565,10 @@ function contextoMock(sala: Sala): ContextoVista {
 
 export function crearTransporteMock(): TransporteApp {
   const sala = crearSala();
+  const panel = crearPanelMock({
+    emitir: (sesionId, evento) => emitir(sala, sesionId, evento),
+    programar: (sesionId, retraso, evento) => programar(sala, sesionId, retraso, evento),
+  });
   let proyectoActivo = "p-gh";
   return {
     nombre: "mock",
@@ -629,6 +626,22 @@ export function crearTransporteMock(): TransporteApp {
           hijos: null,
         }));
       return { consulta, entradas, truncado: false, excluidas: [] };
+    },
+    reposGit: async () => panel.reposGit(),
+    estadoGit: async (_sesionId: string, ruta?: string) => panel.estadoGit(ruta ?? ""),
+    accionGit: async (_sesionId: string, accion: AccionGit, rutas: string[], ruta?: string) =>
+      panel.accionGit(_sesionId, accion, rutas, ruta ?? ""),
+    listarArchivos: async (_sesionId: string, ruta: string) => panel.listarArchivos(ruta),
+    leerArchivo: async (_sesionId: string, ruta: string) => panel.leerArchivo(ruta),
+    listarConsolas: async () => panel.listarConsolas(),
+    crearConsola: async (sesionId: string, comando?: string) => panel.crearConsola(sesionId, comando),
+    salidaConsola: async (sesionId: string, idEjecucion: string) =>
+      panel.salidaConsola(sesionId, idEjecucion),
+    escribirConsola: async (sesionId: string, idEjecucion: string, texto: string) => {
+      panel.escribirConsola(sesionId, idEjecucion, texto);
+    },
+    matarConsola: async (sesionId: string, idEjecucion: string) => {
+      panel.matarConsola(sesionId, idEjecucion);
     },
     cerrar: () => {
       for (const sesionId of [...sala.temporizadores.keys()]) limpiar(sala, sesionId);

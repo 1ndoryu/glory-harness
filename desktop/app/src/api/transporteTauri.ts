@@ -1,14 +1,21 @@
 import type { TransporteApp } from "./transporteApp";
 import type {
+  AccionGit,
   AccionPlan,
   AgenteEvento,
+  ArchivoLeido,
+  ConsolaVista,
   DecisionAprobacion,
   EdicionPlan,
+  EstadoGitVista,
+  LineaConsolaVista,
+  ListadoArchivos,
   ModoAgente,
   OpcionesTurno,
   PlanVista,
   ProveedorModelo,
   Proyecto,
+  RepoGitVista,
   ResultadoBusqueda,
   ResultadoPlan,
   ResultadoRebobinado,
@@ -182,6 +189,89 @@ async function buscarArchivosT(consulta: string): Promise<ResultadoBusqueda> {
   });
 }
 
+interface ConsolaCrudaTauri {
+  id_ejecucion: string;
+  comando: string;
+  viva?: boolean;
+  codigo_salida?: number | null;
+  origen?: string;
+  lineas?: LineaConsolaVista[];
+}
+
+function aConsolaTauri(cruda: ConsolaCrudaTauri): ConsolaVista {
+  return {
+    id: cruda.id_ejecucion,
+    comando: cruda.comando,
+    viva: cruda.viva === true,
+    codigo: cruda.codigo_salida ?? null,
+    origen: cruda.origen === "usuario" ? "usuario" : "agente",
+    lineas: (cruda.lineas ?? []).map((l) => ({
+      flujo: l.flujo === "stderr" ? "stderr" : "stdout",
+      linea: l.linea,
+    })),
+  };
+}
+
+async function reposGitT(): Promise<RepoGitVista[]> {
+  const lista = await invocar<RepoGitVista[]>("workspace_git_repos", { profundidad: 2 });
+  return (lista ?? []).map((r) => ({ nombre: r.nombre, ruta: r.ruta, prefijo: r.prefijo }));
+}
+
+async function estadoGitT(ruta?: string): Promise<EstadoGitVista | null> {
+  if (ruta !== undefined && ruta.length > 0) {
+    return invocar<EstadoGitVista>("workspace_git_estado_en", { ruta });
+  }
+  return invocar<EstadoGitVista>("workspace_git_estado");
+}
+
+/** [V100] El escritorio Tauri aún no expone staging/revertir (pendiente). */
+async function accionGitT(
+  _accion: AccionGit,
+  _rutas: string[],
+  _ruta?: string,
+): Promise<EstadoGitVista | null> {
+  throw new Error("preparar, quitar y revertir solo están disponibles en la versión web");
+}
+
+async function listarArchivosT(ruta: string): Promise<ListadoArchivos> {
+  return invocar<ListadoArchivos>("workspace_listar_entrada", {
+    rutaRelativa: ruta,
+    profundidad: 0,
+  });
+}
+
+async function leerArchivoT(ruta: string): Promise<ArchivoLeido> {
+  return invocar<ArchivoLeido>("workspace_leer_archivo", {
+    rutaRelativa: ruta,
+    limiteBytes: null,
+  });
+}
+
+async function listarConsolasT(): Promise<ConsolaVista[]> {
+  const lista = await invocar<ConsolaCrudaTauri[]>("consolas_listar");
+  return (lista ?? []).map((c) => aConsolaTauri({ ...c, lineas: [] }));
+}
+
+async function crearConsolaT(comando?: string): Promise<ConsolaVista> {
+  const r = await invocar<ConsolaCrudaTauri>("consola_crear", {
+    comando: comando ?? null,
+  });
+  return aConsolaTauri({ ...r, viva: true, codigo_salida: null, lineas: [] });
+}
+
+async function salidaConsolaT(idEjecucion: string): Promise<ConsolaVista> {
+  const r = await invocar<ConsolaCrudaTauri>("consola_salida", { idEjecucion });
+  return aConsolaTauri(r);
+}
+
+async function escribirConsolaT(idEjecucion: string, texto: string): Promise<void> {
+  await invocar<number>("consola_escribir", { idEjecucion, texto });
+}
+
+async function matarConsolaT(idEjecucion: string): Promise<void> {
+  await invocar<boolean>("consola_matar", { idEjecucion });
+}
+
 async function aplicarModoT(estado: EstadoTauri, modo: ModoAgente): Promise<void> {
   await invocar("reconfigurar_sesion", {
     provider: null,
@@ -340,6 +430,16 @@ export function crearTransporteTauri(): TransporteApp {
     obtenerContexto: async () => null,
     cambiarPctCompactar: async () => undefined,
     buscarArchivos: (_sesionId, consulta) => buscarArchivosT(consulta),
+    reposGit: () => reposGitT(),
+    estadoGit: (_sesionId, ruta) => estadoGitT(ruta),
+    accionGit: (_sesionId, accion, rutas, ruta) => accionGitT(accion, rutas, ruta),
+    listarArchivos: (_sesionId, ruta) => listarArchivosT(ruta),
+    leerArchivo: (_sesionId, ruta) => leerArchivoT(ruta),
+    listarConsolas: () => listarConsolasT(),
+    crearConsola: (_sesionId, comando) => crearConsolaT(comando),
+    salidaConsola: (_sesionId, idEjecucion) => salidaConsolaT(idEjecucion),
+    escribirConsola: (_sesionId, idEjecucion, texto) => escribirConsolaT(idEjecucion, texto),
+    matarConsola: (_sesionId, idEjecucion) => matarConsolaT(idEjecucion),
     cerrar: () => cerrarT(estado),
   };
 }

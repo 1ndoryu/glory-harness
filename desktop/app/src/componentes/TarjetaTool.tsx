@@ -1,7 +1,8 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import type { ToolVista } from "../api/tipos";
-import { lineasDiff, resumenDiff } from "../estado/diff";
+import { resumenDiff } from "../estado/diff";
 import { Copiar } from "./Copiar";
+import { DiffBloque } from "./DiffBloque";
 
 const ETIQUETA_ESTADO: Record<ToolVista["estado"], string> = {
   iniciada: "en curso",
@@ -34,11 +35,7 @@ function DiffTool(props: { diff: string }) {
         <span class="tarjeta-diff-resumen">{resumenDiff(props.diff)}</span>
         <Copiar texto={props.diff} etiqueta="Copiar" titulo="Copiar diff" clase="copiar-mini" />
       </summary>
-      <pre class="bloque-codigo bloque-diff">
-        <For each={lineasDiff(props.diff)}>
-          {(linea) => <span class={`diff-linea diff-${linea.clase}`}>{linea.texto}{"\n"}</span>}
-        </For>
-      </pre>
+      <DiffBloque diff={props.diff} />
     </details>
   );
 }

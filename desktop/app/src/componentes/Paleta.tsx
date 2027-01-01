@@ -60,6 +60,7 @@ function comandosBase(): ComandoPaleta[] {
     { id: "cambios", etiqueta: "Ver cambios" },
     { id: "archivos", etiqueta: "Ver archivos" },
     { id: "terminal", etiqueta: "Ver terminal" },
+    { id: "tareas", etiqueta: "Ver tareas" },
     { id: "meta", etiqueta: "Ver meta" },
   ];
   const modos: Array<{ modo: ModoAgente; etiqueta: string }> = [
@@ -85,6 +86,12 @@ function comandosBase(): ComandoPaleta[] {
       etiqueta: "Abrir o cerrar panel",
       detalle: "cambios, archivos, terminal y meta",
       ejecutar: () => acciones.alternarPanel(),
+    },
+    {
+      id: "dividir",
+      etiqueta: "Dividir panel",
+      detalle: "abre o cierra el segundo panel en paralelo",
+      ejecutar: () => acciones.alternarPanelSecundario(),
     },
   ];
   for (const { modo, etiqueta } of modos) {

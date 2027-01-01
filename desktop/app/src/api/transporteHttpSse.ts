@@ -1,15 +1,22 @@
 import type { TransporteApp } from "./transporteApp";
 import type {
+  AccionGit,
   AccionPlan,
   AgenteEvento,
+  ArchivoLeido,
+  ConsolaVista,
   ContextoVista,
   DecisionAprobacion,
   EdicionPlan,
+  EstadoGitVista,
+  LineaConsolaVista,
+  ListadoArchivos,
   ModoAgente,
   OpcionesTurno,
   PlanVista,
   ProveedorModelo,
   Proyecto,
+  RepoGitVista,
   ResultadoBusqueda,
   ResultadoPlan,
   ResultadoRebobinado,
@@ -262,6 +269,103 @@ async function buscarArchivosH(estado: EstadoHttp, consulta: string): Promise<Re
   return pedirSesion<RespuestaApi & ResultadoBusqueda>(estado, "GET", ruta);
 }
 
+function consultaRuta(ruta?: string): string {
+  return ruta === undefined || ruta.length === 0 ? "" : "?ruta=" + encodeURIComponent(ruta);
+}
+
+async function reposGitH(estado: EstadoHttp): Promise<RepoGitVista[]> {
+  const r = await pedirSesion<RespuestaApi & { repos: RepoGitVista[] }>(estado, "GET", "/git/repos");
+  return r.repos ?? [];
+}
+
+async function estadoGitH(estado: EstadoHttp, ruta?: string): Promise<EstadoGitVista | null> {
+  const r = await pedirSesion<RespuestaApi & EstadoGitVista>(
+    estado,
+    "GET",
+    "/git/estado" + consultaRuta(ruta),
+  );
+  return r;
+}
+
+async function accionGitH(
+  estado: EstadoHttp,
+  accion: AccionGit,
+  rutas: string[],
+  ruta?: string,
+): Promise<EstadoGitVista | null> {
+  const r = await pedirSesion<RespuestaApi & { estado: EstadoGitVista }>(estado, "POST", "/git/accion", {
+    accion,
+    rutas,
+    ruta: ruta ?? null,
+  });
+  return r.estado ?? null;
+}
+
+async function listarArchivosH(estado: EstadoHttp, ruta: string): Promise<ListadoArchivos> {
+  const q = "?ruta=" + encodeURIComponent(ruta) + "&profundidad=0";
+  return pedirSesion<RespuestaApi & ListadoArchivos>(estado, "GET", "/files/listar" + q);
+}
+
+async function leerArchivoH(estado: EstadoHttp, ruta: string): Promise<ArchivoLeido> {
+  return pedirSesion<RespuestaApi & ArchivoLeido>(
+    estado,
+    "GET",
+    "/files/leer?ruta=" + encodeURIComponent(ruta),
+  );
+}
+
+interface ConsolaCrudaHttp {
+  id_ejecucion: string;
+  comando: string;
+  viva: boolean;
+  codigo_salida: number | null;
+  origen?: string;
+  lineas?: LineaConsolaVista[];
+}
+
+function aConsolaHttp(cruda: ConsolaCrudaHttp): ConsolaVista {
+  return {
+    id: cruda.id_ejecucion,
+    comando: cruda.comando,
+    viva: cruda.viva,
+    codigo: cruda.codigo_salida ?? null,
+    origen: cruda.origen === "usuario" ? "usuario" : "agente",
+    lineas: (cruda.lineas ?? []).map((l) => ({ flujo: l.flujo === "stderr" ? "stderr" : "stdout", linea: l.linea })),
+  };
+}
+
+async function listarConsolasH(estado: EstadoHttp): Promise<ConsolaVista[]> {
+  const r = await pedirSesion<RespuestaApi & { consolas: ConsolaCrudaHttp[] }>(estado, "GET", "/consolas");
+  return (r.consolas ?? []).map((c) => aConsolaHttp({ ...c, lineas: [] }));
+}
+
+async function crearConsolaH(estado: EstadoHttp, comando?: string): Promise<ConsolaVista> {
+  const r = await pedirSesion<RespuestaApi & ConsolaCrudaHttp>(
+    estado,
+    "POST",
+    "/consolas",
+    comando === undefined ? {} : { comando },
+  );
+  return aConsolaHttp({ ...r, viva: true, codigo_salida: null, lineas: [] });
+}
+
+async function salidaConsolaH(estado: EstadoHttp, idEjecucion: string): Promise<ConsolaVista> {
+  const r = await pedirSesion<RespuestaApi & ConsolaCrudaHttp>(
+    estado,
+    "GET",
+    `/consolas/${encodeURIComponent(idEjecucion)}/salida`,
+  );
+  return aConsolaHttp(r);
+}
+
+async function escribirConsolaH(estado: EstadoHttp, idEjecucion: string, texto: string): Promise<void> {
+  await pedirSesion(estado, "POST", `/consolas/${encodeURIComponent(idEjecucion)}/escribir`, { texto });
+}
+
+async function matarConsolaH(estado: EstadoHttp, idEjecucion: string): Promise<void> {
+  await pedirSesion(estado, "POST", `/consolas/${encodeURIComponent(idEjecucion)}/matar`);
+}
+
 async function enviarTurnoH(
   estado: EstadoHttp,
   sesionId: string,
@@ -433,6 +537,16 @@ export function crearTransporteHttpSse(servidor: string): TransporteApp {
     obtenerContexto: (sesionId) => obtenerContextoH(estado, sesionId),
     cambiarPctCompactar: (_sesionId, pct) => cambiarPctCompactarH(estado, pct),
     buscarArchivos: (_sesionId, consulta) => buscarArchivosH(estado, consulta),
+    reposGit: () => reposGitH(estado),
+    estadoGit: (_sesionId, ruta) => estadoGitH(estado, ruta),
+    accionGit: (_sesionId, accion, rutas, ruta) => accionGitH(estado, accion, rutas, ruta),
+    listarArchivos: (_sesionId, ruta) => listarArchivosH(estado, ruta),
+    leerArchivo: (_sesionId, ruta) => leerArchivoH(estado, ruta),
+    listarConsolas: () => listarConsolasH(estado),
+    crearConsola: (_sesionId, comando) => crearConsolaH(estado, comando),
+    salidaConsola: (_sesionId, idEjecucion) => salidaConsolaH(estado, idEjecucion),
+    escribirConsola: (_sesionId, idEjecucion, texto) => escribirConsolaH(estado, idEjecucion, texto),
+    matarConsola: (_sesionId, idEjecucion) => matarConsolaH(estado, idEjecucion),
     cerrar: () => cerrarH(estado),
   };
 }

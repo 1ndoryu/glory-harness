@@ -1,13 +1,18 @@
 import type {
   AprobacionVista,
   AvisoVista,
+  ArchivoLeido,
+  ConsolaVista,
   ContextoVista,
+  EntradaBusqueda,
+  EstadoGitVista,
   MensajeVista,
   MetaVista,
   ModoAgente,
   PlanVista,
   ProveedorModelo,
   Proyecto,
+  RepoGitVista,
   SeleccionModelo,
   Sesion,
   TareaVisible,
@@ -17,6 +22,7 @@ import type {
   ZonaMovil,
   ZonaPanel,
 } from "../api/tipos";
+import { etiquetasGuardadas } from "./etiquetas";
 import { preferenciasGuardadas, type PreferenciasOrden } from "./ordenSesiones";
 import { temaGuardado, type TemaApp } from "./tema";
 
@@ -56,8 +62,26 @@ export interface EstadoApp {
   turnoId: string | null;
   turnoActivo: boolean;
   tareas: TareaVisible[];
-  consola: string[];
+  /** [V100] Consolas de la sesión (panel `Terminal`): vivas y archivadas. */
+  consolas: ConsolaVista[];
+  consolaActivaId: string | null;
   archivo: { ruta: string; descripcion: string } | null;
+  /** [V100] Panel `Cambios`: repos Git del área, repo activo y su estado. */
+  gitRepos: RepoGitVista[];
+  gitRepoRuta: string;
+  gitEstado: EstadoGitVista | null;
+  gitCargando: boolean;
+  /** [V100] Panel `Archivos`: raíz perezosa, hijos cargados y visor. */
+  arbolRaiz: EntradaBusqueda[];
+  arbol: Record<string, EntradaBusqueda[]>;
+  archivoRuta: string | null;
+  archivoVisto: ArchivoLeido | null;
+  /** [V100] Segundo panel en paralelo (zona propia, oculto en móvil). */
+  panelSecundarioAbierto: boolean;
+  zonaPanelSecundaria: ZonaPanel;
+  /** [V100] Etiquetas por sesión (persistidas) y editor abierto. */
+  etiquetas: Record<string, string[]>;
+  edicionEtiquetaId: string | null;
   busqueda: string;
   panelAbierto: boolean;
   zonaPanel: ZonaPanel;
@@ -116,8 +140,21 @@ export function estadoInicial(): EstadoApp {
     turnoId: null,
     turnoActivo: false,
     tareas: [],
-    consola: [],
+    consolas: [],
+    consolaActivaId: null,
     archivo: null,
+    gitRepos: [],
+    gitRepoRuta: "",
+    gitEstado: null,
+    gitCargando: false,
+    arbolRaiz: [],
+    arbol: {},
+    archivoRuta: null,
+    archivoVisto: null,
+    panelSecundarioAbierto: false,
+    zonaPanelSecundaria: "archivos",
+    etiquetas: etiquetasGuardadas(),
+    edicionEtiquetaId: null,
     busqueda: "",
     panelAbierto: false,
     zonaPanel: "cambios",

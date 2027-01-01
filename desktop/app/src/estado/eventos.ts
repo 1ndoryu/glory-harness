@@ -3,6 +3,9 @@ import type {
   AgenteEvento,
   AprobacionVista,
   AvisoVista,
+  ConsolaVista,
+  FlujoConsola,
+  LineaConsolaVista,
   MensajeVista,
   ToolVista,
 } from "../api/tipos";
@@ -16,10 +19,15 @@ export interface ContextoEventos {
 
 type Evento<T extends AgenteEvento["tipo"]> = Extract<AgenteEvento, { tipo: T }>;
 
-const MAX_CONSOLA = 200;
+const MAX_CONSOLAS = 12;
+const MAX_LINEAS_CONSOLA = 200;
 
-function acotar(lineas: string[]): string[] {
-  return lineas.length > MAX_CONSOLA ? lineas.slice(-MAX_CONSOLA) : lineas;
+function acotar<T>(lista: T[]): T[] {
+  return lista.length > MAX_CONSOLAS ? lista.slice(-MAX_CONSOLAS) : lista;
+}
+
+function acotarLineas(lineas: LineaConsolaVista[]): LineaConsolaVista[] {
+  return lineas.length > MAX_LINEAS_CONSOLA ? lineas.slice(-MAX_LINEAS_CONSOLA) : lineas;
 }
 
 function formatearArgumentos(argumentos: Record<string, unknown>): string {
@@ -213,8 +221,69 @@ function aplicarAviso(ctx: ContextoEventos, tipo: AvisoVista["tipo"], texto: str
   ctx.setEstado("aviso", { tipo, texto });
 }
 
-function aplicarConsola(ctx: ContextoEventos, linea: string): void {
-  ctx.setEstado("consola", (lineas) => acotar([...lineas, linea]));
+/** [V100] Consolas por `id_ejecucion`: cada evento actualiza su transcript. */
+function upsertConsola(
+  ctx: ContextoEventos,
+  id: string,
+  cambio: (consola: ConsolaVista) => ConsolaVista,
+  nueva: () => ConsolaVista,
+): void {
+  ctx.setEstado("consolas", (lista) => {
+    const indice = lista.findIndex((c) => c.id === id);
+    if (indice < 0) return acotar([...lista, nueva()]);
+    const copia = [...lista];
+    const previa = lista[indice] as ConsolaVista;
+    copia[indice] = cambio(previa);
+    return copia;
+  });
+}
+
+function consolaVacia(id: string, comando: string, origen: ConsolaVista["origen"]): ConsolaVista {
+  return {
+    id,
+    comando,
+    viva: true,
+    codigo: null,
+    origen,
+    lineas: [{ flujo: "stdout", linea: `$ ${comando}` }],
+  };
+}
+
+function aplicarConsolaInicio(ctx: ContextoEventos, id: string, comando: string): void {
+  upsertConsola(
+    ctx,
+    id,
+    (consola) => ({ ...consola, comando, viva: true }),
+    () => consolaVacia(id, comando, "agente"),
+  );
+  if (ctx.estado.consolaActivaId === null) ctx.setEstado("consolaActivaId", id);
+}
+
+function aplicarConsolaChunk(
+  ctx: ContextoEventos,
+  id: string,
+  flujo: FlujoConsola,
+  linea: string,
+): void {
+  upsertConsola(
+    ctx,
+    id,
+    (consola) => ({ ...consola, lineas: acotarLineas([...consola.lineas, { flujo, linea }]) }),
+    () => ({ ...consolaVacia(id, "consola", "agente"), lineas: [{ flujo, linea }] }),
+  );
+}
+
+function aplicarConsolaFin(
+  ctx: ContextoEventos,
+  id: string,
+  codigo: number | null,
+): void {
+  upsertConsola(
+    ctx,
+    id,
+    (consola) => ({ ...consola, viva: false, codigo }),
+    () => ({ ...consolaVacia(id, "consola", "agente"), viva: false, codigo, lineas: [] }),
+  );
 }
 
 function aplicarMetricas(ctx: ContextoEventos, evento: AgenteEvento): void {
@@ -241,16 +310,19 @@ function aplicarMetricas(ctx: ContextoEventos, evento: AgenteEvento): void {
       ctx.setEstado("archivo", { ruta: evento.ruta, descripcion: evento.descripcion });
       break;
     case "consola_inicio":
-      aplicarConsola(ctx, `$ ${evento.comando}`);
+      aplicarConsolaInicio(ctx, evento.id_ejecucion, evento.comando);
       break;
     case "consola_chunk":
-      aplicarConsola(ctx, evento.flujo === "stderr" ? `stderr: ${evento.linea}` : evento.linea);
+      aplicarConsolaChunk(
+        ctx,
+        evento.id_ejecucion,
+        evento.flujo === "stderr" ? "stderr" : "stdout",
+        evento.linea,
+      );
       break;
-    case "consola_fin": {
-      const codigo = evento.codigo === null ? "señal" : String(evento.codigo);
-      aplicarConsola(ctx, `— fin (código ${codigo})`);
+    case "consola_fin":
+      aplicarConsolaFin(ctx, evento.id_ejecucion, evento.codigo);
       break;
-    }
     case "meta_lograda":
       aplicarAviso(ctx, "info", `Meta lograda: ${evento.meta}`);
       break;

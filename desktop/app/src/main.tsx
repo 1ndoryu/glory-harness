@@ -11,6 +11,7 @@ import "./estilos/sesiones.css";
 import "./estilos/complitud.css";
 import "./estilos/plan.css";
 import "./estilos/contexto.css";
+import "./estilos/panelDatos.css";
 
 aplicarTema(temaGuardado());
 

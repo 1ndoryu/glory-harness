@@ -1,0 +1,320 @@
+/* [V100] Panel de trabajo (24CA-1 C4): Cambios (Git multi-repo), Archivos
+   (árbol perezoso y visor), Terminal (consolas), Tareas, etiquetas de sesión
+   y dos paneles en paralelo. Colores solo con tokens del tema activo. */
+
+.app[data-panel="doble"] {
+  grid-template-columns: var(--ancho-lateral) minmax(0, 1fr) var(--ancho-panel) var(--ancho-panel);
+}
+
+.panel-lateral[data-panel-slot="secundario"] {
+  border-left: 1px solid var(--color-borde);
+}
+
+.panel-controles {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-xs);
+}
+
+.panel-datos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+  min-width: 0;
+}
+
+.panel-fila,
+.git-resumen,
+.terminal-cabeza,
+.visor-cabeza,
+.cambio-cabeza {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--espacio-xs);
+}
+
+.panel-etiqueta {
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.panel-chips,
+.terminal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-xs);
+}
+
+/* Cambios (Git) */
+
+.git-rama {
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-acento-texto);
+}
+
+.cambio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  padding: var(--espacio-sm);
+  border: 1px solid var(--color-borde-suave);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie);
+}
+
+.cambio-ruta {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto);
+  overflow-wrap: anywhere;
+}
+
+.cambio-etiqueta {
+  padding: 1px var(--espacio-xs);
+  border: 1px solid var(--color-borde-suave);
+  border-radius: var(--radio-sm);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-suave);
+}
+
+.cambio[data-clase="anadido"] .cambio-etiqueta {
+  color: var(--color-ok);
+  border-color: var(--color-ok);
+}
+
+.cambio[data-clase="modificado"] .cambio-etiqueta,
+.cambio[data-clase="renombrado"] .cambio-etiqueta {
+  color: var(--color-aviso);
+  border-color: var(--color-aviso);
+}
+
+.cambio[data-clase="borrado"] .cambio-etiqueta,
+.cambio[data-clase="conflicto"] .cambio-etiqueta {
+  color: var(--color-peligro);
+  border-color: var(--color-peligro);
+}
+
+.cambio[data-clase="nuevo"] .cambio-etiqueta {
+  color: var(--color-acento-texto);
+  border-color: var(--color-acento);
+}
+
+.cambio-resumen {
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+}
+
+.cambio-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-xs);
+}
+
+.cambio-diff summary {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-sm);
+  cursor: pointer;
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-suave);
+}
+
+.cambio-diff-resumen {
+  color: var(--color-texto-tenue);
+}
+
+.cambio .bloque-diff {
+  max-height: 220px;
+  overflow: auto;
+}
+
+/* Archivos */
+
+.archivos-busqueda {
+  display: flex;
+}
+
+.area-texto-busqueda,
+.area-texto-etiqueta,
+.area-texto-consola {
+  min-height: 0;
+  resize: none;
+}
+
+.arbol {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.arbol-fila {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--espacio-xs);
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.arbol-marca {
+  width: 10px;
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+}
+
+.arbol-marca[data-dir="si"] {
+  color: var(--color-acento-texto);
+}
+
+.arbol-nombre {
+  overflow: hidden;
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arbol-hijos {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-left: var(--espacio-md);
+}
+
+.visor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  border: 1px solid var(--color-borde-suave);
+  border-radius: var(--radio-md);
+  padding: var(--espacio-sm);
+}
+
+.visor-codigo {
+  max-height: 300px;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-suave);
+}
+
+.visor-linea {
+  display: block;
+  white-space: pre;
+}
+
+.visor-num {
+  display: inline-block;
+  width: 34px;
+  padding-right: var(--espacio-sm);
+  color: var(--color-texto-tenue);
+  text-align: right;
+  user-select: none;
+}
+
+/* Terminal */
+
+.terminal-cabeza {
+  justify-content: space-between;
+}
+
+.consola-salida {
+  min-height: 120px;
+  max-height: 46vh;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.consola-linea {
+  display: inline;
+}
+
+.consola-stderr {
+  color: var(--color-peligro);
+}
+
+.area-texto-consola {
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+}
+
+/* Etiquetas de sesión */
+
+.sesion-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fila-sesion .boton-fila {
+  padding-right: 72px;
+}
+
+.sesion-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-xs);
+  padding: 0 var(--espacio-sm) var(--espacio-xs);
+}
+
+.chip-etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 var(--espacio-xs);
+  border: 1px solid var(--color-borde-suave);
+  border-radius: var(--radio-redondo);
+  background: var(--color-superficie-alta);
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-suave);
+}
+
+.chip-etiqueta .boton-icono {
+  width: 14px;
+  height: 14px;
+}
+
+.sesion-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  padding: var(--espacio-xs) var(--espacio-sm);
+}
+
+/* Tema opencode: radios y hover de su sistema */
+
+[data-tema='opencode'] .cambio {
+  border-color: var(--color-borde);
+}
+
+[data-tema='opencode'] .arbol-fila:hover:not(:disabled),
+[data-tema='opencode'] .chip-etiqueta .boton-icono:hover:not(:disabled) {
+  background: var(--op-hover);
+}
+
+@media (max-width: 1100px) {
+  .app[data-panel="doble"] {
+    grid-template-columns: var(--ancho-lateral) minmax(0, 1fr) var(--ancho-panel);
+  }
+
+  .app[data-panel="doble"] .panel-lateral[data-panel-slot="secundario"] {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .app[data-movil="panel"] .panel-lateral[data-panel-slot="secundario"] {
+    display: none;
+  }
+}

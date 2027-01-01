@@ -6,6 +6,7 @@ use tower::ServiceExt;
 
 mod consola;
 mod contexto;
+mod git;
 mod meta;
 mod plan;
 mod sesiones;

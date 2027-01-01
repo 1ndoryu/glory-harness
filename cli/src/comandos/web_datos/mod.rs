@@ -30,7 +30,7 @@ pub(crate) use conversaciones::{
     parchear_conversacion, salida_consola,
 };
 pub(crate) use files::{files_buscar, files_info, files_leer, files_listar};
-pub(crate) use git::git_estado;
+pub(crate) use git::{git_accion, git_estado, git_repos};
 pub(crate) use plan::{accion_plan, leer_plan};
 pub(crate) use rewind::rebobinar;
 

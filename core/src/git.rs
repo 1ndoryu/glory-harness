@@ -36,6 +36,34 @@ impl PoliticaGit {
     pub const MAX_UNTRACKED_FILES: usize = 256;
 }
 
+/// [V100] Repositorio descubierto bajo un área (multi-repo del panel `Cambios`).
+/// `ruta` es la ruta normalizada con `/`; `prefijo` es la relativa al área
+/// (`""` = el área misma).
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub struct RepoGit {
+    pub nombre: String,
+    pub ruta: String,
+    pub prefijo: String,
+}
+
+/// Tope de repos descubiertos (cada uno cuesta procesos git al pedir estado).
+pub const MAX_REPOS_DESCUBIERTOS: usize = 20;
+/// Profundidad por defecto del barrido de repos (carpetas bajo el área).
+pub const PROFUNDIDAD_REPOS: u8 = 2;
+/// Carpetas que nunca se recorren al descubrir repos.
+const IGNORADOS_DESCUBRIR: &[&str] = &[
+    ".git",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "tmp",
+    "Temp",
+    "__pycache__",
+    ".venv",
+    ".cargo",
+];
+
 /// Error del servicio, con los códigos estables que ya exponían los
 /// adaptadores (el front los distingue; no se renombran).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,6 +134,162 @@ impl ServicioGit {
     pub async fn rama(&self) -> Option<String> {
         rama_en(&self.raiz).await
     }
+
+    /// [V100] Prepara (stage) los archivos indicados (`git add -- <rutas>`).
+    pub async fn preparar(&self, rutas: &[String]) -> Result<(), ErrorGit> {
+        self.accion_sobre_rutas("preparar", rutas, &["add", "--"], true)
+            .await
+    }
+
+    /// [V100] Quita del índice lo preparado (`git restore --staged -- <rutas>`).
+    pub async fn quitar_preparado(&self, rutas: &[String]) -> Result<(), ErrorGit> {
+        self.accion_sobre_rutas("quitar", rutas, &["restore", "--staged", "--"], true)
+            .await
+    }
+
+    /// [V100] Descarta los cambios de archivos seguidos: índice y árbol
+    /// vuelven a HEAD (`git restore --source=HEAD --staged --worktree`). Los
+    /// archivos sin seguimiento se rechazan (borrarlos sería destructivo).
+    pub async fn revertir(&self, rutas: &[String]) -> Result<(), ErrorGit> {
+        self.accion_sobre_rutas(
+            "revertir",
+            rutas,
+            &["restore", "--source=HEAD", "--staged", "--worktree", "--"],
+            false,
+        )
+        .await
+    }
+
+    /// Valida las rutas contra los cambios que git reporta y ejecuta la
+    /// acción: nunca llega a `git` una ruta arbitraria ni fuera del estado.
+    async fn accion_sobre_rutas(
+        &self,
+        nombre: &str,
+        rutas: &[String],
+        prefijo: &[&str],
+        permitir_no_seguidas: bool,
+    ) -> Result<(), ErrorGit> {
+        let estado = estado_en(&self.raiz).await?;
+        if !estado.aplicable {
+            return Err(ErrorGit::nuevo(
+                "no_aplicable",
+                "el workspace no es un repositorio Git",
+            ));
+        }
+        validar_rutas_cambiadas(&estado, rutas, permitir_no_seguidas)?;
+        let mut argumentos: Vec<&str> = prefijo.to_vec();
+        argumentos.extend(rutas.iter().map(String::as_str));
+        let resultado = ejecutar_git(&self.raiz, &argumentos).await?;
+        if resultado.codigo != Some(0) {
+            let mensaje = texto(&resultado.error).trim().to_string();
+            return Err(ErrorGit::nuevo(
+                "git_accion_fallo",
+                if mensaje.is_empty() {
+                    format!("git {nombre} falló")
+                } else {
+                    mensaje
+                },
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// [V100] Valida que las rutas sean relativas normales y estén entre los
+/// cambios que git reporta en el estado (defensa en profundidad: la lista
+/// viaja a argumentos de proceso).
+fn validar_rutas_cambiadas(
+    estado: &EstadoGit,
+    rutas: &[String],
+    permitir_no_seguidas: bool,
+) -> Result<(), ErrorGit> {
+    if rutas.is_empty() {
+        return Err(ErrorGit::nuevo(
+            "peticion_invalida",
+            "sin rutas que tocar",
+        ));
+    }
+    if rutas.len() > 50 {
+        return Err(ErrorGit::nuevo(
+            "peticion_invalida",
+            "demasiadas rutas en una sola acción",
+        ));
+    }
+    for ruta in rutas {
+        if !ruta_valida(ruta) {
+            return Err(ErrorGit::nuevo(
+                "ruta_invalida",
+                format!("ruta no válida: {ruta}"),
+            ));
+        }
+        let Some(entrada) = estado.entradas.iter().find(|e| e.ruta == *ruta) else {
+            return Err(ErrorGit::nuevo(
+                "ruta_sin_cambios",
+                format!("sin cambios en {ruta}"),
+            ));
+        };
+        if !permitir_no_seguidas && entrada.estado == "??" {
+            return Err(ErrorGit::nuevo(
+                "archivo_sin_seguir",
+                format!("{ruta} no está seguido por Git"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// [V100] Descubre repos Git bajo `raiz`: barrido en anchura; si una carpeta
+/// es repo se registra y no se desciende (colapsa anidados), si no se
+/// desciende hasta `niveles`. Mismo criterio que el adaptador Tauri.
+pub fn descubrir_repos(raiz: &Path, niveles: u8) -> Vec<RepoGit> {
+    let mut rutas: Vec<PathBuf> = Vec::new();
+    let mut pendientes = vec![(raiz.to_path_buf(), 0u8)];
+    while let Some((dir, nivel)) = pendientes.pop() {
+        if rutas.len() >= MAX_REPOS_DESCUBIERTOS {
+            break;
+        }
+        if dir.join(".git").exists() {
+            rutas.push(dir);
+            continue;
+        }
+        if nivel >= niveles {
+            continue;
+        }
+        let Ok(hijos) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut subdirs: Vec<PathBuf> = hijos
+            .filter_map(|h| h.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir() && !carpeta_ignorada(p))
+            .collect();
+        subdirs.sort();
+        for sub in subdirs {
+            pendientes.push((sub, nivel + 1));
+        }
+    }
+    rutas.sort_by_key(|p| normalizar_ruta(p));
+    rutas
+        .into_iter()
+        .map(|dir| RepoGit {
+            nombre: dir
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string(),
+            ruta: normalizar_ruta(&dir),
+            prefijo: dir
+                .strip_prefix(raiz)
+                .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_default(),
+        })
+        .collect()
+}
+
+fn carpeta_ignorada(dir: &Path) -> bool {
+    dir.file_name()
+        .and_then(|n| n.to_str())
+        .map(|n| IGNORADOS_DESCUBRIR.contains(&n) || n.starts_with('.'))
+        .unwrap_or(true)
 }
 
 struct ResultadoProceso {
@@ -374,7 +558,82 @@ fn normalizar_ruta(dir: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{es_error_no_repo, parsear_status, ruta_valida};
+    use super::{
+        descubrir_repos, es_error_no_repo, parsear_status, ruta_valida, validar_rutas_cambiadas,
+        EntradaGit, EstadoGit,
+    };
+    use std::path::PathBuf;
+
+    fn temp_raiz(nombre: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("gh-git-{nombre}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    fn estado_con(entradas: &[(&str, &str)]) -> EstadoGit {
+        EstadoGit {
+            aplicable: true,
+            raiz: None,
+            entradas: entradas
+                .iter()
+                .map(|(estado, ruta)| EntradaGit {
+                    estado: (*estado).to_string(),
+                    ruta: (*ruta).to_string(),
+                })
+                .collect(),
+            diff: String::new(),
+            truncado: false,
+            mensaje: None,
+            diff_unstaged: None,
+            diff_staged: None,
+            rama: None,
+        }
+    }
+
+    #[test]
+    fn descubre_repos_colapsa_anidados_e_ignora_carpetas() {
+        let raiz = temp_raiz("descubre");
+        for rel in ["a/.git", "a/inner/.git", "b/c/.git", ".oculto/.git", "node_modules/.git"] {
+            std::fs::create_dir_all(raiz.join(rel)).expect("carpeta");
+        }
+        std::fs::create_dir_all(raiz.join("b/c/otro/.git")).expect("anidado");
+        let repos = descubrir_repos(&raiz, 2);
+        let prefijos: Vec<&str> = repos.iter().map(|r| r.prefijo.as_str()).collect();
+        assert_eq!(prefijos, vec!["a", "b/c"]);
+        assert_eq!(repos[0].nombre, "a");
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn descubre_repos_registra_la_raiz_si_es_repo() {
+        let raiz = temp_raiz("raiz-repo");
+        std::fs::create_dir_all(raiz.join(".git")).expect(".git");
+        std::fs::create_dir_all(raiz.join("sub/.git")).expect("sub");
+        let repos = descubrir_repos(&raiz, 2);
+        assert_eq!(repos.len(), 1);
+        assert_eq!(repos[0].prefijo, "");
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn valida_rutas_cambiadas_contra_el_estado() {
+        let estado = estado_con(&[(" M", "src/a.rs"), ("??", "nuevo.txt"), ("M ", "b.rs")]);
+        assert!(validar_rutas_cambiadas(&estado, &["src/a.rs".into()], true).is_ok());
+        assert!(validar_rutas_cambiadas(&estado, &["nuevo.txt".into()], true).is_ok());
+        assert_eq!(
+            validar_rutas_cambiadas(&estado, &["nuevo.txt".into()], false)
+                .expect_err("sin seguir")
+                .codigo,
+            "archivo_sin_seguir"
+        );
+        for mala in ["", "../fuera.txt", "/absoluta.txt", "no-cambia.rs"] {
+            assert!(validar_rutas_cambiadas(&estado, &[mala.into()], true).is_err());
+        }
+        assert!(validar_rutas_cambiadas(&estado, &[], true).is_err());
+        let muchas: Vec<String> = (0..51).map(|i| format!("f{i}.rs")).collect();
+        assert!(validar_rutas_cambiadas(&estado, &muchas, true).is_err());
+    }
 
     #[test]
     fn parsea_status_porcelain_nul() {

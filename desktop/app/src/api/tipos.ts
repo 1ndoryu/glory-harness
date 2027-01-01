@@ -7,7 +7,9 @@
  */
 
 export type ModoAgente = "plan" | "predeterminado" | "autonomo";
-export type ZonaPanel = "cambios" | "archivos" | "terminal" | "meta";
+export type ZonaPanel = "cambios" | "archivos" | "terminal" | "tareas" | "meta";
+/** [V100] Acción del panel `Cambios` sobre archivos con cambios. */
+export type AccionGit = "preparar" | "quitar" | "revertir";
 export type ZonaMovil = "lateral" | "chat" | "panel";
 export type EstadoTurno = "inactivo" | "recibiendo" | "error";
 export type DecisionAprobacion =
@@ -302,6 +304,64 @@ export interface ResultadoRebobinado {
 export interface AvisoVista {
   tipo: "error" | "info";
   texto: string;
+}
+
+/** [V100] Repositorio Git descubierto bajo el área activa (panel `Cambios`). */
+export interface RepoGitVista {
+  nombre: string;
+  /** Identificador opaco del repo para el transporte (web: prefijo; Tauri: ruta). */
+  ruta: string;
+  prefijo: string;
+}
+
+/** [V100] Entrada del estado Git (`estado` = 2 primeros chars del porcelain). */
+export interface EntradaGitVista {
+  estado: string;
+  ruta: string;
+}
+
+/** [V100] Estado Git de un repo (espejo de `EstadoGit` del core). */
+export interface EstadoGitVista {
+  aplicable: boolean;
+  raiz: string | null;
+  entradas: EntradaGitVista[];
+  diff: string;
+  truncado: boolean;
+  mensaje: string | null;
+  diff_unstaged: string | null;
+  diff_staged: string | null;
+  rama: string | null;
+}
+
+/** [V100] Listado de un directorio del workspace (árbol perezoso). */
+export interface ListadoArchivos {
+  ruta: string;
+  entradas: EntradaBusqueda[];
+  truncado: boolean;
+  excluidas: string[];
+}
+
+/** [V100] Archivo leído para el visor con líneas. */
+export interface ArchivoLeido {
+  ruta: string;
+  lineas: number;
+  contenido: string;
+}
+
+/** [V100] Línea de una consola (transcript o evento en vivo). */
+export interface LineaConsolaVista {
+  flujo: FlujoConsola;
+  linea: string;
+}
+
+/** [V100] Consola viva o archivada de la sesión (panel `Terminal`). */
+export interface ConsolaVista {
+  id: string;
+  comando: string;
+  viva: boolean;
+  codigo: number | null;
+  origen: "usuario" | "agente";
+  lineas: LineaConsolaVista[];
 }
 
 /** Entrada del panel «meta»: uso del turno y del contexto. */

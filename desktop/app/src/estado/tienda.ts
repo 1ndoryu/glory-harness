@@ -9,6 +9,7 @@ import type {
   ZonaMovil,
   ZonaPanel,
 } from "../api/tipos";
+import { reconcile } from "solid-js/store";
 import { metaInicial, usoInicial } from "./estado";
 import {
   guardarPreferencias,
@@ -21,7 +22,9 @@ import {
 import { accionesCola, siguienteDeCola } from "./cola";
 import { accionesContexto } from "./contexto";
 import { aplicarEvento } from "./eventos";
+import { exportarSesionActual } from "./exportar";
 import { conAviso, contexto, estado, setEstado, transporte } from "./nucleo";
+import { accionesPanel } from "./panelDatos";
 import { aplicarTema, guardarTema, siguienteTema, type TemaApp } from "./tema";
 
 export { estado };
@@ -46,8 +49,17 @@ function limpiarTurno(): void {
   setEstado("contexto", null);
   setEstado("contextoAbierto", false);
   setEstado("tareas", []);
-  setEstado("consola", []);
+  setEstado("consolas", []);
+  setEstado("consolaActivaId", null);
   setEstado("archivo", null);
+  setEstado("gitRepos", []);
+  setEstado("gitRepoRuta", "");
+  setEstado("gitEstado", null);
+  setEstado("gitCargando", false);
+  setEstado("arbolRaiz", []);
+  setEstado("arbol", reconcile({}));
+  setEstado("archivoRuta", null);
+  setEstado("archivoVisto", null);
   setEstado("turnoActivo", false);
   setEstado("turnoId", null);
   setEstado("aviso", null);
@@ -353,6 +365,7 @@ function cambiarZonaPanel(zona: ZonaPanel): void {
 
 function cerrarPanel(): void {
   setEstado("panelAbierto", false);
+  setEstado("panelSecundarioAbierto", false);
   setEstado("zonaMovil", "chat");
 }
 
@@ -399,6 +412,8 @@ export const acciones = {
   nuevaSesion,
   ...accionesCola,
   ...accionesContexto,
+  ...accionesPanel,
+  exportarSesion: exportarSesionActual,
   responder,
   accionPlan,
   editarCambioPlan,

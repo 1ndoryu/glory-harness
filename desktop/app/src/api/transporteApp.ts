@@ -1,14 +1,20 @@
 import type {
+  AccionGit,
   AccionPlan,
   AgenteEvento,
+  ArchivoLeido,
+  ConsolaVista,
   ContextoVista,
   DecisionAprobacion,
   EdicionPlan,
+  EstadoGitVista,
+  ListadoArchivos,
   ModoAgente,
   OpcionesTurno,
   PlanVista,
   ProveedorModelo,
   Proyecto,
+  RepoGitVista,
   ResultadoBusqueda,
   ResultadoPlan,
   ResultadoRebobinado,
@@ -70,5 +76,30 @@ export interface TransporteApp {
   cambiarPctCompactar(sesionId: string, pct: number): Promise<void>;
   /** Busca archivos por nombre en el workspace activo (`@archivo`). */
   buscarArchivos(sesionId: string, consulta: string): Promise<ResultadoBusqueda>;
+  /** [V100] Repos Git bajo el área activa (multi-repo del panel `Cambios`). */
+  reposGit(sesionId: string): Promise<RepoGitVista[]>;
+  /** [V100] Estado Git de un repo (`ruta` opaca de `reposGit`; ausente = raíz). */
+  estadoGit(sesionId: string, ruta?: string): Promise<EstadoGitVista | null>;
+  /** [V100] Preparar, quitar del índice o revertir archivos; estado resultante. */
+  accionGit(
+    sesionId: string,
+    accion: AccionGit,
+    rutas: string[],
+    ruta?: string,
+  ): Promise<EstadoGitVista | null>;
+  /** [V100] Listado perezoso de un directorio del workspace (`ruta` relativa). */
+  listarArchivos(sesionId: string, ruta: string): Promise<ListadoArchivos>;
+  /** [V100] Contenido de un archivo para el visor con líneas. */
+  leerArchivo(sesionId: string, ruta: string): Promise<ArchivoLeido>;
+  /** [V100] Consolas vivas y recientes de la sesión (panel `Terminal`). */
+  listarConsolas(sesionId: string): Promise<ConsolaVista[]>;
+  /** [V100] Abre una consola propia del operador (`comando` opcional = shell). */
+  crearConsola(sesionId: string, comando?: string): Promise<ConsolaVista>;
+  /** [V100] Transcript retenido de una consola (backfill al seleccionarla). */
+  salidaConsola(sesionId: string, idEjecucion: string): Promise<ConsolaVista>;
+  /** [V100] Escribe texto en el stdin de una consola viva. */
+  escribirConsola(sesionId: string, idEjecucion: string, texto: string): Promise<void>;
+  /** [V100] Mata una consola viva (idempotente). */
+  matarConsola(sesionId: string, idEjecucion: string): Promise<void>;
   cerrar(): void;
 }

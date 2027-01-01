@@ -249,6 +249,15 @@ fn rutas_datos() -> Router<Arc<AppState>> {
             "/api/v1/session/{id}/git/estado",
             get(super::web_datos::git_estado),
         )
+        /* [V100] 24CA-1 C4: multi-repo, staging y revertir desde el panel Cambios. */
+        .route(
+            "/api/v1/session/{id}/git/repos",
+            get(super::web_datos::git_repos),
+        )
+        .route(
+            "/api/v1/session/{id}/git/accion",
+            post(super::web_datos::git_accion),
+        )
 }
 
 pub(crate) fn router(state: Arc<AppState>) -> Router {

@@ -27,7 +27,10 @@ mod tareas_programadas;
 pub use contrato::*;
 pub use entorno::{aplicar_entorno_minimo, filtrar_entorno};
 /// [139A-8 F5n/S8] Servicio Git único (los adaptadores Tauri/web delegan).
-pub use git::{EntradaGit, ErrorGit, EstadoGit, PoliticaGit, ServicioGit};
+pub use git::{
+    descubrir_repos, EntradaGit, ErrorGit, EstadoGit, PoliticaGit, RepoGit, ServicioGit,
+    MAX_REPOS_DESCUBIERTOS, PROFUNDIDAD_REPOS,
+};
 pub use herramientas::*;
 pub use nucleo::*;
 pub use politica::*;

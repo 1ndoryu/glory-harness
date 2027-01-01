@@ -70,6 +70,11 @@ function manejarTecla(evento: KeyboardEvent): void {
   atajoAprobacion(evento);
 }
 
+function estadoPaneles(): "cerrado" | "abierto" | "doble" {
+  if (!estado.panelAbierto) return "cerrado";
+  return estado.panelSecundarioAbierto ? "doble" : "abierto";
+}
+
 export function App() {
   onMount(() => {
     window.addEventListener("keydown", manejarTecla);
@@ -80,7 +85,7 @@ export function App() {
     acciones.detener();
   });
   return (
-    <div class="app" data-panel={estado.panelAbierto ? "abierto" : "cerrado"} data-movil={estado.zonaMovil}>
+    <div class="app" data-panel={estadoPaneles()} data-movil={estado.zonaMovil}>
       <BarraLateral />
       <main class="zona-central">
         <Cabecera />
@@ -90,7 +95,10 @@ export function App() {
         <Chat />
       </main>
       <Show when={estado.panelAbierto}>
-        <PanelLateral />
+        <PanelLateral slot="principal" />
+      </Show>
+      <Show when={estado.panelAbierto && estado.panelSecundarioAbierto}>
+        <PanelLateral slot="secundario" />
       </Show>
       <Show when={estado.paletaAbierta}>
         <Paleta />
