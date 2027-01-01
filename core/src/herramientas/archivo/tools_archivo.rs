@@ -78,7 +78,7 @@ impl AgentTool for ToolFileRead {
         "file_read"
     }
     fn descripcion(&self) -> &'static str {
-        "Lee un archivo con líneas numeradas (`N| texto`); sin rango lo lee completo (máx 1 MB), con `offset_linea` y `limite_lineas` una ventana (máx 400 líneas). Léelo antes de editar."
+        "Lee un archivo con líneas numeradas (`N| texto`); sin rango lo lee completo (máx 1 MB), con `offset_linea` y `limite_lineas` una ventana (máx 400 líneas). Léelo antes de editar; pide juntas las lecturas independientes."
     }
     fn schema(&self) -> Value {
         json!({
@@ -225,7 +225,7 @@ impl AgentTool for ToolFilePatch {
         "file_patch"
     }
     fn descripcion(&self) -> &'static str {
-        "Reemplaza un fragmento EXACTO y ÚNICO (`buscar` → `reemplazar`); si aparece 0 o varias veces falla: amplía o usa file_write."
+        "Reemplaza un fragmento EXACTO y ÚNICO (`buscar` → `reemplazar`); si aparece 0 o varias veces falla: amplía o usa file_write. `buscar` puede abarcar varias líneas para cambiar un bloque entero de una vez."
     }
     fn efecto(&self) -> bool {
         true

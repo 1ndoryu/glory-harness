@@ -173,7 +173,7 @@ impl AgentTool for ToolComando {
         "comando"
     }
     fn descripcion(&self) -> &'static str {
-        "Ejecuta un comando en el workspace (tests, build, git…) con timeout de 120 s; devuelve código y salida. `fondo=true` → segundo plano (id)."
+        "Ejecuta un comando en el workspace (tests, build, git…) con timeout de 120 s; devuelve código y salida. `fondo=true` → segundo plano (id). Agrupa la verificación en un solo comando compuesto."
     }
     fn schema(&self) -> Value {
         json!({
