@@ -10,11 +10,12 @@ def ultimos_bench_v2(bv2):
     gh_v74 = bv2.get("glory_harness_v74")
     gh_v82 = bv2.get("glory_harness_v82")
     gh_v94 = bv2.get("glory_harness_v94")
-    gh_ult = gh_v94 or gh_v82 or gh_v74 or gh_v66
-    gh_ult_ver = "V94" if gh_v94 else ("V82" if gh_v82 else ("V74" if gh_v74 else "V66"))
+    gh_v102 = bv2.get("glory_harness_v102")
+    gh_ult = gh_v102 or gh_v94 or gh_v82 or gh_v74 or gh_v66
+    gh_ult_ver = "V102" if gh_v102 else ("V94" if gh_v94 else ("V82" if gh_v82 else ("V74" if gh_v74 else "V66")))
     cal_v50 = bv2.get("calibracion_opencode_go")
-    oc_bench = bv2.get("opencode_cli_bench_v94") or bv2.get("opencode_cli_bench_v82") or bv2.get("opencode_cli_bench_v74") or bv2.get("opencode_cli_bench_v66")
-    sm_ult = bv2.get("segundo_modelo_v94") or bv2.get("segundo_modelo_v82") or bv2.get("segundo_modelo_v74") or bv2.get("segundo_modelo_v66")
+    oc_bench = bv2.get("opencode_cli_bench_v102") or bv2.get("opencode_cli_bench_v94") or bv2.get("opencode_cli_bench_v82") or bv2.get("opencode_cli_bench_v74") or bv2.get("opencode_cli_bench_v66")
+    sm_ult = bv2.get("segundo_modelo_v102") or bv2.get("segundo_modelo_v94") or bv2.get("segundo_modelo_v82") or bv2.get("segundo_modelo_v74") or bv2.get("segundo_modelo_v66")
     return gh_ult, gh_ult_ver, oc_bench, sm_ult, cal_v50
 
 
@@ -26,7 +27,7 @@ def balance_ab(bv2):
     if not (bv2 and bv2.get("ab_sentinela")):
         return ""
     experimentos = [bv2["ab_sentinela"]]
-    for clave in ("ab_sentinela_v42", "ab_sentinela_v66", "ab_sentinela_v74", "ab_sentinela_v82", "ab_sentinela_v94"):
+    for clave in ("ab_sentinela_v42", "ab_sentinela_v66", "ab_sentinela_v74", "ab_sentinela_v82", "ab_sentinela_v94", "ab_sentinela_v102"):
         if bv2.get(clave):
             experimentos.append(bv2[clave])
     ganados = perdidos = empates = 0
@@ -51,9 +52,9 @@ def chips_resumen(gh, bv2):
     return "".join([
         chip("win", f"Prompt {gh['system_prompt_tokens']} vs 194 tok"),
         chip("win", f"Tools {fmt(gh['tool_schema_tokens'])} vs 4 486 tok"),
-        chip("win", "RAM headless 0.02 vs 0.62 MiB"),
+        chip("win", f"RAM headless {gh['ram_sesion_adicional_mib']['headless']} vs 0.62 MiB"),
         chip("win" if gh["ram_sesion_adicional_mib"]["interactiva"] < 6.95 else "loss", f"RAM interactiva {gh['ram_sesion_adicional_mib']['interactiva']} vs 6.95 MiB"),
-        chip("win", "Arranque 3 vs 9 ms"),
+        chip("win", f"Arranque {gh['arranque_cli_ms']} vs 9 ms"),
         chip("loss", "bench-v1 9/10 vs opencode 10/10"),
         chip("loss", "Caché bench-v1 75.8% vs 82.4%"),
         chip("win", "Caché canario-v2 91.4% (V42)"),

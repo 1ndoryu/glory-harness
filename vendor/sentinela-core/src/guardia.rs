@@ -6,6 +6,8 @@ recibe texto o tokens, aplica reglas genéricas y devuelve un bloqueo con sugere
 /// Motivo del rechazo y comando exacto que lo sustituye.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BloqueoPortatil {
+    /// V181 (H153 (1)): id estable de la regla que bloquea (lo muestra `guardia explicar`).
+    pub regla: &'static str,
     pub motivo: String,
     pub sugerencia: String,
 }
@@ -60,6 +62,7 @@ fn evaluar_tokens_en(tokens: &[String], politica: &PoliticaGuardia, profundidad:
     let efectivo = desenvolver_prefijos(tokens);
     if efectivo.is_empty() { return None; }
     if let Some(b) = regla_configurable(efectivo, politica) { return Some(b); }
+    if let Some(b) = bloqueo_secretos(efectivo) { return Some(b); }
     if politica.bloquear_git_destructivo && base(&efectivo[0]) == "git" {
         if let Some(b) = bloqueo_git_portatil(efectivo) { return Some(b); }
     }
@@ -167,9 +170,47 @@ fn saltar_timeout(tokens: &[String], mut i: usize) -> usize {
 fn regla_configurable(tokens: &[String], politica: &PoliticaGuardia) -> Option<BloqueoPortatil> {
     let primero = base(tokens.first()?);
     politica.reglas.iter().find(|r| base(&r.binario) == primero).map(|r| BloqueoPortatil {
+        regla: "guardia-regla-configurable",
         motivo: r.motivo.clone(),
         sugerencia: r.sugerencia.clone(),
     })
+}
+
+/// Bloquea comandos que tocan un archivo de secretos (`.env`, claves ssh, credenciales de CLIs)
+/// y devuelve la ruta exacta para que el agente se la pase a la persona en vez de atascarse.
+fn bloqueo_secretos(tokens: &[String]) -> Option<BloqueoPortatil> {
+    for token in tokens.iter().skip(1) {
+        if let Some(ruta) = ruta_secreta(token) {
+            return Some(BloqueoPortatil {
+                regla: "guardia-secretos",
+                motivo: format!("acceso a archivo de secretos bloqueado ({ruta})"),
+                sugerencia: format!("pásale la ruta exacta a la persona para que lo abra, lea o cambie ella ({ruta}); tú no lo leas ni lo copies. Si solo necesitas la forma, usa una plantilla (.env.example)"),
+            });
+        }
+    }
+    None
+}
+
+/// Ruta del secreto tal como se escribió, si el token apunta a uno. Las plantillas públicas
+/// (`.env.example`, `.env.sample`, `.env.template`, `.env.dist`) y las claves `.pub` pasan; un
+/// token con espacios es un comando entre comillas (p. ej. `guardia comprobar "cat .env"`).
+fn ruta_secreta(token: &str) -> Option<String> {
+    let limpio = token.trim_matches(['"', '\'']);
+    if limpio.contains(char::is_whitespace) { return None; }
+    // `--env-file=.env`: la ruta que se abre es el valor tras `=`.
+    let valor = if limpio.starts_with('-') { limpio.split_once('=').map_or(limpio, |(_, v)| v) } else { limpio };
+    let norm = valor.replace('\\', "/").to_ascii_lowercase();
+    let nombre = norm.rsplit('/').next().unwrap_or(norm.as_str());
+    let plantilla = matches!(nombre, ".env.example" | ".env.sample" | ".env.template" | ".env.dist");
+    let es_env = nombre == ".env" || (nombre.starts_with(".env.") && !plantilla);
+    let es_clave_ssh = (norm.contains(".ssh/id_") || matches!(nombre, "id_rsa" | "id_dsa" | "id_ecdsa" | "id_ed25519"))
+        && !nombre.ends_with(".pub");
+    let es_credencial = matches!(nombre, ".netrc" | "_netrc" | ".npmrc" | ".pypirc" | ".git-credentials")
+        || norm.ends_with(".aws/credentials")
+        || norm.ends_with(".docker/config.json")
+        || norm.ends_with(".kube/config")
+        || norm.ends_with(".config/gh/hosts.yml");
+    (es_env || es_clave_ssh || es_credencial).then(|| valor.to_owned())
 }
 
 fn comando_interno(tokens: &[String]) -> Option<String> {
@@ -240,6 +281,7 @@ pub fn bloqueo_git_portatil(tokens: &[String]) -> Option<BloqueoPortatil> {
     if tokens.first().map(|t| base(t)).as_deref() != Some("git") { return None; }
     let (sub, args) = subcomando_git(tokens)?;
     let bloqueo = |motivo: &str, sugerencia: &str| Some(BloqueoPortatil {
+        regla: "guardia-git",
         motivo: motivo.to_owned(),
         sugerencia: sugerencia.to_owned(),
     });
@@ -263,6 +305,7 @@ pub fn bloqueo_git_portatil(tokens: &[String]) -> Option<BloqueoPortatil> {
                 s == "--force" || (s.starts_with('-') && !s.starts_with("--") && s.contains('f'))
             });
             fuerza.then(|| BloqueoPortatil {
+                regla: "guardia-git",
                 motivo: "git clean -f/--force está prohibido".to_owned(),
                 sugerencia: "git clean -i".to_owned(),
             })
@@ -276,6 +319,7 @@ pub fn bloqueo_git_portatil(tokens: &[String]) -> Option<BloqueoPortatil> {
         }
         "restore" | "checkout" if args.iter().any(|t| t.as_str() == ".") => {
             Some(BloqueoPortatil {
+                regla: "guardia-git",
                 motivo: format!("git {sub} . descarta cambios del árbol"),
                 sugerencia: format!("git {sub} -- <archivo>"),
             })
@@ -359,6 +403,7 @@ fn bloqueo_borrado_peligroso(tokens: &[String]) -> Option<BloqueoPortatil> {
     };
     if !recursivo || !objetivos.iter().any(|o| es_ruta_critica(o)) { return None; }
     Some(BloqueoPortatil {
+        regla: "guardia-borrado",
         motivo: "borrado recursivo sobre ruta crítica está prohibido".to_owned(),
         sugerencia: "borra solo una subcarpeta concreta y revisa la ruta".to_owned(),
     })
@@ -399,6 +444,7 @@ fn bloqueo_pipa_shell(tokens: &[String]) -> Option<BloqueoPortatil> {
         let descarga = izquierda.iter().any(|t| matches!(base(t).as_str(), "curl" | "wget"));
         if descarga && primer_ejecutable(derecha).is_some_and(|b| es_interprete(&b)) {
             return Some(BloqueoPortatil {
+                regla: "guardia-pipa-shell",
                 motivo: "tubería de descarga directa a intérprete está prohibida".to_owned(),
                 sugerencia: "descarga el script, revísalo y ejecútalo a mano".to_owned(),
             });

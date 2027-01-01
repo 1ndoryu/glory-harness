@@ -495,6 +495,16 @@ mod pruebas {
         assert_eq!(pares, vec![(Primitiva::Boton, 2), (Primitiva::Casilla, 3)], "{pares:?}");
     }
 
+    /// Un `<select>` JSX es selector crudo con su línea; no se confunde con otro control.
+    #[test]
+    fn el_select_jsx_es_selector_crudo() {
+        let a = extrae("src/Pantalla.tsx",
+            "const A = () => <select value={x}><option>a</option></select>;\n");
+        let pares: Vec<(Primitiva, usize, &str)> = a.crudos.iter()
+            .map(|u| (u.primitiva, u.linea, u.senal.as_str())).collect();
+        assert_eq!(pares, vec![(Primitiva::Selector, 1, "<select>")], "{pares:?}");
+    }
+
     /// `hidden`/`file`/`range`/`color` no son entrada de texto; `password` sí, y el tipo dinámico también.
     #[test]
     fn los_tipos_excluidos_no_son_entrada() {

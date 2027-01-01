@@ -5,7 +5,7 @@ from .comun import barras, esc, prompt_efectivo, tarjeta
 def _par(titulo, subtitulo, par, valores, unidad="", max_val=None, decimales=None):
     gh, oc = par
     items = [
-        {"nombre": "glory-harness V96", "valor": valores[0], "nota": gh["nota"]},
+        {"nombre": "glory-harness V102", "valor": valores[0], "nota": gh["nota"]},
         {"nombre": "opencode CLI 1.19.6", "valor": valores[1], "nota": oc["nota"]},
     ]
     return tarjeta(titulo, subtitulo, barras(items, unidad=unidad, max_val=max_val, decimales=decimales, ordenar=False))

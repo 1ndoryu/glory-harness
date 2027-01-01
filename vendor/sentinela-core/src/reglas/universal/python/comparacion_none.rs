@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::hallazgo::Hallazgo;
+use crate::hallazgo::{Hallazgo, Seguridad};
 use crate::lenguaje::Lenguaje;
 use crate::regla::{Familia, Regla};
 use crate::reglas::apoyo;
@@ -80,7 +80,7 @@ impl Regla for ComparacionNone {
                 "`== None` invoca `__eq__`; compara con `is None` / `is not None`");
             let original = originales.get(i).copied().unwrap_or("").trim_end_matches('\r');
             if let Some(reemplazo) = reemplazo_de(linea, original) {
-                hallazgo = hallazgo.con_reemplazo(reemplazo);
+                hallazgo = hallazgo.con_reemplazo(reemplazo, Seguridad::Seguro);
             }
             salida.push(hallazgo);
         }
@@ -144,5 +144,6 @@ mod pruebas {
         assert_eq!(hs.len(), 2);
         assert_eq!(hs[0].reemplazo.as_deref(), Some("a = x is None"));
         assert_eq!(hs[1].reemplazo.as_deref(), Some("b = y is not None"));
+        assert!(hs.iter().all(|h| h.seguridad == Some(Seguridad::Seguro)), "la receta de comparacion-none es segura");
     }
 }
