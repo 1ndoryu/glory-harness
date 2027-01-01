@@ -1,6 +1,7 @@
 import type {
   AprobacionVista,
   AvisoVista,
+  ContextoVista,
   MensajeVista,
   MetaVista,
   ModoAgente,
@@ -38,6 +39,12 @@ export interface EstadoApp {
   archivosTramo: string[];
   /** [V98] Texto que el composer debe cargar (editar tras rebobinar). */
   borradorComposer: string | null;
+  /** [V99] Mensajes en cola: se envían al cerrar el turno actual. */
+  cola: string[];
+  /** [V99] Último desglose de contexto (evento o `GET /contexto`). */
+  contexto: ContextoVista | null;
+  /** [V99] Panel `/context` abierto sobre el composer. */
+  contextoAbierto: boolean;
   aviso: AvisoVista | null;
   uso: UsoTokens;
   ocupacion: number | null;
@@ -95,6 +102,9 @@ export function estadoInicial(): EstadoApp {
     plan: null,
     archivosTramo: [],
     borradorComposer: null,
+    cola: [],
+    contexto: null,
+    contextoAbierto: false,
     aviso: null,
     uso: usoInicial(),
     ocupacion: null,

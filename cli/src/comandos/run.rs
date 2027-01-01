@@ -56,6 +56,9 @@ pub struct OpcionesRun {
     /// Se aplica ANTES de construir el runtime: el `AgentContextManager` y el
     /// desglose del turno clonan esta config al construir (una sola fuente).
     pub max_ventana: Option<u32>,
+    /// [V99] Fracción de la ventana efectiva a la que se dispara la
+    /// auto-compactación (0.5..=0.95). `None` → default del core (0.80).
+    pub pct_compactar: Option<f32>,
     /// Hook externo previo a la compactación. Se configura desde la sesión;
     /// `None` mantiene el comportamiento sin hooks.
     pub gancho_pre_compact: Option<ComandoGancho>,
@@ -77,6 +80,7 @@ impl std::fmt::Debug for OpcionesRun {
             .field("modo", &self.modo)
             .field("razonamiento", &self.razonamiento)
             .field("max_ventana", &self.max_ventana)
+            .field("pct_compactar", &self.pct_compactar)
             .field("gancho_pre_compact", &self.gancho_pre_compact)
             .field("notificar", &self.notificar)
             .field(
@@ -319,6 +323,11 @@ fn aplicar_opciones_al_config(config: &mut TurnoConfig, opciones: &OpcionesRun) 
      * el desglose del turno clonan `config.contexto` al construir. */
     if let Some(v) = opciones.max_ventana.filter(|v| *v >= VENTANA_MINIMA) {
         config.contexto.max_ventana = v;
+    }
+    /* [V99] Umbral de auto-compactación configurable: fuera de 0.5..=0.95 se
+     * ignora (fail-closed al default del core). */
+    if let Some(p) = opciones.pct_compactar.filter(|p| (0.5..=0.95).contains(p)) {
+        config.contexto.pct_compactar = p;
     }
     config.contexto.gancho_pre_compact = opciones.gancho_pre_compact.clone();
     /* [25-12-2026] `--max-steps N` (parseado en `main` y pasado por entorno):

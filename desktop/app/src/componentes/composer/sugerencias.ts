@@ -16,6 +16,12 @@ export const COMANDOS_COMPOSER: ComandoComposer[] = [
     ejecutar: () => void acciones.compactar(),
   },
   {
+    id: "context",
+    etiqueta: "/context",
+    detalle: "desglose de contexto y umbral de auto-compactación",
+    ejecutar: () => void acciones.alternarContexto(),
+  },
+  {
     id: "modelo",
     etiqueta: "/modelo",
     detalle: "elige proveedor, modelo y razonamiento",

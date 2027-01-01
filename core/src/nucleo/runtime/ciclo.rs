@@ -9,9 +9,11 @@ use uuid::Uuid;
 use crate::error::Result;
 use crate::evento::AgenteEvento;
 use crate::hooks::{EventoHook, SalidaHook};
+use crate::llm::AiMessage;
 
 use super::{
     ensamblar_prompt_sistema, fecha_hoy, mensaje_usuario_con_entorno, AgentRuntime,
+    DesgloseContexto,
 };
 
 impl AgentRuntime {
@@ -181,6 +183,20 @@ impl AgentRuntime {
     /// se conserva para hooks, persistencia y eventos.
     pub(crate) fn mensaje_usuario_llm(&self, mensaje: &str) -> String {
         mensaje_usuario_con_entorno(mensaje, &self.turno_config, &fecha_hoy())
+    }
+
+    /// [V99] Desglose de la ventana de contexto para un historial dado: la
+    /// misma fórmula del evento `ContextoDetalle` (system prompt vigente +
+    /// schemas de las tools visibles + mensajes). Lo usa `/context` para
+    /// medir exactamente lo que vería el próximo turno sin ejecutarlo.
+    #[must_use]
+    pub fn desglose_contexto(&self, historial: &[AiMessage]) -> DesgloseContexto {
+        let ids = self.ids_de_tools_visibles();
+        let schemas = self.registry.schemas_openai(Some(&ids), &self.modo_efectivo());
+        let mut mensajes = Vec::with_capacity(historial.len() + 1);
+        mensajes.push(AiMessage::texto("system", self.prompt_sistema()));
+        mensajes.extend_from_slice(historial);
+        DesgloseContexto::calcular(&mensajes, &schemas, &self.turno_config.contexto)
     }
 
     /// Dispara un hook y devuelve su salida completa para los eventos que

@@ -1,6 +1,7 @@
 import type {
   AccionPlan,
   AgenteEvento,
+  ContextoVista,
   DecisionAprobacion,
   EdicionPlan,
   ModoAgente,
@@ -63,6 +64,10 @@ export interface TransporteApp {
   cambiarModelo(sesionId: string, seleccion: SeleccionModelo): Promise<void>;
   /** Compacta el contexto y devuelve el resumen legible para el aviso. */
   compactar(sesionId: string): Promise<string>;
+  /** [V99] Desglose de contexto y umbral de auto-compactación (`/context`). */
+  obtenerContexto(sesionId: string): Promise<ContextoVista | null>;
+  /** [V99] Cambia la fracción 0..1 a la que se auto-compacta el contexto. */
+  cambiarPctCompactar(sesionId: string, pct: number): Promise<void>;
   /** Busca archivos por nombre en el workspace activo (`@archivo`). */
   buscarArchivos(sesionId: string, consulta: string): Promise<ResultadoBusqueda>;
   cerrar(): void;

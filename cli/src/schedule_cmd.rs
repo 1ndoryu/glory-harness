@@ -194,6 +194,7 @@ async fn accion_run(
         modo: None,
         razonamiento: None,
         max_ventana: None,
+        pct_compactar: None,
         gancho_pre_compact: leer_gancho_pre_compact(tiendas)
             .map_err(HarnessError::Persistencia)?,
         /* [069A-3] `schedule run` es desatendido (sin usuario ante la

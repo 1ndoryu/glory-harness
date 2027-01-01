@@ -1,0 +1,200 @@
+/* [V99] Complitud C3 (24CA-1): cola de mensajes con steer y panel `/context`
+ * (desglose de la ventana + umbral de auto-compactación). Solo tokens de tema. */
+
+.panel-contexto {
+  position: absolute;
+  left: var(--espacio-lg);
+  bottom: calc(100% + var(--espacio-xs));
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-sm);
+  width: min(420px, calc(100% - 2 * var(--espacio-lg)));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--espacio-md);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-lg);
+  background: var(--color-superficie);
+  box-shadow: var(--sombra-paleta);
+}
+
+.panel-contexto-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-sm);
+}
+
+.panel-contexto-titulo {
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+  text-transform: uppercase;
+}
+
+.panel-contexto-vacio {
+  margin: 0;
+  font-size: var(--texto-sm);
+  color: var(--color-texto-suave);
+}
+
+.contexto-barra {
+  display: block;
+  width: 100%;
+  height: 8px;
+  background: var(--color-codigo);
+}
+
+.contexto-segmento.ctx-system {
+  fill: var(--color-texto-tenue);
+}
+
+.contexto-segmento.ctx-tools {
+  fill: var(--color-acento);
+}
+
+.contexto-segmento.ctx-mensajes {
+  fill: var(--color-ok);
+}
+
+.contexto-segmento.ctx-resultados {
+  fill: var(--color-aviso);
+}
+
+.contexto-punto.ctx-system {
+  background: var(--color-texto-tenue);
+}
+
+.contexto-punto.ctx-tools {
+  background: var(--color-acento);
+}
+
+.contexto-punto.ctx-mensajes {
+  background: var(--color-ok);
+}
+
+.contexto-punto.ctx-resultados {
+  background: var(--color-aviso);
+}
+
+.contexto-punto.ctx-reserva {
+  background: var(--color-borde-suave);
+}
+
+.contexto-desglose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contexto-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-sm);
+  font-size: var(--texto-sm);
+  color: var(--color-texto-suave);
+}
+
+.contexto-punto {
+  flex: none;
+  width: 8px;
+  height: 8px;
+}
+
+.contexto-nombre {
+  flex: 1;
+}
+
+.contexto-tokens {
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+}
+
+.contexto-totales {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espacio-sm);
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+}
+
+.contexto-ocupacion {
+  color: var(--color-acento-texto);
+}
+
+.contexto-umbral {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-sm);
+  padding-top: var(--espacio-sm);
+  border-top: 1px solid var(--color-borde-suave);
+}
+
+.contexto-umbral-etiqueta {
+  font-size: var(--texto-sm);
+  color: var(--color-texto-suave);
+}
+
+.contexto-umbral-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-xs);
+}
+
+.cola-mensajes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  width: 100%;
+  max-width: var(--ancho-max-chat);
+  padding: var(--espacio-sm) var(--espacio-md);
+  border: 1px dashed var(--color-borde-suave);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie-alta);
+}
+
+.cola-titulo {
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  color: var(--color-texto-tenue);
+}
+
+.cola-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cola-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-sm);
+  font-size: var(--texto-sm);
+}
+
+.cola-texto {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-texto);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cola-acciones {
+  display: flex;
+  flex: none;
+  gap: var(--espacio-xs);
+}

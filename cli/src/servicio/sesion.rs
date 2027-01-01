@@ -7,7 +7,7 @@ use chrono::Utc;
 use glory_harness_core::historial::{historial_compartido, HistorialCompartido};
 use glory_harness_core::llm::{AiMessage, LlavesProveedor};
 use glory_harness_core::ports::{MensajePersistido, NavegadorPort, PersistenciaTurnos};
-use glory_harness_core::runtime::AgentRuntime;
+use glory_harness_core::runtime::{AgentRuntime, DesgloseContexto};
 use glory_harness_core::{AgentPersistence, ProgramadorTareas};
 use serde::Serialize;
 use uuid::Uuid;
@@ -22,7 +22,9 @@ use super::meta::{
     UMBRAL_BLOQUEO_TURNOS,
 };
 use super::reglas_permiso::aplicar_reglas_persistidas;
-use super::sesion_config::{leer_gancho_pre_compact, leer_max_ventana, resolver_opciones};
+use super::sesion_config::{
+    leer_gancho_pre_compact, leer_max_ventana, leer_pct_compactar, resolver_opciones,
+};
 /* La compactación por demanda ([109A-4 F3]) vive en `sesion/compactacion.rs`:
  * crece con su flujo (punto de compactación persistido) y no con la sesión.
  * Los helpers libres (identidad estable, conteos, título automático) viven
@@ -296,6 +298,7 @@ impl SesionComun {
             dir: Some(PathBuf::from(&self.workspace)),
             modo: modo.or_else(|| Some(cfg.modo.clone())),
             max_ventana: leer_max_ventana(&self.persistencia)?,
+            pct_compactar: leer_pct_compactar(&self.persistencia)?,
             razonamiento: razonamiento.or_else(|| cfg.nivel_razonamiento.clone()),
             gancho_pre_compact: leer_gancho_pre_compact(&self.persistencia)
                 .map_err(Error::Persistencia)?,
@@ -336,6 +339,7 @@ impl SesionComun {
             dir: Some(ruta),
             modo: Some(cfg.modo.clone()),
             max_ventana: leer_max_ventana(&self.persistencia)?,
+            pct_compactar: leer_pct_compactar(&self.persistencia)?,
             razonamiento: cfg.nivel_razonamiento.clone(),
             gancho_pre_compact: leer_gancho_pre_compact(&self.persistencia)
                 .map_err(Error::Persistencia)?,
@@ -478,39 +482,13 @@ impl SesionComun {
     /// disco y solo si esa conversación no tiene meta vigente se usa
     /// `meta_borrador` (que existe porque el panel global puede fijar una meta
     /// antes de que la fila se cree en el primer mensaje).
-    pub async fn preparar_turno(
+    /// [V99] Historial que vería el próximo turno: desde el punto de
+    /// compactación si lo hay (resumen persistido + posteriores verbatim) o
+    /// completo. Devuelve también si había mensajes previos (auto-nombre).
+    async fn historial_previo(
         &self,
         conversacion_id: Uuid,
-        mensaje: String,
-        meta_borrador: Option<String>,
-    ) -> Result<PreparacionTurno, Error> {
-        self.preparar_turno_con_modo(conversacion_id, mensaje, meta_borrador, None)
-            .await
-    }
-
-    /// [109A-4 F4] Igual que `preparar_turno` pero con un modo FORZADO para
-    /// este turno (`/meta <texto>`: solo lectura, sin cambiar el modo de la
-    /// sesión). El modo decide aquí una sola cosa —si la meta vigente se
-    /// antepone al mensaje—; la política de permisos la aplica el runtime con
-    /// el mismo valor (`ejecutar_turno_con_modo`), así que mensaje y permisos
-    /// nunca discrepan.
-    pub async fn preparar_turno_con_modo(
-        &self,
-        conversacion_id: Uuid,
-        mensaje: String,
-        meta_borrador: Option<String>,
-        modo_turno: Option<&str>,
-    ) -> Result<PreparacionTurno, Error> {
-        if mensaje.trim().is_empty() {
-            return Err(Error::Turno("mensaje vacío".into()));
-        }
-        /* Se lee ANTES de escribir nada: si el estado durable estuviera
-         * corrupto o la conversación no existiera, el turno falla sin haber
-         * persistido el mensaje ni renombrado la conversación. */
-        let meta_efectiva = match self.meta_leer(conversacion_id) {
-            Ok(estado) => estado.activa.map(|activa| activa.texto).or(meta_borrador),
-            Err(e) => return Err(Error::Turno(format!("meta de la conversación: {e}"))),
-        };
+    ) -> Result<(Vec<AiMessage>, bool), Error> {
         /* [139A-8 F2] (R3) El punto se resuelve ANTES de leer: con marca, el
          * filtro `>=` baja al SQL (`listar_mensajes_desde`) y el turno largo
          * ya no recorre todo el historial. Sin marca el comportamiento no
@@ -552,6 +530,61 @@ impl SesionComun {
             }
             None => historial_desde_persistencia(mensajes_previos),
         };
+        Ok((historial, habia_historial))
+    }
+
+    /// [V99] Desglose de contexto de la conversación para `/context`: mide el
+    /// historial que vería el próximo turno con el system prompt, los schemas
+    /// visibles y la config vigente. Devuelve también el umbral de disparo
+    /// efectivo de la auto-compactación (fracción 0..1). Sin conversación
+    /// (borrador) mide solo system prompt y tools.
+    pub async fn contexto_actual(
+        &self,
+        conversacion_id: Option<Uuid>,
+    ) -> Result<(DesgloseContexto, f32), Error> {
+        let historial = match conversacion_id {
+            Some(conv) => self.historial_previo(conv).await?.0,
+            None => Vec::new(),
+        };
+        let desglose = self.runtime.desglose_contexto(&historial);
+        let umbral = self.runtime.turno_config.contexto.umbral_disparo();
+        Ok((desglose, umbral))
+    }
+
+    pub async fn preparar_turno(
+        &self,
+        conversacion_id: Uuid,
+        mensaje: String,
+        meta_borrador: Option<String>,
+    ) -> Result<PreparacionTurno, Error> {
+        self.preparar_turno_con_modo(conversacion_id, mensaje, meta_borrador, None)
+            .await
+    }
+
+    /// [109A-4 F4] Igual que `preparar_turno` pero con un modo FORZADO para
+    /// este turno (`/meta <texto>`: solo lectura, sin cambiar el modo de la
+    /// sesión). El modo decide aquí una sola cosa —si la meta vigente se
+    /// antepone al mensaje—; la política de permisos la aplica el runtime con
+    /// el mismo valor (`ejecutar_turno_con_modo`), así que mensaje y permisos
+    /// nunca discrepan.
+    pub async fn preparar_turno_con_modo(
+        &self,
+        conversacion_id: Uuid,
+        mensaje: String,
+        meta_borrador: Option<String>,
+        modo_turno: Option<&str>,
+    ) -> Result<PreparacionTurno, Error> {
+        if mensaje.trim().is_empty() {
+            return Err(Error::Turno("mensaje vacío".into()));
+        }
+        /* Se lee ANTES de escribir nada: si el estado durable estuviera
+         * corrupto o la conversación no existiera, el turno falla sin haber
+         * persistido el mensaje ni renombrado la conversación. */
+        let meta_efectiva = match self.meta_leer(conversacion_id) {
+            Ok(estado) => estado.activa.map(|activa| activa.texto).or(meta_borrador),
+            Err(e) => return Err(Error::Turno(format!("meta de la conversación: {e}"))),
+        };
+        let (historial, habia_historial) = self.historial_previo(conversacion_id).await?;
 
         /* [039A-1 04-09 H5] Auto-nombre tras el primer mensaje: solo cuando
          * el título sigue siendo el default "Nueva conversación" y no había

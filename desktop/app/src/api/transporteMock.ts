@@ -2,6 +2,7 @@ import type { TransporteApp } from "./transporteApp";
 import type {
   AccionPlan,
   AgenteEvento,
+  ContextoVista,
   DecisionAprobacion,
   EdicionPlan,
   MensajeVista,
@@ -201,6 +202,8 @@ interface Sala {
   historial: Map<string, HistorialMock>;
   /** [V98] Propuesta de Plan Mode por sesión (mock de GET/POST /plan). */
   planes: Map<string, PlanVista>;
+  /** [V99] Umbral de auto-compactación vigente (fracción 0.5..0.95). */
+  pctCompactar: number;
 }
 
 function crearSala(): Sala {
@@ -212,6 +215,7 @@ function crearSala(): Sala {
     ricoPendiente: true,
     historial: new Map(),
     planes: new Map(),
+    pctCompactar: 0.8,
   };
 }
 
@@ -233,6 +237,7 @@ function guionNormal(turnoId: string, texto: string): Paso[] {
     [880, { tipo: "consola_fin", id_ejecucion: "e-mock", codigo: 0, truncada: false, duracion_ms: 140 }],
     [900, { tipo: "tool_result", tool: "comando", ok: true, resumen: "salida 0 · 12 tests ok", salida: "running 12 tests\ntest result: ok. 12 passed; 0 failed" }],
     [940, { tipo: "usage", tokens_prompt: 1840, tokens_complecion: 96, ocupacion_pct: 18.4, provider: "opencode-go", modelo: "hy4-flash" }],
+    [945, { tipo: "contexto_detalle", max_ventana: 150000, reserva_salida: 20000, system_instrucciones: 1180, definiciones_tools: 4620, mensajes: 17480, resultados_tools: 640, total_entrada: 23920, ocupacion_pct: 18.4 }],
     [950, { tipo: "usage_cache", tokens_cache: 1536 }],
     [1000, { tipo: "token", texto: "Verificado con los tests del módulo." }],
     [1060, { tipo: "done", turno_id: turnoId }],
@@ -541,6 +546,30 @@ function rebobinarMock(
   return { sesion: abrirSesion(sala, sesionId), archivosTramo };
 }
 
+/** [V99] Desglose de contexto simulado (GET /contexto). */
+function contextoMock(sala: Sala): ContextoVista {
+  const max = 150000;
+  const reserva = 20000;
+  const system = 1180;
+  const tools = 4620;
+  const mensajes = 17480;
+  const resultados = 640;
+  const total = system + tools + mensajes + resultados;
+  const pct = sala.pctCompactar;
+  return {
+    max_ventana: max,
+    reserva_salida: reserva,
+    system_instrucciones: system,
+    definiciones_tools: tools,
+    mensajes,
+    resultados_tools: resultados,
+    total_entrada: total,
+    ocupacion_pct: Math.round((total / (max - reserva)) * 1000) / 10,
+    umbral_pct: Math.round(Math.max(0.75, pct) * 1000) / 10,
+    pct_compactar: pct,
+  };
+}
+
 export function crearTransporteMock(): TransporteApp {
   const sala = crearSala();
   let proyectoActivo = "p-gh";
@@ -582,6 +611,10 @@ export function crearTransporteMock(): TransporteApp {
     cambiarModelo: async (_sesionId: string, _seleccion: SeleccionModelo) => undefined,
     compactar: async (_sesionId: string) =>
       "contexto compactado: 1840 → 620 tokens (ahorro 66%) · ctx 12%",
+    obtenerContexto: async (_sesionId: string) => contextoMock(sala),
+    cambiarPctCompactar: async (_sesionId: string, pct: number) => {
+      sala.pctCompactar = pct;
+    },
     buscarArchivos: async (_sesionId: string, consulta: string) => {
       const q = consulta.trim().toLowerCase();
       const entradas = ARCHIVOS_MOCK.filter((r) => r.toLowerCase().includes(q))

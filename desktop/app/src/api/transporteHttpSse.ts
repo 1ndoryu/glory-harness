@@ -2,6 +2,7 @@ import type { TransporteApp } from "./transporteApp";
 import type {
   AccionPlan,
   AgenteEvento,
+  ContextoVista,
   DecisionAprobacion,
   EdicionPlan,
   ModoAgente,
@@ -235,6 +236,27 @@ async function compactarH(estado: EstadoHttp, sesionId: string): Promise<string>
   return textoCompactacion(r);
 }
 
+async function obtenerContextoH(estado: EstadoHttp, sesionId: string): Promise<ContextoVista | null> {
+  const ruta = "/contexto?conversacion_id=" + encodeURIComponent(sesionId);
+  const r = await pedirSesion<RespuestaApi & ContextoVista>(estado, "GET", ruta);
+  return {
+    max_ventana: r.max_ventana,
+    reserva_salida: r.reserva_salida,
+    system_instrucciones: r.system_instrucciones,
+    definiciones_tools: r.definiciones_tools,
+    mensajes: r.mensajes,
+    resultados_tools: r.resultados_tools,
+    total_entrada: r.total_entrada,
+    ocupacion_pct: r.ocupacion_pct,
+    umbral_pct: r.umbral_pct ?? null,
+    pct_compactar: r.pct_compactar ?? null,
+  };
+}
+
+async function cambiarPctCompactarH(estado: EstadoHttp, pct: number): Promise<void> {
+  await pedirSesion(estado, "PATCH", "/config", { pct_compactar: pct });
+}
+
 async function buscarArchivosH(estado: EstadoHttp, consulta: string): Promise<ResultadoBusqueda> {
   const ruta = "/files/buscar?consulta=" + encodeURIComponent(consulta);
   return pedirSesion<RespuestaApi & ResultadoBusqueda>(estado, "GET", ruta);
@@ -408,6 +430,8 @@ export function crearTransporteHttpSse(servidor: string): TransporteApp {
     listarProveedores: () => listarProveedoresH(estado),
     cambiarModelo: (_sesionId, seleccion) => cambiarModeloH(estado, seleccion),
     compactar: (sesionId) => compactarH(estado, sesionId),
+    obtenerContexto: (sesionId) => obtenerContextoH(estado, sesionId),
+    cambiarPctCompactar: (_sesionId, pct) => cambiarPctCompactarH(estado, pct),
     buscarArchivos: (_sesionId, consulta) => buscarArchivosH(estado, consulta),
     cerrar: () => cerrarH(estado),
   };

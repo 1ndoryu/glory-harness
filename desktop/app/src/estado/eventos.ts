@@ -148,6 +148,23 @@ function aplicarSubagenteFin(ctx: ContextoEventos, resumen: string, ok: boolean,
   });
 }
 
+/** [V99] Desglose de contexto: ocupación + secciones (conserva el umbral). */
+function aplicarContextoDetalle(ctx: ContextoEventos, evento: Evento<"contexto_detalle">): void {
+  ctx.setEstado("ocupacion", evento.ocupacion_pct);
+  ctx.setEstado("contexto", (actual) => ({
+    max_ventana: evento.max_ventana,
+    reserva_salida: evento.reserva_salida,
+    system_instrucciones: evento.system_instrucciones,
+    definiciones_tools: evento.definiciones_tools,
+    mensajes: evento.mensajes,
+    resultados_tools: evento.resultados_tools,
+    total_entrada: evento.total_entrada,
+    ocupacion_pct: evento.ocupacion_pct,
+    umbral_pct: actual?.umbral_pct ?? null,
+    pct_compactar: actual?.pct_compactar ?? null,
+  }));
+}
+
 function aplicarUsage(ctx: ContextoEventos, evento: Evento<"usage">): void {
   ctx.setEstado("uso", {
     prompt: evento.tokens_prompt,
@@ -212,7 +229,7 @@ function aplicarMetricas(ctx: ContextoEventos, evento: AgenteEvento): void {
       ctx.setEstado("meta", (m) => ({ ...m, skills: evento.skills }));
       break;
     case "contexto_detalle":
-      ctx.setEstado("ocupacion", evento.ocupacion_pct);
+      aplicarContextoDetalle(ctx, evento);
       break;
     case "telemetria":
       aplicarTelemetria(ctx, evento);

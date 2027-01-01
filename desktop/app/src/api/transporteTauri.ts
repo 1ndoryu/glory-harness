@@ -337,6 +337,8 @@ export function crearTransporteTauri(): TransporteApp {
     listarProveedores: () => listarProveedoresT(),
     cambiarModelo: (_sesionId, seleccion) => cambiarModeloT(seleccion),
     compactar: () => compactarT(),
+    obtenerContexto: async () => null,
+    cambiarPctCompactar: async () => undefined,
     buscarArchivos: (_sesionId, consulta) => buscarArchivosT(consulta),
     cerrar: () => cerrarT(estado),
   };

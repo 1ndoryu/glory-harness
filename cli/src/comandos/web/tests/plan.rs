@@ -13,7 +13,7 @@ use glory_harness_core::PersistenciaTurnos;
 use tower::ServiceExt;
 
 /// Petición autenticada con la cookie firmada de la sesión.
-fn pedir(
+pub(super) fn pedir(
     state: &Arc<AppState>,
     sid: &str,
     metodo: Method,
@@ -36,7 +36,7 @@ fn pedir(
     }
 }
 
-async fn responder(state: &Arc<AppState>, req: Request<Body>) -> (StatusCode, Value) {
+pub(super) async fn responder(state: &Arc<AppState>, req: Request<Body>) -> (StatusCode, Value) {
     let app = router(Arc::clone(state));
     let res = app.oneshot(req).await.unwrap();
     let status = res.status();

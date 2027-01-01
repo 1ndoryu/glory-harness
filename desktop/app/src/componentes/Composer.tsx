@@ -3,6 +3,8 @@ import { acciones, estado } from "../estado/tienda";
 import { AreaTexto } from "./AreaTexto";
 import { Boton } from "./Boton";
 import { PieComposer } from "./composer/PieComposer";
+import { ColaMensajes } from "./composer/ColaMensajes";
+import { PanelContexto } from "./PanelContexto";
 import { SelectorModelo } from "./SelectorModelo";
 import { SugerenciasComposer } from "./composer/SugerenciasComposer";
 import { useSugerencias } from "./composer/useSugerencias";
@@ -26,9 +28,16 @@ export function Composer() {
   });
   const enviar = () => {
     const valor = texto().trim();
-    if (valor.length === 0 || estado.turnoActivo) return;
+    if (valor.length === 0) return;
     setTexto("");
     void acciones.enviar(valor);
+  };
+  /* [V99] Editar un mensaje en cola: vuelve al composer y sale de la cola. */
+  const editarDeCola = (indice: number) => {
+    const item = estado.cola[indice];
+    if (item === undefined) return;
+    acciones.quitarDeCola(indice);
+    setTexto(item);
   };
   return (
     <footer class="composer">
@@ -69,6 +78,18 @@ export function Composer() {
       <Show when={estado.selectorModeloAbierto}>
         <SelectorModelo />
       </Show>
+      <Show when={estado.contextoAbierto}>
+        <PanelContexto />
+      </Show>
+      <Show when={estado.cola.length > 0}>
+        <ColaMensajes
+          items={estado.cola}
+          turnoActivo={estado.turnoActivo}
+          onQuitar={(i) => acciones.quitarDeCola(i)}
+          onEditar={editarDeCola}
+          onAhora={(i) => void acciones.detenerYEnviar(i)}
+        />
+      </Show>
       <Show when={sug.abiertas()}>
         <SugerenciasComposer
           titulo={sug.titulo()}
@@ -89,7 +110,7 @@ export function Composer() {
           clase="area-texto area-texto-prompt"
           dataRol="composer"
         />
-        <PieComposer puedeEnviar={texto().trim().length > 0 && !estado.turnoActivo} onEnviar={enviar} />
+        <PieComposer puedeEnviar={texto().trim().length > 0} onEnviar={enviar} />
       </div>
     </footer>
   );

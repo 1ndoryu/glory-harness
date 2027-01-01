@@ -32,6 +32,8 @@ pub(crate) struct ParcheConfig {
     pub(crate) modo: Option<String>,
     pub(crate) razonamiento: Option<String>,
     pub(crate) max_ventana: Option<u32>,
+    /// [V99] Umbral de auto-compactación (fracción 0.5..=0.95).
+    pub(crate) pct_compactar: Option<f32>,
     /// `None` = campo ausente; `Some(None)` = borrar; `Some(Some(_))` = actualizar.
     pub(crate) gancho_pre_compact: Option<Option<ComandoGancho>>,
 }
@@ -110,6 +112,11 @@ fn validar_parche(peticion: &ParcheConfig) -> Result<(), ApiError> {
             return Err(error("peticion_invalida", "max_ventana bajo el mínimo"));
         }
     }
+    if let Some(p) = peticion.pct_compactar {
+        if !(0.5..=0.95).contains(&p) {
+            return Err(error("peticion_invalida", "pct_compactar fuera de rango"));
+        }
+    }
     if let Some(Some(hook)) = &peticion.gancho_pre_compact {
         if hook.comando.trim().is_empty() {
             return Err(error("peticion_invalida", "gancho_pre_compact vacío"));
@@ -138,6 +145,15 @@ pub(crate) async fn guardar_config(
             .config_guardar("contexto_max_ventana", &v.to_string())
             .map_err(|e| error("sesion", e.to_string()))?;
     }
+    if let Some(p) = peticion.pct_compactar {
+        comun
+            .persistencia
+            .config_guardar(
+                crate::servicio::sesion_config::CLAVE_PCT_COMPACTAR,
+                &p.to_string(),
+            )
+            .map_err(|e| error("sesion", e.to_string()))?;
+    }
     if let Some(hook) = &peticion.gancho_pre_compact {
         match hook {
             Some(hook) => {
@@ -163,6 +179,7 @@ pub(crate) async fn guardar_config(
         modo,
         razonamiento,
         max_ventana: _,
+        pct_compactar: _,
         gancho_pre_compact: _,
     } = &peticion;
     if let Some(p) = provider {
@@ -215,6 +232,8 @@ fn config_efectiva(comun: &SesionComun) -> Result<Value, ApiError> {
         "modo": cfg.modo,
         "razonamiento": cfg.nivel_razonamiento,
         "max_ventana": max_ventana,
+        /* f32 → JSON arrastra ruido binario (0.8 → 0.8000000119…). */
+        "pct_compactar": (f64::from(cfg.contexto.pct_compactar) * 100.0).round() / 100.0,
         "gancho_pre_compact": comun
             .persistencia
             .config_leer("gancho_pre_compact")

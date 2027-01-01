@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import type { NivelRazonamiento, ProveedorModelo } from "../api/tipos";
 import { acciones, estado } from "../estado/tienda";
 import { Boton } from "./Boton";
+import { PanelFlotante } from "./PanelFlotante";
 
 const NIVELES: Array<{ nivel: NivelRazonamiento | null; etiqueta: string }> = [
   { nivel: null, etiqueta: "auto" },
@@ -26,7 +27,7 @@ function etiquetaClaves(claves: number): string {
 
 export function SelectorModelo() {
   return (
-    <div class="selector-modelo" role="dialog" aria-label="Modelo y razonamiento">
+    <PanelFlotante clase="selector-modelo" etiqueta="Modelo y razonamiento">
       <span class="selector-titulo">modelo</span>
       <For
         each={estado.proveedores}
@@ -83,6 +84,6 @@ export function SelectorModelo() {
         </For>
       </div>
       <p class="selector-pie">El modelo se aplica al instante · Esc cierra</p>
-    </div>
+    </PanelFlotante>
   );
 }

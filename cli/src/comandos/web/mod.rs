@@ -201,6 +201,11 @@ fn rutas_datos() -> Router<Arc<AppState>> {
             "/api/v1/session/{id}/compactar",
             post(super::web_datos::compactar_web),
         )
+        /* [V99] Desglose de contexto para el panel `/context`. */
+        .route(
+            "/api/v1/session/{id}/contexto",
+            get(super::web_datos::leer_contexto),
+        )
         .route(
             "/api/v1/session/{id}/workspace",
             get(super::web_datos::leer_workspace).post(super::web_datos::cambiar_workspace_ep),

@@ -264,6 +264,22 @@ export interface PlanVista {
   resumen: string;
 }
 
+/** [V99] Desglose de la ventana de contexto (`/context` y chip `ctx N%`). */
+export interface ContextoVista {
+  max_ventana: number;
+  reserva_salida: number;
+  system_instrucciones: number;
+  definiciones_tools: number;
+  mensajes: number;
+  resultados_tools: number;
+  total_entrada: number;
+  ocupacion_pct: number;
+  /** Umbral efectivo de auto-compactación en % (null si solo hay evento live). */
+  umbral_pct: number | null;
+  /** Fracción configurada 0..1 (null si solo hay evento live). */
+  pct_compactar: number | null;
+}
+
 /** Edición manual del contenido propuesto de un cambio. */
 export interface EdicionPlan {
   ruta: string;

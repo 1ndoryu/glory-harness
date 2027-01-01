@@ -5,6 +5,7 @@ use axum::{body::Body, http::{header, Method, Request, StatusCode}};
 use tower::ServiceExt;
 
 mod consola;
+mod contexto;
 mod meta;
 mod plan;
 mod sesiones;

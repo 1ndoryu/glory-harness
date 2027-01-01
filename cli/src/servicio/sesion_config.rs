@@ -9,6 +9,8 @@ use crate::{OpcionesRun, PersistenciaSqlite, VENTANA_MINIMA};
 use super::sesion::{Error, OpcionesSesion};
 
 const CLAVE_GANCHO_PRE_COMPACT: &str = "gancho_pre_compact";
+/// [V99] Clave persistida del umbral de auto-compactación (fracción 0.5..=0.95).
+pub(crate) const CLAVE_PCT_COMPACTAR: &str = "contexto_pct_compactar";
 const VENTANA_DEFAULT: u32 = 150_000;
 
 pub(super) fn resolver_opciones(
@@ -47,6 +49,7 @@ pub(super) fn resolver_opciones(
         modo,
         razonamiento,
         max_ventana: leer_max_ventana(persistencia)?,
+        pct_compactar: leer_pct_compactar(persistencia)?,
         gancho_pre_compact: leer_gancho_pre_compact(persistencia)
             .map_err(Error::Persistencia)?,
         notificar: false,
@@ -65,6 +68,25 @@ pub(super) fn leer_max_ventana(persistencia: &PersistenciaSqlite) -> Result<Opti
         },
         None => Ok(Some(VENTANA_DEFAULT)),
     }
+}
+
+/// [V99] Fracción de la ventana efectiva a la que se dispara la
+/// auto-compactación (0.5..=0.95). Ausente o fuera de rango → `None` (el core
+/// usa su default 0.80).
+pub(super) fn leer_pct_compactar(
+    persistencia: &PersistenciaSqlite,
+) -> Result<Option<f32>, Error> {
+    let Some(txt) = persistencia
+        .config_leer(CLAVE_PCT_COMPACTAR)
+        .map_err(|e| Error::Persistencia(e.to_string()))?
+    else {
+        return Ok(None);
+    };
+    Ok(txt
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|v| (0.5..=0.95).contains(v)))
 }
 
 pub fn leer_gancho_pre_compact(

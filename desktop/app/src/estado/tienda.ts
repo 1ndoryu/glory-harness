@@ -1,5 +1,3 @@
-import { createStore } from "solid-js/store";
-import { crearTransporte } from "../api/transporte";
 import type {
   AccionPlan,
   DecisionAprobacion,
@@ -11,7 +9,7 @@ import type {
   ZonaMovil,
   ZonaPanel,
 } from "../api/tipos";
-import { estadoInicial, metaInicial, usoInicial, type EstadoApp } from "./estado";
+import { metaInicial, usoInicial } from "./estado";
 import {
   guardarPreferencias,
   idsEnOrdenManual,
@@ -20,37 +18,16 @@ import {
   type OrdenSesiones,
   type PreferenciasOrden,
 } from "./ordenSesiones";
-import { aplicarEvento, type ContextoEventos } from "./eventos";
+import { accionesCola, siguienteDeCola } from "./cola";
+import { accionesContexto } from "./contexto";
+import { aplicarEvento } from "./eventos";
+import { conAviso, contexto, estado, setEstado, transporte } from "./nucleo";
 import { aplicarTema, guardarTema, siguienteTema, type TemaApp } from "./tema";
 
-const transporte = crearTransporte();
-const [estado, setEstado] = createStore<EstadoApp>(estadoInicial());
 export { estado };
 
 const ORDEN_MODOS: ModoAgente[] = ["plan", "predeterminado", "autonomo"];
-let secuencia = 0;
 let desuscribir: (() => void) | null = null;
-
-const siguienteId = (prefijo: string): string => {
-  secuencia += 1;
-  return `${prefijo}-${secuencia}`;
-};
-
-const contexto: ContextoEventos = { estado, setEstado, siguienteId };
-
-function setError(error: unknown): void {
-  const texto = error instanceof Error ? error.message : String(error);
-  setEstado("aviso", { tipo: "error", texto });
-}
-
-async function conAviso<T>(tarea: () => Promise<T>): Promise<T | undefined> {
-  try {
-    return await tarea();
-  } catch (error) {
-    setError(error);
-    return undefined;
-  }
-}
 
 function desuscribirActual(): void {
   if (desuscribir !== null) desuscribir();
@@ -65,6 +42,9 @@ function limpiarTurno(): void {
   setEstado("plan", null);
   setEstado("archivosTramo", []);
   setEstado("borradorComposer", null);
+  setEstado("cola", []);
+  setEstado("contexto", null);
+  setEstado("contextoAbierto", false);
   setEstado("tareas", []);
   setEstado("consola", []);
   setEstado("archivo", null);
@@ -105,6 +85,8 @@ async function activarSesion(sesionId: string): Promise<void> {
     /* [V98] Al cerrar un turno en modo plan se refresca la propuesta
      * (GET /plan): el evento solo trae el conteo y el resumen. */
     if (evento.tipo === "done" && estado.modo === "plan") void refrescarPlan();
+    /* [V99] Cola: al cerrar el turno (o fallar) se envía el siguiente. */
+    if (evento.tipo === "done" || evento.tipo === "error") siguienteDeCola();
   });
   void cargarProveedores(abierta.sesion.id);
 }
@@ -158,38 +140,6 @@ async function nuevaSesion(): Promise<void> {
     setEstado("sesiones", sesiones);
     await activarSesion(sesion.id);
   });
-}
-
-async function enviar(texto: string): Promise<void> {
-  const limpio = texto.trim();
-  const sesionId = estado.sesionActivaId;
-  if (limpio.length === 0 || sesionId === null || estado.turnoActivo) return;
-  const id = siguienteId("u");
-  const mensaje = { id, rol: "usuario" as const, texto: limpio, razonamiento: "", enCurso: false };
-  setEstado("mensajes", (lista) => [...lista, mensaje]);
-  setEstado("turnoActivo", true);
-  setEstado("aviso", null);
-  setEstado("aprobacion", null);
-  setEstado("plan", null);
-  try {
-    const turnoId = await transporte.enviarTurno(sesionId, limpio, { modo: estado.modo });
-    setEstado("turnoId", turnoId);
-  } catch (error) {
-    setEstado("turnoActivo", false);
-    setError(error);
-  }
-}
-
-async function cancelar(): Promise<void> {
-  const sesionId = estado.sesionActivaId;
-  const turnoId = estado.turnoId;
-  if (sesionId === null || turnoId === null) {
-    setEstado("turnoActivo", false);
-    return;
-  }
-  await conAviso(() => transporte.cancelarTurno(sesionId, turnoId));
-  setEstado("turnoActivo", false);
-  setEstado("turnoId", null);
 }
 
 async function responder(decision: DecisionAprobacion, nota?: string): Promise<void> {
@@ -307,6 +257,7 @@ async function compactar(): Promise<void> {
   if (sesionId === null || estado.turnoActivo) return;
   const resumen = await conAviso(() => transporte.compactar(sesionId));
   if (resumen !== undefined) setEstado("aviso", { tipo: "info", texto: resumen });
+  if (estado.contextoAbierto) await accionesContexto.refrescarContexto();
 }
 
 async function buscarArchivos(consulta: string): Promise<EntradaBusqueda[]> {
@@ -446,8 +397,8 @@ export const acciones = {
   seleccionarProyecto,
   seleccionarSesion,
   nuevaSesion,
-  enviar,
-  cancelar,
+  ...accionesCola,
+  ...accionesContexto,
   responder,
   accionPlan,
   editarCambioPlan,

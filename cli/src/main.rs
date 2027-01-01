@@ -88,6 +88,7 @@ fn opciones_run(args: &[String]) -> run::OpcionesRun {
         /* [039A-3 P6-backend] El CLI no inyecta ventana: None → default
          * del core (128k, intacto). Solo el desktop inyecta (150k). */
         max_ventana: None,
+        pct_compactar: None,
         gancho_pre_compact: extraer_opcion(args, &["--gancho-pre-compact"])
             .map(|comando| glory_harness_core::hooks::ComandoGancho {
                 comando,
@@ -273,6 +274,7 @@ fn cmd_session(args: &[String]) -> ExitCode {
         modo: extraer_opcion(args, &["--modo"]),
         razonamiento: extraer_opcion(args, &["--razonamiento", "--reasoning"]),
         max_ventana: None,
+        pct_compactar: None,
         gancho_pre_compact: None,
         /* [069A-3] `session resume` reabre el REPL: admite el mismo flag. */
         notificar: args.iter().any(|a| a == "--notificar"),

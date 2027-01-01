@@ -33,6 +33,8 @@ export interface PieComposerProps {
 
 /** Pie del composer: modo, modelo/razonamiento, contexto, compactar y envío. */
 export function PieComposer(props: PieComposerProps) {
+  const etiquetaEnviar = () =>
+    estado.tema === "opencode" ? <IconoTrazo nombre="enviar" tamano={16} /> : "Enviar";
   return (
     <div class="composer-pie">
       <div class="composer-barra">
@@ -47,7 +49,14 @@ export function PieComposer(props: PieComposerProps) {
         >
           {etiquetaModelo()} · rz {etiquetaRazonamiento()}
         </Boton>
-        <span class="texto-tenue">{etiquetaCtx()}</span>
+        <Boton
+          variante="chip"
+          activo={estado.contextoAbierto}
+          titulo="Ocupación del contexto: ver desglose (/context)"
+          onClick={() => void acciones.alternarContexto()}
+        >
+          {etiquetaCtx()}
+        </Boton>
         <Boton
           variante="chip"
           deshabilitado={estado.turnoActivo || estado.sesionActivaId === null}
@@ -63,9 +72,14 @@ export function PieComposer(props: PieComposerProps) {
             Detener
           </Boton>
         </Show>
-        <Boton variante="primario" titulo="Enviar" deshabilitado={!props.puedeEnviar} onClick={props.onEnviar}>
-          <Show when={estado.tema === "opencode"} fallback={"Enviar"}>
-            <IconoTrazo nombre="enviar" tamano={16} />
+        <Boton
+          variante="primario"
+          titulo={estado.turnoActivo ? "Encolar: se envía al terminar el turno actual" : "Enviar"}
+          deshabilitado={!props.puedeEnviar}
+          onClick={props.onEnviar}
+        >
+          <Show when={estado.turnoActivo} fallback={etiquetaEnviar()}>
+            Encolar
           </Show>
         </Boton>
       </div>

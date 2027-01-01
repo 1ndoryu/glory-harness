@@ -7,6 +7,7 @@
 mod areas;
 mod compactar;
 mod configuracion;
+mod contexto;
 mod conversaciones;
 mod files;
 mod git;
@@ -21,6 +22,7 @@ pub(crate) use areas::{
     renombrar_workspace,
 };
 pub(crate) use compactar::compactar_web;
+pub(crate) use contexto::leer_contexto;
 pub(crate) use configuracion::{guardar_config, leer_config, leer_proveedores};
 pub(crate) use conversaciones::{
     cargar_conversacion, conv_propia, crear_consola, crear_conversacion, eliminar_conversacion,

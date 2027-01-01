@@ -67,7 +67,14 @@ export function Cabecera() {
           {(rama) => <span class="chip" title="Rama del proyecto">{rama()}</span>}
         </Show>
         <span class="chip" title="Modelo activo">{etiquetaModelo()}</span>
-        <span class="chip" title="Ocupación del contexto">{etiquetaOcupacion()}</span>
+        <Boton
+          variante="chip"
+          activo={estado.contextoAbierto}
+          titulo="Ocupación del contexto: ver desglose (/context)"
+          onClick={() => void acciones.alternarContexto()}
+        >
+          {etiquetaOcupacion()}
+        </Boton>
         <Boton variante="chip" activo={estado.panelAbierto} titulo="Abrir o cerrar el panel" onClick={() => acciones.alternarPanel()}>
           panel
         </Boton>
