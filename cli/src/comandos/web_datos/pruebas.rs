@@ -244,7 +244,7 @@ async fn providers_sin_credenciales() {
         .collect();
     assert_eq!(
         nombres,
-        vec!["cerebras", "groq", "deepseek", "commandcode", "opencode-go"]
+        vec!["cerebras", "groq", "deepseek", "commandcode", "opencode-go", "vllm-sr"]
     );
     assert!(body.to_string().find("sk-").is_none());
     let opencode = body["proveedores"]

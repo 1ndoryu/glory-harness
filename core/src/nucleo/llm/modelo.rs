@@ -76,6 +76,16 @@ const PROVIDERS: &[(&str, &str, &[&str])] = &[
             "Qwen/Qwen3-8B",
         ],
     ),
+    /* [01-01-2027] vLLM-SR (app.vllm-sr.ai): API gratuita pedida por la usuaria.
+     * Gateway OpenAI-compatible; GET /v1/models respondió 200 el 2027-01-01 con
+     * `vllm-sr/mobius-1`, `vllm-sr/mobius-1-flash` y alias `d3-*`/`vela3-*`/`auto`.
+     * Auth: Bearer con VLLM_SR_API_KEY (cuota gratuita ~756K tok de entrada/día).
+     * Chat real pendiente de clave válida: la guardada daba 401 invalid_api_key. */
+    (
+        "vllm-sr",
+        "https://app.vllm-sr.ai/v1/chat/completions",
+        &["vllm-sr/mobius-1", "vllm-sr/mobius-1-flash"],
+    ),
 ];
 
 /// Catálogo público de proveedores (039A-1 F4): id + modelos del allowlist,
@@ -333,6 +343,9 @@ pub struct LlavesProveedor {
     /// [24-12-2026] Sybil Hub (api.hub.sybil.com), gratis hasta 2026-01-01.
     /// Env: SYBIL_API_KEY.
     pub sybil: Vec<String>,
+    /// [01-01-2027] vLLM-SR (app.vllm-sr.ai), API gratuita con cuota diaria.
+    /// Env: VLLM_SR_API_KEY.
+    pub vllm_sr: Vec<String>,
 }
 
 impl LlavesProveedor {
@@ -356,6 +369,7 @@ impl LlavesProveedor {
             commandcode: env_list(&["COMMAND_CODE_API_KEY"]),
             opencode_go: env_list(&["OPENCODE_GO_API_KEY"]),
             sybil: env_list(&["SYBIL_API_KEY"]),
+            vllm_sr: env_list(&["VLLM_SR_API_KEY"]),
         }
     }
 }

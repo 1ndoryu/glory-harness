@@ -373,6 +373,7 @@ fn doctor() {
         ("commandcode", llaves.commandcode.len()),
         ("opencode-go", llaves.opencode_go.len()),
         ("sybil", llaves.sybil.len()),
+        ("vllm-sr", llaves.vllm_sr.len()),
     ]
     .into_iter()
     .map(|(nombre, n)| format!("  {nombre}: {} clave(s)", n))
@@ -383,7 +384,8 @@ fn doctor() {
         + llaves.deepseek.len()
         + llaves.commandcode.len()
         + llaves.opencode_go.len()
-        + llaves.sybil.len();
+        + llaves.sybil.len()
+        + llaves.vllm_sr.len();
     println!("glory-harness doctor");
     println!("  contrato core: {}", glory_harness_core::CONTRATO_VERSION);
     println!("  proveedores LLM (claves en env):\n{con_key}");

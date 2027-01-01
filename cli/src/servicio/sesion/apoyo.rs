@@ -48,6 +48,10 @@ pub(super) fn conteos(llaves: &LlavesProveedor) -> Vec<ProveedorConteo> {
             nombre: "opencode-go".into(),
             claves: llaves.opencode_go.len(),
         },
+        ProveedorConteo {
+            nombre: "vllm-sr".into(),
+            claves: llaves.vllm_sr.len(),
+        },
     ]
 }
 

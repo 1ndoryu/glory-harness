@@ -376,6 +376,7 @@ impl LlmProviderService {
             "commandcode" => &self.llaves.commandcode,
             "opencode-go" => &self.llaves.opencode_go,
             "sybil" => &self.llaves.sybil,
+            "vllm-sr" => &self.llaves.vllm_sr,
             _ => &[],
         }
     }

@@ -52,7 +52,7 @@ fn catalogo_proveedores_expone_allowlist_sin_duplicar_tabla() {
     let catalogo = catalogo_proveedores();
     assert!(!catalogo.is_empty(), "el catálogo no está vacío");
     let ids: Vec<&str> = catalogo.iter().map(|(id, _)| *id).collect();
-    for esperado in ["groq", "deepseek", "commandcode", "cerebras", "opencode-go", "sybil"] {
+    for esperado in ["groq", "deepseek", "commandcode", "cerebras", "opencode-go", "sybil", "vllm-sr"] {
         assert!(ids.contains(&esperado), "falta proveedor {esperado}");
     }
     assert!(!ids.contains(&"glory"), "gloryapi no es proveedor de glory-harness");
@@ -249,6 +249,47 @@ fn hy4_flash_es_candidato_valido_de_opencode_go() {
 
 /* [20-09-2026] Dialecto Responses (muse-spark en OpenCode Go): otro
  * endpoint que el chat; el resto de modelos Go sigue en chat. */
+#[test]
+fn vllm_sr_resuelve_sus_modelos_y_usa_chat_completions() {
+    use crate::llm::modelo::url_solicitud;
+    // [01-01-2027] Proveedor vLLM-SR: allowlist con prefijo real y URL del gateway.
+    for modelo in ["vllm-sr/mobius-1", "vllm-sr/mobius-1-flash"] {
+        let candidatos = resolver_candidatos("vllm-sr", modelo);
+        assert_eq!(candidatos[0], ("vllm-sr", modelo));
+        assert_eq!(
+            url_solicitud("vllm-sr", modelo),
+            "https://app.vllm-sr.ai/v1/chat/completions"
+        );
+    }
+    // Modelo fuera del allowlist: cae a la cadena de respaldo como cualquier otro.
+    assert_eq!(
+        resolver_candidatos("vllm-sr", "modelo-ajeno")[0],
+        ("opencode-go", "hy4-flash")
+    );
+}
+
+#[test]
+fn vllm_sr_no_manda_reasoning_effort_ni_reasoning_content() {
+    use crate::llm::red::construir_cuerpo_stream;
+    let mut mensaje = AiMessage::texto("assistant", "hola");
+    mensaje.reasoning_content = Some("pensamiento".into());
+    let opciones = AiChatOptions {
+        temperature: 0.2,
+        reasoning_effort: Some("none".into()),
+        sesion_externa: None,
+    };
+    let body = construir_cuerpo_stream(
+        "vllm-sr",
+        "vllm-sr/mobius-1-flash",
+        &[mensaje],
+        &opciones,
+        &[],
+    );
+    assert!(body.get("reasoning_effort").is_none(), "vllm-sr no declara effort");
+    assert!(body["messages"][0].get("reasoning_content").is_none());
+    assert!(body.get("max_tokens").is_none(), "sin max_tokens");
+}
+
 #[test]
 fn dialecto_responses_solo_muse_spark_de_opencode_go() {
     use crate::llm::modelo::{es_dialecto_responses, url_solicitud};

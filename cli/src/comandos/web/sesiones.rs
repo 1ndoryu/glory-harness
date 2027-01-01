@@ -136,6 +136,7 @@ pub(crate) async fn sesion_actual(
         { "nombre": "deepseek", "claves": llaves.deepseek.len() },
         { "nombre": "commandcode", "claves": llaves.commandcode.len() },
         { "nombre": "opencode-go", "claves": llaves.opencode_go.len() },
+        { "nombre": "vllm-sr", "claves": llaves.vllm_sr.len() },
     ]);
     let actual = *sesion.conversacion_id.lock().await;
     let conversacion = match actual {

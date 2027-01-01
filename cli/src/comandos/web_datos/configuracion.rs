@@ -17,7 +17,7 @@ use crate::servicio::SesionComun;
 use crate::VENTANA_MINIMA;
 
 /// Catálogo real de proveedores (los que `LlavesProveedor` conoce).
-const PROVEEDORES: [&str; 5] = ["cerebras", "groq", "deepseek", "commandcode", "opencode-go"];
+const PROVEEDORES: [&str; 6] = ["cerebras", "groq", "deepseek", "commandcode", "opencode-go", "vllm-sr"];
 /// Modos de turno (`OpcionesRun::modo`).
 const MODOS: [&str; 4] = ["predeterminado", "meta", "autonomo", "plan"];
 /// Niveles de razonamiento (`TurnoConfig::nivel_razonamiento`); `none` lo borra.
@@ -54,6 +54,7 @@ pub(crate) async fn leer_proveedores(
         ("deepseek", llaves.deepseek.len()),
         ("commandcode", llaves.commandcode.len()),
         ("opencode-go", llaves.opencode_go.len()),
+        ("vllm-sr", llaves.vllm_sr.len()),
     ];
     let catalogo: std::collections::HashMap<&str, Vec<&str>> =
         catalogo_proveedores().into_iter().collect();
