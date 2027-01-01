@@ -7,4 +7,4 @@
 
 pub use super::contexto::AgentToolContext;
 pub use super::registro::{AgentTool, AgentToolRegistry};
-pub use super::resultado::AgentToolResult;
+pub use super::resultado::{recortar_salida, AgentToolResult};

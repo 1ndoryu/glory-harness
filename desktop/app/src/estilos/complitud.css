@@ -1,0 +1,255 @@
+/* [V97] Complitud C1 (24CA-1): Markdown rico y tarjeta de tool con
+ * argumentos, salida y diff. Usa solo tokens de tema (AA en los 4 temas). */
+
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espacio-xs);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.md-parrafo,
+.md-cita {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-titulo {
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.md-titulo[data-nivel="1"] {
+  font-size: var(--texto-xl);
+}
+
+.md-titulo[data-nivel="2"] {
+  font-size: var(--texto-lg);
+}
+
+.md-titulo[data-nivel="3"],
+.md-titulo[data-nivel="4"],
+.md-titulo[data-nivel="5"],
+.md-titulo[data-nivel="6"] {
+  font-size: var(--texto-md);
+}
+
+.md-lista {
+  margin: 0;
+  padding-left: var(--espacio-xl);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.md-cita {
+  margin: 0;
+  padding-left: var(--espacio-md);
+  border-left: 2px solid var(--color-borde-suave);
+  color: var(--color-texto-suave);
+}
+
+.md-separador {
+  width: 100%;
+  margin: var(--espacio-xs) 0;
+  border: 0;
+  border-top: 1px solid var(--color-borde-suave);
+}
+
+.md-codigo-linea {
+  padding: 1px 4px;
+  border-radius: var(--radio-sm);
+  background: var(--color-codigo);
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+}
+
+.md-enlace {
+  color: var(--color-acento-texto);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.md-codigo {
+  border: 1px solid var(--color-borde-suave);
+  border-radius: var(--radio-md);
+  overflow: hidden;
+  background: var(--color-codigo);
+}
+
+.md-codigo-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espacio-sm);
+  padding: 2px var(--espacio-sm);
+  border-bottom: 1px solid var(--color-borde-suave);
+}
+
+.md-lenguaje {
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  text-transform: lowercase;
+  color: var(--color-texto-tenue);
+}
+
+.md-codigo-cuerpo {
+  margin: 0;
+  padding: var(--espacio-sm);
+  overflow-x: auto;
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  line-height: 1.5;
+  white-space: pre;
+}
+
+.tok-kw {
+  color: var(--color-acento-texto);
+  font-weight: 600;
+}
+
+.tok-cadena {
+  color: var(--color-ok);
+}
+
+.tok-comentario {
+  color: var(--color-texto-tenue);
+  font-style: italic;
+}
+
+.tok-numero {
+  color: var(--color-aviso);
+}
+
+.md-tabla-envoltura {
+  overflow-x: auto;
+}
+
+.md-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--texto-sm);
+}
+
+.md-tabla th,
+.md-tabla td {
+  padding: 4px var(--espacio-sm);
+  border: 1px solid var(--color-borde-suave);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.md-tabla th {
+  background: var(--color-superficie-activa);
+  font-weight: 600;
+}
+
+.md-tabla th[data-alineacion="centro"],
+.md-tabla td[data-alineacion="centro"] {
+  text-align: center;
+}
+
+.md-tabla th[data-alineacion="der"],
+.md-tabla td[data-alineacion="der"] {
+  text-align: right;
+}
+
+.mensaje-pie {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+/* Botón de copiar (mensaje, código, salida y diff) */
+
+.copiar {
+  padding: 1px 6px;
+  border: 1px solid var(--color-borde-suave);
+  border-radius: var(--radio-sm);
+  background: transparent;
+  color: var(--color-texto-tenue);
+  font-family: var(--fuente-mono);
+  font-size: var(--texto-xs);
+  cursor: pointer;
+}
+
+.copiar:hover {
+  background: var(--color-superficie-activa);
+  color: var(--color-texto);
+}
+
+.copiar:focus-visible {
+  outline: 2px solid var(--color-acento);
+  outline-offset: 1px;
+}
+
+.copiar[data-copiado="si"] {
+  border-color: var(--color-ok);
+  color: var(--color-ok);
+}
+
+.copiar-mini {
+  padding: 0 4px;
+}
+
+/* Textarea oculto del respaldo de copiado (sin permiso de clipboard). */
+.copiar-trampa {
+  position: fixed;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Tarjeta de tool: secciones desplegables de argumentos, salida y diff */
+
+.tarjeta-detalle > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--espacio-sm);
+}
+
+.tarjeta-detalle > summary::before {
+  content: "▸";
+  color: var(--color-texto-tenue);
+}
+
+.tarjeta-detalle[open] > summary::before {
+  content: "▾";
+}
+
+.tarjeta-detalle > summary .copiar {
+  margin-left: auto;
+}
+
+.tarjeta-diff-resumen {
+  font-family: var(--fuente-mono);
+  color: var(--color-texto-tenue);
+}
+
+.tarjeta-salida-cuerpo {
+  max-height: 240px;
+  overflow: auto;
+}
+
+.diff-linea {
+  display: inline;
+}
+
+.diff-add {
+  color: var(--color-ok);
+}
+
+.diff-del {
+  color: var(--color-peligro);
+}
+
+.diff-meta {
+  color: var(--color-texto-tenue);
+}
+
+.diff-contexto {
+  color: var(--color-texto-suave);
+}

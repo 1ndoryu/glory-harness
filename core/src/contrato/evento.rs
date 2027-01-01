@@ -77,6 +77,11 @@ pub enum AgenteEvento {
         /// los eventos `consola_*`. `None` en el resto de tools. Aditivo.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         consola_id: Option<String>,
+        /// [V97] Salida recortada de la tool (`recortar_salida`, tope
+        /// `SALIDA_MAX`) para la tarjeta de la app (argumentos, salida y
+        /// diff). `None` si está vacía. Aditivo.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        salida: Option<String>,
     },
     /// La tool requiere aprobación del usuario (política de permisos: modo
     /// predeterminado / override `ask`).
@@ -418,9 +423,11 @@ mod tests {
             resumen: "comando [bajo] cargo test".into(),
             diff: None,
             consola_id: Some("e-1".into()),
+            salida: Some("ok: 12 tests".into()),
         };
         let json = serde_json::to_value(&resultado).expect("serializa");
         assert_eq!(json["consola_id"], "e-1");
+        assert_eq!(json["salida"], "ok: 12 tests");
         // Sin consola el campo se omite (contrato previo intacto).
         let sin_consola = AgenteEvento::ToolResult {
             tool: "todo".into(),
@@ -428,9 +435,12 @@ mod tests {
             resumen: "x".into(),
             diff: None,
             consola_id: None,
+            salida: None,
         };
         let json = serde_json::to_value(&sin_consola).expect("serializa");
         assert!(json.get("consola_id").is_none());
+        // Sin salida el campo también se omite (contrato previo intacto).
+        assert!(json.get("salida").is_none());
 
         let vuelta: AgenteEvento = serde_json::from_value(json).expect("deserializa");
         assert!(matches!(vuelta, AgenteEvento::ToolResult { .. }));

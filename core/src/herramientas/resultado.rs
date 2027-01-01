@@ -1,6 +1,29 @@
 //! [139A-8 F4/S1] Resultado de ejecutar una tool (extraído de `tool.rs` sin
 //! cambios de semántica): texto legible para el LLM + estado.
 
+/// [V97] Tope de la salida visible de una tool en el evento `ToolResult` y
+/// en la tabla `acciones` (tarjeta de la app). Lo que exceda se recorta
+/// conservando cabeza y cola: el front muestra lo esencial sin inflar SSE/BD.
+pub const SALIDA_MAX: usize = 4_000;
+
+/// [V97] Salida recortada para la tarjeta de tool (`None` si está vacía).
+/// Con más de `SALIDA_MAX` chars conserva la mitad inicial y la final.
+#[must_use]
+pub fn recortar_salida(contenido: &str) -> Option<String> {
+    let texto = contenido.trim_end();
+    if texto.trim().is_empty() {
+        return None;
+    }
+    let total = texto.chars().count();
+    if total <= SALIDA_MAX {
+        return Some(texto.to_string());
+    }
+    let mitad = SALIDA_MAX / 2;
+    let cabeza: String = texto.chars().take(mitad).collect();
+    let cola: String = texto.chars().skip(total - mitad).collect();
+    Some(format!("{cabeza}\n… ({total} chars, recortado) …\n{cola}"))
+}
+
 /// Resultado de ejecutar una tool: texto legible para el LLM + estado.
 #[derive(Debug, Clone)]
 pub struct AgentToolResult {
@@ -78,5 +101,41 @@ impl AgentToolResult {
             evento_extra: Some(evento_extra),
             consola_id: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn salida_vacia_o_blanca_no_se_expone() {
+        assert!(recortar_salida("").is_none());
+        assert!(recortar_salida("  \n\t ").is_none());
+    }
+
+    #[test]
+    fn salida_corta_se_conserva_sin_marca() {
+        let texto = "ok: 12 tests\n";
+        assert_eq!(recortar_salida(texto).as_deref(), Some("ok: 12 tests"));
+    }
+
+    #[test]
+    fn salida_larga_conserva_cabeza_y_cola() {
+        let mut texto = String::from("INICIO ");
+        texto.push_str(&"x".repeat(SALIDA_MAX * 2));
+        texto.push_str(" FINAL");
+        let recortada = recortar_salida(&texto).expect("recortada");
+        assert!(recortada.starts_with("INICIO "), "conserva la cabeza");
+        assert!(recortada.ends_with(" FINAL"), "conserva la cola");
+        assert!(recortada.contains("recortado"), "marca el corte");
+        assert!(recortada.chars().count() < texto.chars().count());
+    }
+
+    #[test]
+    fn salida_multibyte_no_parte_chars() {
+        let texto = "ñ".repeat(SALIDA_MAX + 10);
+        let recortada = recortar_salida(&texto).expect("recortada");
+        assert!(recortada.starts_with('ñ') && recortada.contains("recortado"));
     }
 }

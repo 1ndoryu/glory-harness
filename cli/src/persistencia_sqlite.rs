@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS acciones (
     resumen TEXT NOT NULL,
     argumentos_json TEXT,
     diff TEXT,
+    salida TEXT,
     creado_en TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS skills (
@@ -211,6 +212,9 @@ const MIGRACIONES: &[&str] = &[
      * insertar; el ORDER BY usa COALESCE al leer. */
     "ALTER TABLE acciones ADD COLUMN diff TEXT",
     "ALTER TABLE acciones ADD COLUMN creado_en TEXT",
+    /* [V97] Salida recortada de la tool para la tarjeta de la app (NULL en
+     * filas previas: la tarjeta muestra solo argumentos y diff). */
+    "ALTER TABLE acciones ADD COLUMN salida TEXT",
     /* [069A-4] Metadatos de memoria (ver tabla `memoria`): columnas nuevas
      * sin DEFAULT salvo `usos` (las filas antiguas leen NULL y se tratan
      * como nuevas al leer). */
@@ -303,6 +307,10 @@ pub struct AccionRecuperada {
     pub resumen: String,
     pub argumentos_json: Option<String>,
     pub diff: Option<String>,
+    /// [V97] Salida recortada de la tool (tarjeta de la app); NULL en filas
+    /// previas a V97.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub salida: Option<String>,
     /// `creado_en` del turno (para intercalar entre los mensajes del turno).
     pub turno_en: String,
     /// [129A-7] Id del turno (para agrupar cambios por turno en el panel

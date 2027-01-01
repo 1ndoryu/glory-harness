@@ -116,6 +116,7 @@ impl AgentRuntime {
                 resumen,
                 diff: None,
                 consola_id: None,
+                salida: None,
             })
             .await;
         self.empujar_mensaje_tool_denegado(estado, call, &mensaje_tool);
@@ -390,6 +391,7 @@ impl AgentRuntime {
                 resumen: resumen.clone(),
                 diff: diff.clone(),
                 consola_id,
+                salida: crate::tool::recortar_salida(&contenido),
             })
             .await;
         /* [109A-5 F2] Plan visible: además del resultado textual, la lista

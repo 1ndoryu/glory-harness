@@ -107,7 +107,8 @@ function mensajesRicos(): MensajeVista[] {
     {
       id: "m-4",
       rol: "agente",
-      texto: "Hecho: el repintado solo ocurre cuando hay cambio. Queda verificar con los tests.",
+      texto:
+        "Hecho: el repintado solo ocurre cuando hay cambio. Queda verificar con los tests.\n\n| Archivo | Cambio |\n|---|---|\n| `worker.rs` | marca `sucio` en tecla, ratón y red |\n| `bucle.rs` | repinta solo si `sucio` |\n\n```rust\nif !self.sucio {\n    return Ok(());\n}\nself.terminal.draw(|f| self.dibujar(f))?;\n```\n\nVer [la guía](https://example.com/glory-harness) para más detalle; y <b>esto no es HTML</b>.\n\n- Tabla con alineación\n- Bloque de código resaltado\n\n> Cita de cierre.",
       razonamiento:
         "Toco worker.rs y bucle.rs: marco sucio en tecla, ratón, redimensionado y red; después corro los tests de la TUI.",
       enCurso: false,
@@ -141,71 +142,29 @@ function mensajesRicos(): MensajeVista[] {
   ];
 }
 
+/** [V97] Fábrica de una tool rica del mock (salida y diff incluidos). */
+function toolRica(
+  id: string,
+  tool: string,
+  estado: ToolVista["estado"],
+  resumen: string,
+  diff: string,
+  salida: string,
+  argumentos: string,
+  turnoEn: string,
+): ToolVista {
+  return { id, tool, estado, resumen, diff, salida, argumentos, turnoEn };
+}
+
 function toolsRicas(): ToolVista[] {
   return [
-    {
-      id: "t-1",
-      tool: "file_read",
-      estado: "ok",
-      resumen: "leído cli/src/ui/tui/bucle.rs (312 líneas)",
-      diff: "",
-      argumentos: '{\n  "ruta": "cli/src/ui/tui/bucle.rs"\n}',
-      turnoEn: hace(21.6),
-    },
-    {
-      id: "t-2",
-      tool: "file_search",
-      estado: "ok",
-      resumen: "3 coincidencias de «repintar»",
-      diff: "",
-      argumentos: '{\n  "patron": "repintar",\n  "ruta": "cli/src/ui/tui"\n}',
-      turnoEn: hace(21.3),
-    },
-    {
-      id: "t-3",
-      tool: "comando",
-      estado: "fallo",
-      resumen: "salida 1 · el test de arranque no encuentra la referencia",
-      diff: "",
-      argumentos: '{\n  "comando": "cargo test -p glory-harness arranque"\n}',
-      turnoEn: hace(20.8),
-    },
-    {
-      id: "t-4",
-      tool: "file_patch",
-      estado: "ok",
-      resumen: "2 archivos, +18 −7",
-      diff: DIFF_PARCHE,
-      argumentos: '{\n  "ruta": "cli/src/ui/tui/worker.rs"\n}',
-      turnoEn: hace(14.6),
-    },
-    {
-      id: "t-5",
-      tool: "file_write",
-      estado: "ok",
-      resumen: "1 archivo, +4 −0",
-      diff: DIFF_ESCRITURA,
-      argumentos: '{\n  "ruta": "cli/src/ui/tui/estado.rs"\n}',
-      turnoEn: hace(14.3),
-    },
-    {
-      id: "t-6",
-      tool: "comando",
-      estado: "ok",
-      resumen: "salida 0 · 76 tests ok",
-      diff: "",
-      argumentos: '{\n  "comando": "cargo test -p glory-harness ui::tui"\n}',
-      turnoEn: hace(13.8),
-    },
-    {
-      id: "t-7",
-      tool: "todo",
-      estado: "ok",
-      resumen: "3 tareas actualizadas",
-      diff: "",
-      argumentos: '{\n  "items": ["medir", "aplicar", "verificar"]\n}',
-      turnoEn: hace(5.5),
-    },
+    toolRica("t-1", "file_read", "ok", "leído cli/src/ui/tui/bucle.rs (312 líneas)", "", "1→//! Bucle de la TUI: entrada, pintado y despacho de eventos.\n2→pub fn ejecutar(&mut self) -> Result<()> { … }", '{\n  "ruta": "cli/src/ui/tui/bucle.rs"\n}', hace(21.6)),
+    toolRica("t-2", "file_search", "ok", "3 coincidencias de «repintar»", "", "cli/src/ui/tui/bucle.rs:118: fn repintar(&mut self) -> Result<()>\ncli/src/ui/tui/bucle.rs:204: self.repintar()?;\ncli/src/ui/tui/worker.rs:77: self.repintar()?;", '{\n  "patron": "repintar",\n  "ruta": "cli/src/ui/tui"\n}', hace(21.3)),
+    toolRica("t-3", "comando", "fallo", "salida 1 · el test de arranque no encuentra la referencia", "", "running 1 test\ntest arranque::referencia ... FAILED\n\nfailures:\n    arranque::referencia\n\ntest result: FAILED. 0 passed; 1 failed", '{\n  "comando": "cargo test -p glory-harness arranque"\n}', hace(20.8)),
+    toolRica("t-4", "file_patch", "ok", "2 archivos, +18 −7", DIFF_PARCHE, "ok: 2 archivos actualizados (+18 −7)", '{\n  "ruta": "cli/src/ui/tui/worker.rs"\n}', hace(14.6)),
+    toolRica("t-5", "file_write", "ok", "1 archivo, +4 −0", DIFF_ESCRITURA, "ok: cli/src/ui/tui/estado.rs escrito (4 líneas nuevas)", '{\n  "ruta": "cli/src/ui/tui/estado.rs"\n}', hace(14.3)),
+    toolRica("t-6", "comando", "ok", "salida 0 · 76 tests ok", "", "running 76 tests\ntest result: ok. 76 passed; 0 failed; 0 ignored", '{\n  "comando": "cargo test -p glory-harness ui::tui"\n}', hace(13.8)),
+    toolRica("t-7", "todo", "ok", "3 tareas actualizadas", "", "ListaTodo: 3 tareas (medir, aplicar, verificar)", '{\n  "items": ["medir", "aplicar", "verificar"]\n}', hace(5.5)),
   ];
 }
 
@@ -236,17 +195,17 @@ function guionNormal(turnoId: string, texto: string): Paso[] {
     [40, { tipo: "razonamiento_delta", texto: "Reviso el workspace y el pedido. " }],
     [120, { tipo: "razonamiento", texto: "Reviso el workspace y el pedido; después edito y verifico." }],
     [200, { tipo: "tool_start", tool: "file_read", argumentos: { ruta: "core/src/nucleo/prompt.rs" } }],
-    [320, { tipo: "tool_result", tool: "file_read", ok: true, resumen: "leído core/src/nucleo/prompt.rs (42 líneas)" }],
+    [320, { tipo: "tool_result", tool: "file_read", ok: true, resumen: "leído core/src/nucleo/prompt.rs (42 líneas)", salida: "1→pub const SYSTEM_PROMPT: &str = …;\n… 42 líneas" }],
     [420, { tipo: "token", texto: "Listo: " }],
     [470, { tipo: "token", texto: `anotado «${texto.slice(0, 48)}». ` }],
     [540, { tipo: "tool_start", tool: "file_patch", argumentos: { ruta: "core/src/nucleo/prompt.rs" } }],
-    [680, { tipo: "tool_result", tool: "file_patch", ok: true, resumen: "1 archivo, +2 −1", diff: DIFF_EJEMPLO }],
+    [680, { tipo: "tool_result", tool: "file_patch", ok: true, resumen: "1 archivo, +2 −1", diff: DIFF_EJEMPLO, salida: "ok: core/src/nucleo/prompt.rs actualizado (+2 −1)" }],
     [720, { tipo: "tool_start", tool: "comando", argumentos: { comando: "cargo test -p glory-harness-core prompt" } }],
     [760, { tipo: "consola_inicio", id_ejecucion: "e-mock", comando: "cargo test -p glory-harness-core prompt", conversacion_id: "mock" }],
     [800, { tipo: "consola_chunk", id_ejecucion: "e-mock", flujo: "stdout", linea: "running 12 tests" }],
     [840, { tipo: "consola_chunk", id_ejecucion: "e-mock", flujo: "stdout", linea: "test result: ok. 12 passed; 0 failed" }],
     [880, { tipo: "consola_fin", id_ejecucion: "e-mock", codigo: 0, truncada: false, duracion_ms: 140 }],
-    [900, { tipo: "tool_result", tool: "comando", ok: true, resumen: "salida 0 · 12 tests ok" }],
+    [900, { tipo: "tool_result", tool: "comando", ok: true, resumen: "salida 0 · 12 tests ok", salida: "running 12 tests\ntest result: ok. 12 passed; 0 failed" }],
     [940, { tipo: "usage", tokens_prompt: 1840, tokens_complecion: 96, ocupacion_pct: 18.4, provider: "opencode-go", modelo: "hy4-flash" }],
     [950, { tipo: "usage_cache", tokens_cache: 1536 }],
     [1000, { tipo: "token", texto: "Verificado con los tests del módulo." }],
@@ -261,7 +220,7 @@ function guionConError(turnoId: string): Paso[] {
     [220, { tipo: "consola_inicio", id_ejecucion: "e-err", comando: "cargo test --workspace", conversacion_id: "mock" }],
     [260, { tipo: "consola_chunk", id_ejecucion: "e-err", flujo: "stderr", linea: "error[E0425]: cannot find value `estado` in this scope" }],
     [300, { tipo: "consola_fin", id_ejecucion: "e-err", codigo: 101, truncada: false, duracion_ms: 90 }],
-    [340, { tipo: "tool_result", tool: "comando", ok: false, resumen: "salida 101 · error de compilación" }],
+    [340, { tipo: "tool_result", tool: "comando", ok: false, resumen: "salida 101 · error de compilación", salida: "error[E0425]: cannot find value `estado` in this scope\n--> cli/src/ui/tui/worker.rs:77:9" }],
     [420, { tipo: "error", mensaje: "el turno falló: error de compilación (simulado por el fixture)", retryable: true }],
     [480, { tipo: "done", turno_id: turnoId }],
   ];
@@ -279,7 +238,7 @@ function guionConAprobacion(aprobacionId: string): Paso[] {
 function cierreAprobado(turnoId: string): Paso[] {
   return [
     [80, { tipo: "tool_start", tool: "comando", argumentos: { comando: "rm -rf build" } }],
-    [200, { tipo: "tool_result", tool: "comando", ok: true, resumen: "salida 0, sin salida" }],
+    [200, { tipo: "tool_result", tool: "comando", ok: true, resumen: "salida 0, sin salida", salida: "" }],
     [300, { tipo: "token", texto: "Comando ejecutado." }],
     [360, { tipo: "done", turno_id: turnoId }],
   ];
@@ -296,7 +255,7 @@ function cierreRechazado(turnoId: string): Paso[] {
 /** Cierre de la aprobación sembrada del fixture (cierra la tarjeta y responde). */
 function cierreRicoAprobado(): Paso[] {
   return [
-    [120, { tipo: "tool_result", tool: "comando", ok: true, resumen: "salida 0 · 312 tests ok" }],
+    [120, { tipo: "tool_result", tool: "comando", ok: true, resumen: "salida 0 · 312 tests ok", salida: "running 312 tests\ntest result: ok. 312 passed; 0 failed" }],
     [220, { tipo: "token", texto: " Tests en verde: 312 pasan; el repintado solo ocurre bajo cambio." }],
     [300, { tipo: "usage", tokens_prompt: 12180, tokens_complecion: 148, ocupacion_pct: 22.4, provider: "opencode-go", modelo: "hy4-flash" }],
     [380, { tipo: "done", turno_id: "t-rico" }],

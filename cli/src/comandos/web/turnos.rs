@@ -251,9 +251,49 @@ async fn titulo_actual(sesion: &Arc<SesionWeb>) -> Option<String> {
 /// podía reproducir el camino del badge de meta (que se ancla al pie por
 /// `turno_id`), así que el fixture dejaba de servir como oráculo.
 async fn turno_fixture(sesion: &Arc<SesionWeb>, turno_id: Uuid, mensaje: &str) {
+    /* [V97] Fixture rico: además del eco, un mensaje Markdown (tabla, código
+     * cercado y enlace) y dos tools con salida/diff para que la app ejercite
+     * el render Markdown y la tarjeta de tool en el preview 8799 y en CDP. */
+    let markdown = "\n\n**Resumen** del turno de fixture (V97):\n\n| Pieza | Estado |\n|---|---|\n| Markdown rico | tablas, código y enlaces |\n| Tarjeta de tool | argumentos, salida y diff |\n\n```rust\nfn saludo(nombre: &str) -> String {\n    format!(\"hola, {nombre}\")\n}\n```\n\nMás detalles en la [documentación](https://example.com/glory-harness).\n\n- Lecturas agrupadas\n- Verificación en un comando\n";
+    let diff = "@@ -1,2 +1,2 @@\n-let viejo = 1;\n+let nuevo = 2;\n";
+    let salida_patch = "ok: 1 archivo actualizado (+1 −1)";
+    let salida_cmd = "$ cargo test -p glory-harness-core resultado\nrunning 2 tests\ntest resultado::pruebas::recorta_salida ... ok\n\ntest result: ok. 2 passed; 0 failed";
     let eventos = vec![
         AgenteEvento::Token {
             texto: format!("[fixture] eco: {mensaje}"),
+        },
+        AgenteEvento::Token {
+            texto: markdown.to_string(),
+        },
+        AgenteEvento::ToolStart {
+            tool: "file_patch".into(),
+            argumentos: serde_json::json!({
+                "ruta": "desktop/app/src/ejemplo.ts",
+                "buscar": "let viejo = 1;",
+                "reemplazar": "let nuevo = 2;"
+            }),
+        },
+        AgenteEvento::ToolResult {
+            tool: "file_patch".into(),
+            ok: true,
+            resumen: "1 archivo, +1 −1".into(),
+            diff: Some(diff.to_string()),
+            consola_id: None,
+            salida: Some(salida_patch.to_string()),
+        },
+        AgenteEvento::ToolStart {
+            tool: "comando".into(),
+            argumentos: serde_json::json!({
+                "comando": "cargo test -p glory-harness-core resultado"
+            }),
+        },
+        AgenteEvento::ToolResult {
+            tool: "comando".into(),
+            ok: true,
+            resumen: "comando [bajo] cargo test -p glory-harness-core resultado".into(),
+            diff: None,
+            consola_id: None,
+            salida: Some(salida_cmd.to_string()),
         },
         AgenteEvento::Usage {
             tokens_prompt: 0,
@@ -763,6 +803,57 @@ mod tests {
             }
         }
         assert!(visto_done, "el fixture debe emitir done antes de finished");
+    }
+
+    /// [V97] El fixture emite Markdown rico (tabla + código cercado) y dos
+    /// tools con `salida` y `diff`: oráculo de la tarjeta de tool y del
+    /// render Markdown de la app (preview 8799 y CDP).
+    #[tokio::test]
+    async fn turno_fixture_emite_markdown_y_tools_con_salida() {
+        let state = state_test();
+        let (sid, sesion) = sesion_memoria(&state).await;
+        let mut rx = sesion.sse.lock().await.suscribir().1;
+        let app = super::super::router(Arc::clone(&state));
+        let res = app
+            .oneshot(post_turno(&state, &sid, true, r#"{"message":"hola"}"#))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), axum::http::StatusCode::OK);
+
+        let mut texto = String::new();
+        let mut patch: Option<Value> = None;
+        let mut comando: Option<Value> = None;
+        loop {
+            let en_cable = timeout(Duration::from_secs(10), rx.recv())
+                .await
+                .expect("eventos del fixture a tiempo")
+                .expect("canal abierto");
+            let v: Value = serde_json::from_str(&en_cable).expect("cable json");
+            if v["event"] == "turn.finished" {
+                break;
+            }
+            if v["event"] != "agent.event" {
+                continue;
+            }
+            let d = &v["data"];
+            if d["tipo"] == "token" {
+                if let Some(t) = d["texto"].as_str() {
+                    texto.push_str(t);
+                }
+            } else if d["tipo"] == "tool_result" && d["tool"] == "file_patch" {
+                patch = Some(d.clone());
+            } else if d["tipo"] == "tool_result" && d["tool"] == "comando" {
+                comando = Some(d.clone());
+            }
+        }
+        assert!(texto.contains("| Pieza | Estado |"), "tabla Markdown en tokens");
+        assert!(texto.contains("```rust"), "bloque de código cercado");
+        let patch = patch.expect("tool_result de file_patch");
+        assert!(patch["diff"].as_str().is_some_and(|d| d.contains("+let nuevo = 2;")));
+        assert!(patch["salida"].as_str().is_some_and(|s| s.contains("1 archivo")));
+        let comando = comando.expect("tool_result de comando");
+        assert!(comando["salida"].as_str().is_some_and(|s| s.contains("2 passed")));
+        assert!(comando.get("diff").is_none(), "sin diff no se serializa");
     }
 
     #[tokio::test]

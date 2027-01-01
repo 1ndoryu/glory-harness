@@ -122,8 +122,8 @@ impl PersistenciaAuditoria for PersistenciaSqlite {
         let accion = accion.clone();
         self.con_conn(move |conn| {
             conn.execute(
-                "INSERT INTO acciones (turno_id, tool, ok, resumen, argumentos_json, diff, creado_en)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO acciones (turno_id, tool, ok, resumen, argumentos_json, diff, salida, creado_en)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     accion.turno_id.as_hyphenated().to_string(),
                     accion.tool,
@@ -131,6 +131,7 @@ impl PersistenciaAuditoria for PersistenciaSqlite {
                     accion.resumen,
                     accion.argumentos_json,
                     accion.diff,
+                    accion.salida,
                     ahora_rfc3339(),
                 ],
             )

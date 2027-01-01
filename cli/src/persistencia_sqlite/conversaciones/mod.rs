@@ -402,7 +402,7 @@ impl PersistenciaSqlite {
         let conn = bloquear(&self.conn);
         let mut stmt = conn
             .prepare(
-                "SELECT a.tool, a.ok, a.resumen, a.argumentos_json, a.diff, t.creado_en, a.turno_id
+                "SELECT a.tool, a.ok, a.resumen, a.argumentos_json, a.diff, t.creado_en, a.turno_id, a.salida
                  FROM acciones a
                  JOIN turnos t ON t.id = a.turno_id
                  WHERE t.conversacion_id = ?1
@@ -419,6 +419,7 @@ impl PersistenciaSqlite {
                     diff: f.get::<_, Option<String>>(4)?,
                     turno_en: f.get::<_, String>(5)?,
                     turno_id: f.get::<_, String>(6)?,
+                    salida: f.get::<_, Option<String>>(7)?,
                 })
             })
             .map_err(|e| Error::Persistencia(e.to_string()))?;
@@ -700,6 +701,50 @@ mod tests {
         assert!(usos[1].turno_en < usos[2].turno_en);
     }
 
+    /// [V97] `salida` de la tool viaja a `acciones` y vuelve en
+    /// `acciones_por_conversacion`; las filas sin salida quedan en `None`.
+    #[tokio::test]
+    async fn accion_guarda_y_devuelve_salida() {
+        let p = PersistenciaSqlite::en_memoria().expect("BD en memoria");
+        let user = Uuid::new_v4();
+        let conv = p.conversacion_crear(user, "salida").expect("crear");
+        let turno = Uuid::new_v4();
+        p.guardar_turno(&TurnoPersistido {
+            id: turno,
+            conversacion_id: conv,
+            user_id: user,
+            estado: "ok".into(),
+            resumen: None,
+            creado_en: Utc::now(),
+            provider: None,
+            modelo: None,
+            tokens_prompt: 0,
+            tokens_complecion: 0,
+            tools_ejecutadas: 0,
+            duracion_ms: 0,
+            error: None,
+        })
+        .await
+        .expect("turno");
+        for (tool, salida) in [("comando", Some("2 passed")), ("file_read", None)] {
+            p.registrar_accion(&AccionAuditable {
+                turno_id: turno,
+                tool: tool.into(),
+                ok: true,
+                resumen: "r".into(),
+                argumentos_json: None,
+                diff: None,
+                salida: salida.map(str::to_string),
+            })
+            .await
+            .expect("accion");
+        }
+        let acciones = p.acciones_por_conversacion(conv).expect("acciones");
+        assert_eq!(acciones.len(), 2);
+        assert_eq!(acciones[0].salida.as_deref(), Some("2 passed"));
+        assert!(acciones[1].salida.is_none());
+    }
+
     #[tokio::test]
     async fn rewind_conserva_y_edita_tramo_posterior() {
         let p = PersistenciaSqlite::en_memoria().expect("BD en memoria");
@@ -745,6 +790,7 @@ mod tests {
             resumen: "ley├│".into(),
             argumentos_json: None,
             diff: None,
+            salida: Some("hola mundo".into()),
         })
         .await
         .expect("acci├│n 1");
@@ -795,6 +841,7 @@ mod tests {
             resumen: "edit├│".into(),
             argumentos_json: None,
             diff: None,
+            salida: None,
         })
         .await
         .expect("acci├│n 2");

@@ -46,6 +46,8 @@ export interface AccionCruda {
   resumen: string;
   argumentos_json?: string | null;
   diff?: string | null;
+  /** [V97] Salida recortada de la tool (null en filas previas). */
+  salida?: string | null;
   /** `creado_en` del turno al que pertenece la acción. */
   turno_en?: string;
   turno_id?: string;
@@ -123,6 +125,7 @@ export function aToolVista(accion: AccionCruda, indice: number): ToolVista {
     estado: accion.ok ? "ok" : "fallo",
     resumen: accion.resumen,
     diff: accion.diff ?? "",
+    salida: accion.salida ?? "",
     argumentos: accion.argumentos_json ?? "",
     turnoEn: accion.turno_en,
   };

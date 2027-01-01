@@ -131,6 +131,8 @@ export type AgenteEvento =
       resumen: string;
       diff?: string;
       consola_id?: string;
+      /** [V97] Salida recortada de la tool (tarjeta de la app). */
+      salida?: string;
     }
   | { tipo: "requiere_aprobacion"; tool: string; argumentos: Record<string, unknown> }
   | {
@@ -222,6 +224,8 @@ export interface ToolVista {
   estado: "iniciada" | "ok" | "fallo" | "aprobacion";
   resumen: string;
   diff: string;
+  /** [V97] Salida recortada de la tool (vacía si no hay). */
+  salida: string;
   argumentos: string;
   /** `turno_en` persistido; ausente en tools vivas de la sesión. */
   turnoEn?: string;

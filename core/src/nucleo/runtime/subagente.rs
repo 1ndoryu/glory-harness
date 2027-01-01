@@ -366,6 +366,7 @@ impl AgentRuntime {
                 resumen: resultado.resumen.clone(),
                 diff: resultado.diff.clone(),
                 consola_id: resultado.consola_id.clone(),
+                salida: crate::tool::recortar_salida(&resultado.contenido),
             })
             .await;
         /* [318A-15 F0] Telemetría del hijo: las tools del

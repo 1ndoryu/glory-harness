@@ -161,6 +161,7 @@ impl AgentRuntime {
                 resumen,
                 diff,
                 consola_id,
+                salida: crate::tool::recortar_salida(&contenido),
             })
             .await;
         if let Some(ev) = &evento_extra {

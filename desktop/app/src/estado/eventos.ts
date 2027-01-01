@@ -76,16 +76,17 @@ function cerrarTool(
   estadoFinal: ToolVista["estado"],
   resumen: string,
   diff = "",
+  salida = "",
 ): void {
   const indice = ultimoIndice(
     ctx.estado.tools,
     (t) => t.tool === tool && (t.estado === "iniciada" || t.estado === "aprobacion"),
   );
   if (indice < 0) {
-    agregarTool(ctx, { tool, estado: estadoFinal, resumen, diff, argumentos: "" });
+    agregarTool(ctx, { tool, estado: estadoFinal, resumen, diff, salida, argumentos: "" });
     return;
   }
-  actualizarTool(ctx, indice, { estado: estadoFinal, resumen, diff });
+  actualizarTool(ctx, indice, { estado: estadoFinal, resumen, diff, salida });
 }
 
 function aplicarToolStart(ctx: ContextoEventos, evento: Evento<"tool_start">): void {
@@ -94,6 +95,7 @@ function aplicarToolStart(ctx: ContextoEventos, evento: Evento<"tool_start">): v
     estado: "iniciada",
     resumen: "",
     diff: "",
+    salida: "",
     argumentos: formatearArgumentos(evento.argumentos),
   });
 }
@@ -112,6 +114,7 @@ function aplicarPeticionAprobacion(ctx: ContextoEventos, evento: Evento<"peticio
     estado: "aprobacion",
     resumen: `pide permiso (${evento.clasificacion})`,
     diff: "",
+    salida: "",
     argumentos,
   });
 }
@@ -127,6 +130,7 @@ function aplicarSubagenteInicio(ctx: ContextoEventos, perfil: string, instruccio
     estado: "iniciada",
     resumen: instruccion,
     diff: "",
+    salida: "",
     argumentos: "",
   });
 }
@@ -261,7 +265,14 @@ function aplicarFlujo(ctx: ContextoEventos, evento: AgenteEvento): void {
       aplicarToolStart(ctx, evento);
       break;
     case "tool_result":
-      cerrarTool(ctx, evento.tool, evento.ok ? "ok" : "fallo", evento.resumen, evento.diff ?? "");
+      cerrarTool(
+        ctx,
+        evento.tool,
+        evento.ok ? "ok" : "fallo",
+        evento.resumen,
+        evento.diff ?? "",
+        evento.salida ?? "",
+      );
       break;
     case "requiere_aprobacion":
       agregarTool(ctx, {
@@ -269,6 +280,7 @@ function aplicarFlujo(ctx: ContextoEventos, evento: AgenteEvento): void {
         estado: "aprobacion",
         resumen: "requiere aprobación",
         diff: "",
+        salida: "",
         argumentos: formatearArgumentos(evento.argumentos),
       });
       break;
@@ -290,6 +302,7 @@ function aplicarFlujo(ctx: ContextoEventos, evento: AgenteEvento): void {
         estado: "ok",
         resumen: `${evento.cambios} cambios: ${evento.resumen}`,
         diff: "",
+        salida: "",
         argumentos: "",
       });
       break;

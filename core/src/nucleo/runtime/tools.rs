@@ -543,6 +543,8 @@ impl AgentRuntime {
                 /* [039A-1 04-09 H6] Se propaga el diff del cambio para que la
                  * UI lo repinte al recargar el historial. */
                 diff: resultado.diff.clone(),
+                /* [V97] Salida recortada para la tarjeta de tool al recargar. */
+                salida: crate::tool::recortar_salida(&resultado.contenido),
             })
             .await?;
         let _ = tx;

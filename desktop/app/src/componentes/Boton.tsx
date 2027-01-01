@@ -18,7 +18,9 @@ export interface BotonProps {
   deshabilitado?: boolean;
   titulo?: string;
   clase?: string;
-  onClick?: () => void;
+  /** Atributos extra para el `<button>` (p. ej. `data-*` o `aria-label`). */
+  atributos?: Record<string, string>;
+  onClick?: (evento: MouseEvent) => void;
   onPointerDown?: (evento: PointerEvent) => void;
   onKeyDown?: (evento: KeyboardEvent) => void;
   children: JSX.Element;
@@ -36,7 +38,8 @@ export function Boton(props: BotonProps) {
       data-activo={props.activo === true ? "si" : "no"}
       disabled={props.deshabilitado === true}
       title={props.titulo}
-      onClick={() => props.onClick?.()}
+      {...props.atributos}
+      onClick={(evento) => props.onClick?.(evento)}
       onPointerDown={(evento) => props.onPointerDown?.(evento)}
       onKeyDown={(evento) => props.onKeyDown?.(evento)}
     >

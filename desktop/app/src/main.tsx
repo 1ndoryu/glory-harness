@@ -8,6 +8,7 @@ import "./estilos/panel.css";
 import "./estilos/opencode.css";
 import "./estilos/opencode-detalles.css";
 import "./estilos/sesiones.css";
+import "./estilos/complitud.css";
 
 aplicarTema(temaGuardado());
 

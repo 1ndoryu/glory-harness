@@ -124,6 +124,7 @@ async fn exportar_conversacion_incluye_turnos_peticiones_tools_y_reasoning() {
         resumen: "leyó 3 líneas".into(),
         argumentos_json: Some("{\"ruta\":\"a.txt\"}".into()),
         diff: None,
+        salida: Some("contenido de a.txt".into()),
     })
     .await
     .expect("accion");

@@ -4,6 +4,8 @@ import { construirLinea } from "../estado/linea";
 import { estado } from "../estado/tienda";
 import { Cargador } from "./Cargador";
 import { Composer } from "./Composer";
+import { Copiar } from "./Copiar";
+import { Markdown } from "./Markdown";
 import { TarjetaTool } from "./TarjetaTool";
 
 /** Número corto con sufijo k (mismo formato que el pie legacy). */
@@ -60,12 +62,17 @@ function FilaEntrada(props: { entrada: EntradaChat }) {
             <pre class="bloque-codigo">{mensaje.razonamiento}</pre>
           </details>
         </Show>
-        <p class="mensaje-texto">
-          {mensaje.texto}
+        <div class="mensaje-texto">
+          <Markdown texto={mensaje.texto} />
           <Show when={mensaje.enCurso}>
             <span class="cursor-turno">▍</span>
           </Show>
-        </p>
+        </div>
+        <Show when={!mensaje.enCurso && mensaje.texto.length > 0}>
+          <div class="mensaje-pie">
+            <Copiar texto={mensaje.texto} etiqueta="Copiar mensaje" titulo="Copiar mensaje" clase="copiar-mini" />
+          </div>
+        </Show>
       </article>
     );
   }

@@ -272,6 +272,9 @@ pub struct AccionAuditable {
     /// para repintar el resultado al recargar el historial. `None` si no
     /// aplica. Se persiste fuera del contexto del LLM (auditoría/UI).
     pub diff: Option<String>,
+    /// [V97] Salida recortada de la tool (`recortar_salida`) para la tarjeta
+    /// de la app al recargar el historial. `None` si no aplica o está vacía.
+    pub salida: Option<String>,
 }
 
 /// Puerto de persistencia: **todo** acceso a estado durable del agente pasa
