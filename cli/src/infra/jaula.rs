@@ -17,9 +17,12 @@
 //!    veto de metacaracteres por argumento (el `cmd` re-une la línea y los
 //!    interpretaría).
 //!
-//! Cambio de conducta documentado (v4 del plan): tuberías, redirecciones,
-//! `&&`/`;`/`$()`/backticks y expansiones YA NO se interpretan; la jaula
-//! devuelve un error claro que pide comandos simples (uno por llamada).
+//! [V108] `&&` entre comandos simples: `dividir_pasos` trocea por `&&` fuera
+//! de comillas y `construir_pasos` valida CADA paso con las mismas reglas que
+//! un comando suelto (allowlist, denylist, riesgo crítico) y devuelve un
+//! `Command` directo por paso; el ejecutor los corre en secuencia sin shell y
+//! corta en el primer `rc != 0`. Tuberías, redirecciones, `;`, `$()` y
+//! backticks siguen denegados en cualquier paso (y `&` suelto también).
 //! La aprobación por nivel de riesgo (`bash_clasificar` + `permisos.rs`)
 //! sigue vigente por encima: la jaula es defensa en profundidad, no la
 //! sustituye (los niveles Medio/Alto pasan la jaula y los decide la
@@ -75,6 +78,9 @@ const COMANDOS_PELIGROSOS: &[&str] = &[
 /// (intento de fuga del workspace anclado).
 #[cfg(windows)]
 const BUILTINS_CMD: &[&str] = &["cd", "dir", "echo", "type", "mkdir", "set", "ver", "cls"];
+
+/// [V108] Tope de pasos de una cadena `a && b && …`: acota tiempo y salida.
+const MAX_PASOS: usize = 12;
 
 /// Caracteres que `cmd` interpretaría al re-unir la línea: vetados en los
 /// argumentos de la ruta builtin (solo Windows; en Unix no hay shell).
@@ -206,6 +212,58 @@ fn tiene_sintaxis_shell(s: &str) -> bool {
     false
 }
 
+/// [V108] Trocea una cadena por `&&` FUERA de comillas: cada paso debe ser un
+/// comando simple. Rechaza `&` suelto, comillas sin cerrar, pasos vacíos y más
+/// de `MAX_PASOS` pasos. No valida binarios: eso lo hace `denegar_por_riesgo`
+/// paso a paso.
+pub fn dividir_pasos(comando: &str) -> Result<Vec<String>, String> {
+    let mut pasos = Vec::new();
+    let mut comilla: Option<char> = None;
+    let mut inicio = 0usize;
+    let mut chars = comando.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        if let Some(q) = comilla {
+            if c == q {
+                comilla = None;
+            }
+            continue;
+        }
+        match c {
+            '\'' | '"' => comilla = Some(c),
+            '&' if matches!(chars.peek(), Some((_, '&'))) => {
+                chars.next();
+                pasos.push(comando[inicio..i].to_string());
+                inicio = i + 2;
+            }
+            '&' => {
+                return Err(
+                    "`&` suelto no permitido: encadena comandos simples con `&&`".to_string(),
+                );
+            }
+            _ => {}
+        }
+    }
+    if comilla.is_some() {
+        return Err("comilla sin cerrar".to_string());
+    }
+    pasos.push(comando[inicio..].to_string());
+    if pasos.len() > MAX_PASOS {
+        return Err(format!(
+            "cadena de {} pasos: máximo {MAX_PASOS}",
+            pasos.len()
+        ));
+    }
+    let mut limpios = Vec::with_capacity(pasos.len());
+    for paso in pasos {
+        let p = paso.trim();
+        if p.is_empty() {
+            return Err("paso vacío en la cadena `&&`".to_string());
+        }
+        limpios.push(p.to_string());
+    }
+    Ok(limpios)
+}
+
 /// Defensa en profundidad: deniega lo peligroso o desconocido y devuelve el
 /// argv ya troceado si es ejecutable. Los niveles Medio/Alto del
 /// clasificador PASAN aquí: los decide la aprobación, no la jaula.
@@ -254,9 +312,24 @@ pub fn denegar_por_riesgo(comando: &str) -> Result<Vec<String>, String> {
     Ok(argv)
 }
 
-/// Construye el `Command` SIN shell a partir del string del modelo.
-/// `cwd` = raíz enjaulada (`en_raiz`); `None` hereda el cwd del proceso.
-pub fn construir_directo(comando: &str, cwd: Option<&PathBuf>) -> Result<Command, String> {
+/// [V108] Construye un `Command` por paso de la cadena: cada paso pasa
+/// `denegar_por_riesgo` (misma jaula que un comando suelto) y se devuelve con
+/// su texto para la cabecera de salida. Sin shell: argv directo.
+pub fn construir_pasos(
+    comando: &str,
+    cwd: Option<&PathBuf>,
+) -> Result<Vec<(String, Command)>, String> {
+    let mut salida = Vec::new();
+    for paso in dividir_pasos(comando)? {
+        let cmd = construir_uno(&paso, cwd)?;
+        salida.push((paso, cmd));
+    }
+    Ok(salida)
+}
+
+/// Construye el `Command` SIN shell de UN paso ya validado (`cwd` = raíz
+/// enjaulada; `None` hereda el cwd del proceso).
+fn construir_uno(comando: &str, cwd: Option<&PathBuf>) -> Result<Command, String> {
     let argv = denegar_por_riesgo(comando)?;
     // `bin` solo lo usa la rama Windows (BUILTINS_CMD); en Linux es muerto.
     #[cfg(windows)]
@@ -395,4 +468,50 @@ mod tests {
             assert!(denegar_por_riesgo("cd").is_err());
         }
     }
+    /// [V108] Cadenas `a && b`: cada paso pasa la misma jaula que un comando
+    /// suelto; el crítico o peligroso escondido tras `&&` se deniega igual.
+    #[test]
+    fn cadena_se_valida_paso_a_paso() {
+        for cmd in [
+            "cargo check && cargo test --lib",
+            "git status && git diff",
+            "echo uno && echo dos",
+            "git commit -m \"a && b\" && git status",
+        ] {
+            assert!(construir_pasos(cmd, None).is_ok(), "debió permitir: {cmd}");
+        }
+        for cmd in [
+            "cargo check && rm -rf /",
+            "cargo check && sh -c hola",
+            "cargo check && sudo ls",
+            "cargo check && echo $(whoami)",
+            "cargo check && echo `whoami`",
+            "cargo check &&",
+            "&& cargo check",
+            "cargo check && && cargo test",
+            "cargo check & echo hola",
+            "cargo check && echo a; ls",
+            "cargo check && echo a | cat",
+            "cargo check && echo a > f",
+            "programa_desconocido_xyz && cargo check",
+        ] {
+            assert!(construir_pasos(cmd, None).is_err(), "debió denegar: {cmd}");
+        }
+    }
+
+    #[test]
+    fn cadena_respeta_el_tope_y_devuelve_un_command_por_paso() {
+        let dos = construir_pasos("echo uno && echo dos", None).unwrap();
+        assert_eq!(dos.len(), 2);
+        assert_eq!(dos[0].0, "echo uno");
+        assert_eq!(dos[1].0, "echo dos");
+        let larga = vec!["echo x"; 13].join(" && ");
+        assert!(dividir_pasos(&larga).is_err(), "13 pasos supera MAX_PASOS");
+        assert!(construir_pasos(&larga, None).is_err());
+        assert_eq!(
+            dividir_pasos("echo \"a && b\"").unwrap(),
+            vec!["echo \"a && b\""]
+        );
+    }
+
 }

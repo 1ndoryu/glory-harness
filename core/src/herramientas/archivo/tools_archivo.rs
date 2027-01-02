@@ -15,60 +15,17 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const MAX_LECTURA_LINEAS: u64 = 400;
-
 /// Límite de búsqueda de archivos: resultados, profundidad y tamaño agregado.
 const FILE_SEARCH_MAX_RESULTADOS: usize = 50;
 const FILE_SEARCH_MAX_PROFUNDIDAD: usize = 6;
 const FILE_SEARCH_MAX_TAMANO_AGREGADO: u64 = 2 * 1024 * 1024; // 2MB
 
-/// Numera las líneas como `cat -n` (`   1| texto`) desde `inicio`: el modelo
-/// cuenta líneas mal de memoria y citaba `archivo:línea` equivocada (bench t05).
-fn numerar_lineas(texto: &str, inicio: u64) -> String {
-    let mut salida = String::with_capacity(texto.len() + texto.lines().count() * 6);
-    for (i, linea) in texto.lines().enumerate() {
-        salida.push_str(&format!("{:>4}| {}\n", inicio as usize + i, linea));
-    }
-    salida
-}
-
-/// Archivo completo (truncado a 1 MB) y aviso si se truncó.
-fn leer_completo(sandbox: &SandboxArchivos, ruta: &str) -> Result<(String, String)> {
-    let (contenido, truncado) = sandbox
-        .leer(ruta, FileSystemPolicy::MAX_LECTURA_BYTES)
-        .map_err(|error| super::pistas::con_rutas(sandbox, ruta, error))?;
-    let aviso = if truncado {
-        "\n[AVISO: archivo truncado a 1MB]".to_string()
-    } else {
-        String::new()
-    };
-    Ok((contenido, aviso))
-}
-
-/// Ventana `offset_linea`/`limite_lineas` y su resumen para la cabecera.
-fn leer_ventana(
-    sandbox: &SandboxArchivos,
-    ruta: &str,
-    off: u64,
-    lim: u64,
-) -> Result<(String, String)> {
-    let (texto, total, hay_mas) = sandbox
-        .leer_rango_lineas(ruta, off as usize, lim as usize)
-        .map_err(|error| super::pistas::con_rutas(sandbox, ruta, error))?;
-    // Línea final real de la ventana: el archivo pudo acabar antes de `lim`,
-    // así que se deriva del texto devuelto (unidas con `\n`: saltos + 1).
-    let fin = if texto.is_empty() {
-        off.saturating_sub(1)
-    } else {
-        off + texto.matches('\n').count() as u64
-    };
-    let ventana = if hay_mas {
-        format!(" (hay más; usa offset_linea: {} para continuar)", fin + 1)
-    } else {
-        String::new()
-    };
-    Ok((texto, format!("líneas {off}-{fin} de {total}{ventana}")))
-}
+/* [V108] Lectura/edición multi-objetivo en `multiples.rs` (y helpers de
+ * lectura compartidos): aquí quedan las tools y sus esquemas. */
+use super::multiples::{
+    MAX_LECTURA_LINEAS, aplicar_ediciones, ediciones_de, leer_completo, leer_ventana,
+    leer_varias, numerar_lineas,
+};
 
 pub struct ToolFileRead;
 
@@ -78,17 +35,17 @@ impl AgentTool for ToolFileRead {
         "file_read"
     }
     fn descripcion(&self) -> &'static str {
-        "Lee un archivo con líneas numeradas (`N| texto`); sin rango lo lee completo (máx 1 MB), con `offset_linea` y `limite_lineas` una ventana (máx 400 líneas). Léelo antes de editar; pide juntas las lecturas independientes."
+        "Lee un archivo con líneas numeradas (`N| texto`): sin rango completo (máx 1 MB); con `offset_linea`/`limite_lineas`, una ventana (máx 400). `rutas` lee varios a la vez. Léelo antes de editar; pide juntas las lecturas independientes."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
                 "ruta": {"type": "string", "description": "Ruta relativa al workspace"},
+                "rutas": {"type": "array", "items": {"type": "string"}, "description": "Varias rutas en una llamada (alternativa a ruta)"},
                 "offset_linea": {"type": "integer", "minimum": 1, "description": "Línea inicial (1-based)"},
                 "limite_lineas": {"type": "integer", "minimum": 1, "maximum": 400, "description": "Líneas de la ventana (1-400)"}
-            },
-            "required": ["ruta"]
+            }
         })
     }
     async fn ejecutar(
@@ -97,6 +54,9 @@ impl AgentTool for ToolFileRead {
         argumentos: Value,
     ) -> Result<AgentToolResult> {
         let sandbox = obtener_sandbox(ctx)?;
+        if argumentos.get("rutas").is_some() {
+            return leer_varias(sandbox, &argumentos);
+        }
         let ruta = argumentos
             .get("ruta")
             .and_then(Value::as_str)
@@ -225,7 +185,7 @@ impl AgentTool for ToolFilePatch {
         "file_patch"
     }
     fn descripcion(&self) -> &'static str {
-        "Reemplaza un fragmento EXACTO y ÚNICO (`buscar` → `reemplazar`); si aparece 0 o varias veces falla: amplía o usa file_write. `buscar` puede abarcar varias líneas para cambiar un bloque entero de una vez."
+        "Reemplaza fragmentos EXACTOS y ÚNICOS (`buscar` → `reemplazar`); 0 o varias apariciones falla: amplía o usa file_write. `buscar` abarca varias líneas; `ediciones`: varios pares atómicos en `ruta` (si uno falla no se aplica ninguno)."
     }
     fn efecto(&self) -> bool {
         true
@@ -236,9 +196,10 @@ impl AgentTool for ToolFilePatch {
             "properties": {
                 "ruta": {"type": "string", "description": "Ruta relativa al workspace"},
                 "buscar": {"type": "string", "description": "Texto exacto y único (con indentación)"},
-                "reemplazar": {"type": "string", "description": "Texto nuevo"}
+                "reemplazar": {"type": "string", "description": "Texto nuevo"},
+                "ediciones": {"type": "array", "description": "Varios reemplazos atómicos: [{buscar, reemplazar}, …]", "items": {"type": "object", "properties": {"buscar": {"type": "string"}, "reemplazar": {"type": "string"}}, "required": ["buscar", "reemplazar"]}}
             },
-            "required": ["ruta", "buscar", "reemplazar"]
+            "required": ["ruta"]
         })
     }
     async fn ejecutar(
@@ -251,29 +212,13 @@ impl AgentTool for ToolFilePatch {
             .get("ruta")
             .and_then(Value::as_str)
             .ok_or_else(|| Error::Argumentos("ruta requerida".into()))?;
-        let buscar = argumentos
-            .get("buscar")
-            .and_then(Value::as_str)
-            .ok_or_else(|| Error::Argumentos("buscar requerido".into()))?;
-        let reemplazar = argumentos
-            .get("reemplazar")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        if buscar.is_empty() {
-            return Err(Error::Argumentos("buscar no puede estar vacío".into()));
-        }
+        let ediciones = ediciones_de(&argumentos)?;
         let (original, _) = sandbox
             .leer(ruta, FileSystemPolicy::MAX_LECTURA_BYTES)
             .map_err(|error| super::pistas::con_rutas(sandbox, ruta, error))?;
-        let ocurrencias = original.matches(buscar).count();
-        if ocurrencias == 0 {
-            return Err(Error::NoEncontrado(super::pistas::patch_sin_coincidencia(ruta, &original, buscar)));
-        }
-        if ocurrencias > 1 {
-            return Err(Error::Argumentos(super::pistas::patch_ambiguo(ruta, &original, buscar, ocurrencias)));
-        }
-        let nuevo = original.replacen(buscar, &reemplazar, 1);
+        /* [V108] Varias ediciones atómicas: se aplican en memoria y solo se
+         * escribe si todas encuentran su fragmento exacto y único. */
+        let nuevo = aplicar_ediciones(ruta, &original, &ediciones)?;
         /* [318A-16 F5] Modo plan: mismo desvío que file_write — se registra
          * la propuesta y NO se escribe hasta la aprobación del plan. */
         if let Some(plan) = &ctx.plan {
@@ -288,9 +233,14 @@ impl AgentTool for ToolFilePatch {
             ));
         }
         sandbox.escribir(ruta, &nuevo)?;
+        let cuantas = if ediciones.len() > 1 {
+            format!(" ({} ediciones)", ediciones.len())
+        } else {
+            String::new()
+        };
         Ok(AgentToolResult::ok_con_diff(
-            format!("Parche aplicado en '{}'.", sandbox.ruta_presentable(ruta)),
-            format!("parche {}", sandbox.ruta_presentable(ruta)),
+            format!("Parche aplicado en '{}'{cuantas}.", sandbox.ruta_presentable(ruta)),
+            format!("parche {}{cuantas}", sandbox.ruta_presentable(ruta)),
             diff_lineas(&original, &nuevo),
         ))
     }

@@ -4,5 +4,6 @@
 
 pub mod aprobacion;
 pub mod bash_clasificar;
+pub mod cadena;
 pub mod permiso;
 pub mod regla;

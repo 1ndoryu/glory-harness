@@ -15,25 +15,38 @@ use glory_harness_core::error::{Error, Result};
 use glory_harness_core::evento::FlujoConsola;
 use glory_harness_core::ports::ChunkConsola;
 
-use super::super::jaula::construir_directo;
+use super::super::jaula::construir_pasos;
 use super::{
     ConsolaViva, EjecutorCliente, LIMITE_LINEA_STREAM, LIMITE_RING_BYTES, LIMITE_SALIDA,
     LIMITE_STREAM_BYTES,
 };
 
 impl EjecutorCliente {
-    /// [139A-8 F1/K1] Construcción SIN shell vía `jaula::construir_directo`.
-    /// La denegación de la jaula se traduce a `Error::Sandbox` (el sandbox
-    /// bloqueó el comando) con el mensaje claro de la jaula.
+    /// [V108] Un `Command` por paso de la cadena `a && b`: cada paso ya pasó
+    /// la jaula (`construir_pasos`, mismas reglas que un comando suelto).
+    /// La denegación se traduce a `Error::Sandbox` con el mensaje de la jaula.
     /// [139A-8 F3n/K2] Punto único de spawn del modelo: el hijo NO hereda el
     /// entorno del operador (claves LLM) — solo el subconjunto mínimo
-    /// (`aplicar_entorno_minimo`). Cubre `ejecutar_sincrono` y
-    /// `ejecutar_fondo` (ambos pasan por aquí).
-    pub(super) fn construir_comando(&self, comando: &str) -> Result<Command> {
-        let mut construido = construir_directo(comando, self.raiz.as_ref())
+    /// (`aplicar_entorno_minimo`).
+    pub(super) fn construir_comandos(&self, comando: &str) -> Result<Vec<(String, Command)>> {
+        let mut pasos = construir_pasos(comando, self.raiz.as_ref())
             .map_err(|motivo| Error::Sandbox(format!("jaula: {motivo}")))?;
-        aplicar_entorno_minimo(&mut construido);
-        Ok(construido)
+        for (_, cmd) in &mut pasos {
+            aplicar_entorno_minimo(cmd);
+        }
+        Ok(pasos)
+    }
+
+    /// Un solo comando (fondo y atajos): una cadena `&&` se rechaza aquí
+    /// (el fondo lanza un único proceso hijo; la cadena va en primer plano).
+    pub(super) fn construir_comando(&self, comando: &str) -> Result<Command> {
+        let mut pasos = self.construir_comandos(comando)?;
+        if pasos.len() != 1 {
+            return Err(Error::Sandbox(
+                "jaula: las secuencias `&&` solo van en primer plano (fondo=false)".to_string(),
+            ));
+        }
+        Ok(pasos.remove(0).1)
     }
 
     /// [209A-1 F1] Bomba de un pipe: reenvía cada línea a `chunks` (hasta el

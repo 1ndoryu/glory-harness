@@ -548,3 +548,37 @@ async fn v69_salida_larga_se_comprime_con_cabeza_cola_y_errores() {
     assert!(r.contenido.contains("salida comprimida a 4 KB"), "{}", r.contenido);
     assert!(r.contenido.len() < 5 * 1024, "largo {}", r.contenido.len());
 }
+
+/* [V108] Cadenas `a && b`: el riesgo se clasifica paso a paso (un crítico
+ * escondido tras `&&` da `comando:critico`) y el fondo no admite cadenas. */
+#[test]
+fn v108_cadena_clasifica_el_riesgo_maximo_por_paso() {
+    assert_eq!(
+        crate::politica::regla::clasificar_comando_llamada(&json!({"comando": "cargo test && rm -rf /"})),
+        Some(("comando:critico".to_string(), "**".to_string()))
+    );
+    assert_eq!(
+        crate::politica::regla::clasificar_comando_llamada(&json!({"comando": "git status"})),
+        Some(("comando:seguro".to_string(), "**".to_string()))
+    );
+}
+
+#[tokio::test]
+async fn v108_comando_fondo_rechaza_cadena_y_primer_plano_la_envia() {
+    let mock = PersistenciaMock::default();
+    let ejecutor = Arc::new(EjecutorMock { llamado: Mutex::new(Vec::new()) });
+    let tool = ToolComando { ejecutor: Arc::clone(&ejecutor) as Arc<dyn EjecutorComando> };
+    let r = tool
+        .ejecutar(&ctx(&mock), json!({"comando": "echo uno && echo dos", "fondo": true}))
+        .await
+        .unwrap();
+    assert!(!r.ok, "fondo con cadena debe rechazarse");
+    assert!(r.contenido.contains("fondo=true no admite cadenas"), "{}", r.contenido);
+    assert!(ejecutor.llamado.lock().unwrap().is_empty(), "no debe lanzar nada");
+    let r = tool
+        .ejecutar(&ctx(&mock), json!({"comando": "echo uno && echo dos"}))
+        .await
+        .unwrap();
+    assert!(r.ok);
+    assert_eq!(ejecutor.llamado.lock().unwrap().as_slice(), ["echo uno && echo dos"]);
+}

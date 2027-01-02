@@ -4,7 +4,8 @@
  * puerto `EjecutorComando`. Fail-closed: el runtime solo registra estas tools
  * cuando el puerto está presente; sin runner, el modelo ni las ve. */
 
-use crate::bash_clasificar::{clasificar_comando, NivelRiesgo};
+use crate::bash_clasificar::NivelRiesgo;
+use crate::cadena::{clasificar_comando_cadena, pasos_comando};
 use crate::error::{Error, Result};
 use crate::evento::AgenteEvento;
 use super::salida;
@@ -173,14 +174,14 @@ impl AgentTool for ToolComando {
         "comando"
     }
     fn descripcion(&self) -> &'static str {
-        "Ejecuta un comando simple en el workspace (tests, build, git…) sin shell —sin `&&`, `;`, tuberías, redirecciones ni variables— con timeout de 120 s; devuelve código y salida. `fondo=true` → segundo plano (id). Pide juntas las verificaciones independientes."
+        "Ejecuta comandos simples del workspace sin shell: encadena varios con `&&` (cada paso pasa la misma jaula; sin `;`, tuberías, redirecciones ni variables) y la cadena para en el primer fallo; timeout de 120 s por paso; devuelve códigos y salida. `fondo=true` (un solo comando) → segundo plano (id). Pide juntas las verificaciones independientes."
     }
     fn schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "comando": {"type": "string", "description": "Comando"},
-                "fondo": {"type": "boolean", "description": "true → segundo plano (devuelve id)"}
+                "comando": {"type": "string", "description": "Comando simple o cadena `a && b` de comandos simples"},
+                "fondo": {"type": "boolean", "description": "true → segundo plano (devuelve id; sin `&&`)"}
             },
             "required": ["comando"]
         })
@@ -194,7 +195,14 @@ impl AgentTool for ToolComando {
         argumentos: Value,
     ) -> Result<AgentToolResult> {
         let (comando, fondo) = leer_argumentos(&argumentos)?;
-        let nivel = clasificar_comando(&comando);
+        let nivel = clasificar_comando_cadena(&comando);
+        /* [V108] El fondo lanza un solo proceso hijo: una cadena `&&` va en
+         * primer plano (el ejecutor la corre paso a paso sin shell). */
+        if fondo && pasos_comando(&comando).len() > 1 {
+            return Ok(AgentToolResult::error(
+                "fondo=true no admite cadenas `&&`: lanza un solo comando en segundo plano o quita fondo para encadenar pasos.",
+            ));
+        }
         /* [219A-5 F0] Dedup de fondos idénticos: si ya hay una viva con el
          * mismo comando en esta conversación, se devuelve su id en vez de
          * engendrar un duplicado. Solo fondo: en síncrono cada ejecución

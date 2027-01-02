@@ -21,7 +21,7 @@ pub(super) fn aviso_comando_excede_perfil(perfil: &PerfilSubagente, call: &AiToo
         return None;
     }
     let maximo = perfil.comandos_max_riesgo?;
-    let nivel = crate::bash_clasificar::clasificar_comando(
+    let nivel = crate::cadena::clasificar_comando_cadena(
         call.argumentos
             .get("comando")
             .and_then(serde_json::Value::as_str)

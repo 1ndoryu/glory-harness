@@ -487,3 +487,77 @@ async fn v65_ruta_ausente_sugiere_hermanas_reales() {
     assert!(error.to_string().contains("helpers_archivo.rs"), "{error}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/* [V108] Multi-edición atómica (`ediciones`) y lectura multi-ruta (`rutas`). */
+
+#[tokio::test]
+async fn v108_file_patch_ediciones_aplica_todas_y_es_atomico() {
+    let dir = dir_aislada("v108-patch-multiple");
+    let sandbox = Arc::new(SandboxArchivos::nuevo(&dir).expect("sandbox"));
+    sandbox.escribir("a.txt", "uno\nDOS\ntres\nCUATRO\n").expect("escribir");
+    let persistencia = crate::contrato_tests::PersistenciaMock::default();
+    let ctx = ctx_con_sandbox(Arc::clone(&sandbox), &persistencia);
+
+    let r = ToolFilePatch
+        .ejecutar(
+            &ctx,
+            json!({"ruta": "a.txt", "ediciones": [
+                {"buscar": "DOS", "reemplazar": "dos"},
+                {"buscar": "CUATRO", "reemplazar": "cuatro"}
+            ]}),
+        )
+        .await
+        .expect("ediciones válidas");
+    assert!(r.contenido.contains("2 ediciones"), "{}", r.contenido);
+    assert_eq!(sandbox.leer("a.txt", 1024).expect("leer").0, "uno\ndos\ntres\ncuatro\n");
+
+    // Si la segunda edición no encuentra su fragmento no se escribe nada.
+    let error = ToolFilePatch
+        .ejecutar(
+            &ctx,
+            json!({"ruta": "a.txt", "ediciones": [
+                {"buscar": "dos", "reemplazar": "DOS"},
+                {"buscar": "no-existe", "reemplazar": "x"}
+            ]}),
+        )
+        .await
+        .expect_err("edición ausente → falla");
+    assert!(error.to_string().contains("edición 2/2"), "{error}");
+    assert_eq!(sandbox.leer("a.txt", 1024).expect("leer").0, "uno\ndos\ntres\ncuatro\n");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
+async fn v108_file_read_rutas_lee_varios_en_una_llamada() {
+    let dir = dir_aislada("v108-read-rutas");
+    let sandbox = Arc::new(SandboxArchivos::nuevo(&dir).expect("sandbox"));
+    sandbox.escribir("a.txt", "alfa\n").expect("escribir");
+    sandbox.escribir("sub/b.txt", "beta\n").expect("escribir");
+    let persistencia = crate::contrato_tests::PersistenciaMock::default();
+    let ctx = ctx_con_sandbox(Arc::clone(&sandbox), &persistencia);
+
+    let r = ToolFileRead
+        .ejecutar(&ctx, json!({"rutas": ["a.txt", "sub/b.txt"]}))
+        .await
+        .expect("lectura múltiple");
+    assert!(r.contenido.contains("[archivo 1/2: a.txt]"), "{}", r.contenido);
+    assert!(r.contenido.contains("[archivo 2/2: sub/b.txt]"), "{}", r.contenido);
+    assert!(r.contenido.contains("1| alfa") && r.contenido.contains("1| beta"), "{}", r.contenido);
+    assert!(r.resumen.contains("2 archivos"), "{}", r.resumen);
+
+    // Una ruta ausente falla nombrando el archivo; `rutas` no va con ventana.
+    let error = ToolFileRead
+        .ejecutar(&ctx, json!({"rutas": ["a.txt", "no-existe.txt"]}))
+        .await
+        .expect_err("ruta ausente");
+    // Igual que la lectura de un archivo: el error dice que no existe y sugiere
+    // las hermanas reales de la raíz (no repite la ruta pedida).
+    assert!(error.to_string().contains("no existe"), "{error}");
+    assert!(error.to_string().contains("a.txt"), "{error}");
+    let error = ToolFileRead
+        .ejecutar(&ctx, json!({"rutas": ["a.txt"], "offset_linea": 1, "limite_lineas": 1}))
+        .await
+        .expect_err("rutas con ventana");
+    assert!(error.to_string().contains("offset_linea"), "{error}");
+    std::fs::remove_dir_all(&dir).ok();
+}

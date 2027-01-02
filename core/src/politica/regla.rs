@@ -199,7 +199,7 @@ pub fn clasificar_subagente(args: &Value) -> Option<(String, String)> {
 #[must_use]
 pub fn clasificar_comando_llamada(args: &Value) -> Option<(String, String)> {
     let comando = args.get("comando").and_then(Value::as_str)?;
-    let nivel = crate::bash_clasificar::clasificar_comando(comando);
+    let nivel = crate::cadena::clasificar_comando_cadena(comando);
     Some((format!("{CAT_COMANDO}:{}", nivel.clave()), "**".to_string()))
 }
 
