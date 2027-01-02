@@ -181,14 +181,14 @@ static TEMA_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(())
     fn tools_se_marcan_ok_y_error() {
         let mut ui = UiEstado::nuevo();
         ui.push_asistente();
-        ui.tool_inicio("file_read".into());
-        ui.tool_fin("file_read", true, None, None);
+        ui.tool_inicio("file_read".into(), None);
+        ui.tool_fin("file_read", true, None, None, None);
         let bloque = ui.mensajes.last().unwrap();
         assert_eq!(bloque.tools.len(), 1);
         assert_eq!(bloque.tools[0].estado, ToolEstado::Ok);
 
-        ui.tool_inicio("bash".into());
-        ui.tool_fin("bash", false, Some("exit 1".into()), None);
+        ui.tool_inicio("bash".into(), None);
+        ui.tool_fin("bash", false, Some("exit 1".into()), None, None);
         let bloque = ui.mensajes.last().unwrap();
         assert_eq!(bloque.tools.len(), 2);
         assert_eq!(bloque.tools[1].estado, ToolEstado::Error);
@@ -201,8 +201,8 @@ static TEMA_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(())
         ui.push_usuario("hola".into());
         ui.push_asistente();
         ui.push_token("una **frase** con `código` y tools");
-        ui.tool_inicio("file_read".into());
-        ui.tool_fin("file_read", true, None, None);
+        ui.tool_inicio("file_read".into(), None);
+        ui.tool_fin("file_read", true, None, None, None);
         // Líneas: cabecera usuario + 1 cuerpo; cabecera asistente + cuerpo
         // envuelto + tool. El ancho 80 no corta el texto corto.
         let lineas = a_lineas(&mut ui, 80);
@@ -228,12 +228,12 @@ static TEMA_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(())
                     "p\u{00e1}rrafo {t}: una **frase en negrita** con `c\u{00f3}digo` y texto suficiente para que el envoltorio corte en varias filas porque es bastante largo "
                 ));
             }
-            ui.tool_inicio("file_read".into());
+            ui.tool_inicio("file_read".into(), None);
             ui.tool_fin(
                 "file_read",
                 true,
                 Some("120 l\u{00ed}neas le\u{00ed}das".into()),
-                None,
+                None, None
             );
         }
         // (1) Total coherente y ventana acotada.
@@ -580,7 +580,7 @@ static TEMA_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(())
     fn tools_envuelven_sin_desbordar_y_alinean_continuacion() {
         let mut ui = UiEstado::nuevo();
         ui.push_asistente();
-        ui.tool_inicio("bash".into());
+        ui.tool_inicio("bash".into(), None);
         ui.tool_fin(
             "bash",
             false,
@@ -588,10 +588,10 @@ static TEMA_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(())
                 "error muy largo que necesita envolverse en varias filas para probar el ancho"
                     .into(),
             ),
-            None,
+            None, None
         );
         let bloque = ui.mensajes.last().unwrap();
-        let filas = filas_de_tools(&bloque.tools, 30, true);
+        let filas = filas_de_tools(&bloque.tools, 30, true, DetalleNivel::Compacto);
         assert!(filas.len() >= 2, "vino: {}", filas.len());
         for f in &filas {
             let ancho: usize = f
@@ -686,15 +686,15 @@ static TEMA_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(())
 fn diff_se_pinta_con_colores_y_sin_desbordar() {
     let mut ui = UiEstado::nuevo();
     ui.push_asistente();
-    ui.tool_inicio("file_patch".into());
+    ui.tool_inicio("file_patch".into(), None);
     ui.tool_fin(
         "file_patch",
         true,
         Some("1 archivo".into()),
-        Some("@@ -1 +1 @@\n-viejo\n+nuevo\n contexto".into()),
+        Some("@@ -1 +1 @@\n-viejo\n+nuevo\n contexto".into()), None
     );
     let bloque = ui.mensajes.last().unwrap();
-    let filas = filas_de_tools(&bloque.tools, 30, true);
+    let filas = filas_de_tools(&bloque.tools, 30, true, DetalleNivel::Compacto);
     let textos: Vec<String> = filas.iter().map(|f| f.to_string()).collect();
     assert!(textos.iter().any(|t| t.contains("-viejo")), "vino: {textos:?}");
     assert!(textos.iter().any(|t| t.contains("+nuevo")), "vino: {textos:?}");
@@ -728,10 +728,10 @@ fn diff_se_pinta_con_colores_y_sin_desbordar() {
 fn tool_ok_muestra_resumen() {
     let mut ui = UiEstado::nuevo();
     ui.push_asistente();
-    ui.tool_inicio("file_read".into());
-    ui.tool_fin("file_read", true, Some("120 líneas".into()), None);
+    ui.tool_inicio("file_read".into(), None);
+    ui.tool_fin("file_read", true, Some("120 líneas".into()), None, None);
     let bloque = ui.mensajes.last().unwrap();
-    let filas = filas_de_tools(&bloque.tools, 40, true);
+    let filas = filas_de_tools(&bloque.tools, 40, true, DetalleNivel::Compacto);
     assert!(filas[0].to_string().contains("file_read 120 líneas"));
 }
 
@@ -817,12 +817,12 @@ fn dibujar_conversacion_muestra_usuario_tool_y_diff() {
     ui.push_usuario("arregla el bug".into());
     ui.push_asistente();
     ui.push_token("Listo, parcheé el archivo.");
-    ui.tool_inicio("file_patch".into());
+    ui.tool_inicio("file_patch".into(), None);
     ui.tool_fin(
         "file_patch",
         true,
         Some("src/lib.rs".into()),
-        Some("@@ -1 +1 @@\n-viejo\n+nuevo".into()),
+        Some("@@ -1 +1 @@\n-viejo\n+nuevo".into()), None
     );
     terminal
         .draw(|f| crate::tui::render::dibujar(f, &mut ui, "cabecera", ""))
@@ -2141,7 +2141,7 @@ fn razonamiento_se_pliega_y_despliega() {
     ui.push_token("respuesta");
     let bloque = ui.mensajes.last().unwrap();
     assert_eq!(bloque.razonamiento, "pienso uno\npienso dos");
-    let plegado: Vec<String> = crate::tui::bloques::filas_de_bloque(bloque, 60, false, false, false)
+    let plegado: Vec<String> = crate::tui::bloques::filas_de_bloque(bloque, 60, false, false, false, DetalleNivel::Compacto)
         .iter()
         .map(|l| l.to_string())
         .collect();
@@ -2150,13 +2150,13 @@ fn razonamiento_se_pliega_y_despliega() {
         "plegado: {plegado:?}"
     );
     assert!(!plegado.iter().any(|t| t.contains("pienso uno")), "plegado: {plegado:?}");
-    let abierto: Vec<String> = crate::tui::bloques::filas_de_bloque(bloque, 60, false, true, false)
+    let abierto: Vec<String> = crate::tui::bloques::filas_de_bloque(bloque, 60, false, true, false, DetalleNivel::Compacto)
         .iter()
         .map(|l| l.to_string())
         .collect();
     assert!(abierto.iter().any(|t| t.contains("┊ pienso uno")), "abierto: {abierto:?}");
     assert!(abierto.iter().any(|t| t.contains("┊ pienso dos")), "abierto: {abierto:?}");
-    for f in crate::tui::bloques::filas_de_bloque(bloque, 30, false, true, false) {
+    for f in crate::tui::bloques::filas_de_bloque(bloque, 30, false, true, false, DetalleNivel::Compacto) {
         let ancho: usize = f
             .spans
             .iter()
@@ -2170,17 +2170,17 @@ fn razonamiento_se_pliega_y_despliega() {
 fn tools_agrupadas_en_tarjeta_y_diff_plegable() {
     let mut ui = UiEstado::nuevo();
     ui.push_asistente();
-    ui.tool_inicio("file_read".into());
-    ui.tool_fin("file_read", true, Some("120 líneas".into()), None);
-    ui.tool_inicio("file_patch".into());
+    ui.tool_inicio("file_read".into(), None);
+    ui.tool_fin("file_read", true, Some("120 líneas".into()), None, None);
+    ui.tool_inicio("file_patch".into(), None);
     ui.tool_fin(
         "file_patch",
         true,
         Some("1 archivo".into()),
-        Some("@@ -1 +1 @@\n-viejo\n+nuevo".into()),
+        Some("@@ -1 +1 @@\n-viejo\n+nuevo".into()), None
     );
     let bloque = ui.mensajes.last().unwrap();
-    let filas = filas_de_tools(&bloque.tools, 50, false);
+    let filas = filas_de_tools(&bloque.tools, 50, false, DetalleNivel::Compacto);
     let textos: Vec<String> = filas.iter().map(|f| f.to_string()).collect();
     assert!(textos[0].contains("┌ herramientas · 2 · 2 ✓"), "vino: {textos:?}");
     assert!(textos[1].starts_with("  │ ✓ file_read 120 líneas"), "vino: {textos:?}");
@@ -2195,7 +2195,7 @@ fn tools_agrupadas_en_tarjeta_y_diff_plegable() {
             .sum();
         assert!(ancho <= 50, "fila excede ancho {ancho}: {f:?}");
     }
-    let abierto: Vec<String> = filas_de_tools(&bloque.tools, 50, true)
+    let abierto: Vec<String> = filas_de_tools(&bloque.tools, 50, true, DetalleNivel::Compacto)
         .iter()
         .map(|f| f.to_string())
         .collect();
@@ -2233,12 +2233,12 @@ fn panel_tabs_cambian_con_ctrl_t_y_muestran_archivos_y_tools() {
     ui.contexto_pct = Some(42.0);
     ui.registrar_archivo("cli/src/ui/tui/panel.rs".into());
     ui.push_asistente();
-    ui.tool_inicio("file_read".into());
-    ui.tool_fin("file_read", true, Some("120 líneas".into()), None);
-    ui.tool_inicio("file_read".into());
-    ui.tool_fin("file_read", true, Some("80 líneas".into()), None);
-    ui.tool_inicio("file_patch".into());
-    ui.tool_fin("file_patch", false, Some("falló".into()), None);
+    ui.tool_inicio("file_read".into(), None);
+    ui.tool_fin("file_read", true, Some("120 líneas".into()), None, None);
+    ui.tool_inicio("file_read".into(), None);
+    ui.tool_fin("file_read", true, Some("80 líneas".into()), None, None);
+    ui.tool_inicio("file_patch".into(), None);
+    ui.tool_fin("file_patch", false, Some("falló".into()), None, None);
     let resumen = pantalla_de(&mut ui, 130, 30, "");
     assert!(resumen.contains("contexto"), "resumen: {resumen}");
     ui.siguiente_tab_panel();
@@ -2272,7 +2272,11 @@ fn aplicar_evento_razonamiento_y_ruta_registra_bloque_y_archivo() {
             &mut ui,
             &mut historial,
             &mut idx,
-            EventoTui::ToolInicio { tool: "file_read".into(), ruta: Some("cli/src/main.rs".into()) },
+            EventoTui::ToolInicio {
+                tool: "file_read".into(),
+                ruta: Some("cli/src/main.rs".into()),
+                argumentos: None,
+            },
         );
     }
     assert_eq!(ui.mensajes.last().unwrap().razonamiento, "primero\nsegundo");
@@ -2387,10 +2391,10 @@ fn temas_cambian_paleta_y_diff_usa_verde_y_rojo() {
     // El resumen plegado del diff pinta `+A` en verde y `−R` en rojo.
     let mut ui = UiEstado::nuevo();
     ui.push_asistente();
-    ui.tool_inicio("file_patch".into());
-    ui.tool_fin("file_patch", true, None, Some("@@ -1 +1 @@\n-viejo\n+nuevo".into()));
+    ui.tool_inicio("file_patch".into(), None);
+    ui.tool_fin("file_patch", true, None, Some("@@ -1 +1 @@\n-viejo\n+nuevo".into()), None);
     let bloque = ui.mensajes.last().unwrap();
-    let filas = filas_de_tools(&bloque.tools, 60, false);
+    let filas = filas_de_tools(&bloque.tools, 60, false, DetalleNivel::Compacto);
     let resumen = filas
         .iter()
         .find(|f| f.to_string().contains("↳ diff"))

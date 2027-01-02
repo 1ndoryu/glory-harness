@@ -424,6 +424,15 @@ fn ruta_de_tool(argumentos: &serde_json::Value) -> Option<String> {
         .filter(|r| !r.is_empty())
 }
 
+/// [V109] Argumentos de una tool para el detalle de la TUI: `None` si vienen
+/// vacíos (`null` o `{}`), que no aportan nada al desplegar.
+fn argumentos_de_tool(argumentos: &serde_json::Value) -> Option<serde_json::Value> {
+    if argumentos.is_null() || argumentos.as_object().is_some_and(|o| o.is_empty()) {
+        return None;
+    }
+    Some(argumentos.clone())
+}
+
 /// Publica un evento del contrato hacia la UI desde el hilo del runtime.
 /// Canal sin límite: `send` es síncrono y nunca bloquea, así que no puede
 /// paniquear con "Cannot block the current thread from within a runtime"
@@ -454,12 +463,14 @@ pub(crate) fn relevar_evento(
         AgenteEvento::ToolStart { tool, argumentos } => EventoTui::ToolInicio {
             tool: tool.clone(),
             ruta: ruta_de_tool(argumentos),
+            argumentos: argumentos_de_tool(argumentos),
         },
         AgenteEvento::ToolResult {
             tool,
             ok,
             resumen,
             diff,
+            salida,
             ..
         } => EventoTui::ToolFin {
             tool: tool.clone(),
@@ -470,6 +481,7 @@ pub(crate) fn relevar_evento(
                 Some(resumen.clone())
             },
             diff: diff.clone(),
+            salida: salida.clone().filter(|s| !s.trim().is_empty()),
         },
         AgenteEvento::SubagenteInicio {
             perfil,

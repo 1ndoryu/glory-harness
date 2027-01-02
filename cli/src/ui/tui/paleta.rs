@@ -335,21 +335,20 @@ pub(crate) struct ComandoPaleta {
 /// barra de estado.
 pub(crate) const AYUDA_TUI: &str = "\
 comandos:
-  /salir   termina la sesión (Esc sin turno o Ctrl+C)
-  /nuevo   reinicia la conversación (historial limpio)
-  /modo [plan|predeterminado|autonomo]  ver o cambiar (Tab alterna)
-  /modelo [proveedor modelo [razonamiento]]  elegir modelo y razonamiento
-  /sesiones [id]  retomar una conversación guardada
+  /salir · /nuevo · /modo [plan|predeterminado|autonomo]  (Tab alterna)
+  /modelo [proveedor modelo [razonamiento]] · /sesiones [id]
   /plan ver · /plan aprobar|descartar · /undo  plan y checkpoint
-  /export [archivo]  volcar a Markdown · /tema [nombre]  cambiar tema
-  /compactar [instrucción]  resumir · /ayuda  ayuda
+  /export [archivo] · /tema [nombre]  volcar a Markdown / tema
+  /detalle [compacto|intermedio|completo]  detalle de tools (Ctrl+E)
+  /compactar [instrucción] · /ayuda  resumir / ayuda
 modos (badge y color del prompt; Tab alterna):
   PRED predeterminado · PLAN propone · AUTO ejecuta sin preguntar
 atajos:
   Tab alterna el modo · Enter envía · Shift+Enter o Ctrl+J: nueva línea
   ↑↓ historial/líneas · / sugiere comandos · Ctrl+P paleta · PgUp/PgDn/rueda
-  Ctrl+R razonamiento · Ctrl+D diffs · Ctrl+B panel · Ctrl+T pestaña
-  Ctrl+G inicio · Ctrl+Alt+G final · Esc interrumpe (o sale) · Ctrl+C sale";
+  Ctrl+R razonamiento · Ctrl+D diffs · Ctrl+E detalle · Ctrl+B panel
+  Ctrl+T pestaña · Ctrl+G inicio · Ctrl+Alt+G final
+  Esc interrumpe (o sale) · Ctrl+C sale";
 
 /// Comandos slash que entiende el worker de la TUI (`worker.rs`), en el orden
 /// de la paleta (`Ctrl+P`): los de modo y plan primero, luego el resto.
@@ -415,6 +414,11 @@ pub(crate) const COMANDOS_PALETA: &[ComandoPaleta] = &[
         descripcion: "cambiar el tema (oscuro, claro, contraste)",
     },
     ComandoPaleta {
+        etiqueta: "/detalle",
+        comando: "/detalle",
+        descripcion: "detalle de tools (Ctrl+E alterna)",
+    },
+    ComandoPaleta {
         etiqueta: "/salir",
         comando: "/salir",
         descripcion: "salir de la TUI",
@@ -442,6 +446,6 @@ pub(crate) fn sugerencias_para(entrada: &str) -> Vec<usize> {
 pub(crate) fn comando_lleva_args(comando: &str) -> bool {
     matches!(
         comando,
-        "/modo" | "/modelo" | "/export" | "/sesiones" | "/plan" | "/tema" | "/compactar"
+        "/modo" | "/modelo" | "/export" | "/sesiones" | "/plan" | "/tema" | "/detalle" | "/compactar"
     )
 }

@@ -3,6 +3,7 @@
 //! layout y la caché de filas bajo el tope de líneas efectivas; el panel
 //! lateral con pestañas vive en `panel.rs`.
 
+use super::detalle::{self, DetalleNivel};
 use super::paleta::*;
 use super::texto::*;
 use super::*;
@@ -13,13 +14,14 @@ const MAX_DIFF_LINEAS: usize = 60;
 /// Genera las filas visuales pre-envueltas de UN bloque. `cursor` pinta el
 /// indicador ▍ en la cabecera del asistente (bloque en streaming).
 /// `razonamiento_visible` y `diffs_visibles` son los plegados de V71
-/// (`Ctrl+R` y `Ctrl+D`).
+/// (`Ctrl+R` y `Ctrl+D`); `detalle` es el nivel de V109 (`/detalle`, `Ctrl+E`).
 pub(crate) fn filas_de_bloque(
     msg: &Bloque,
     ancho: usize,
     cursor: bool,
     razonamiento_visible: bool,
     diffs_visibles: bool,
+    detalle: DetalleNivel,
 ) -> Vec<Line<'static>> {
     let mut filas: Vec<Line<'static>> = Vec::new();
     match msg.rol {
@@ -62,7 +64,7 @@ pub(crate) fn filas_de_bloque(
                 razonamiento_visible,
             ));
             filas.extend(filas_de_asistente(&msg.cuerpo, ancho));
-            filas.extend(filas_de_tools(&msg.tools, ancho, diffs_visibles));
+            filas.extend(filas_de_tools(&msg.tools, ancho, diffs_visibles, detalle));
         }
         Rol::Aviso => {
             filas.push(Line::from(vec![
@@ -197,7 +199,7 @@ fn filas_de_asistente(cuerpo: &str, ancho: usize) -> Vec<Line<'static>> {
 
 /// Prefijo de la primera fila y sangría de continuación de una tool: `  ` y
 /// `    ` suelta, o `  │ ` y `  │   ` dentro de una tarjeta agrupada (>1).
-fn prefijos_tool(agrupada: bool) -> (&'static str, &'static str) {
+pub(crate) fn prefijos_tool(agrupada: bool) -> (&'static str, &'static str) {
     if agrupada {
         ("  │ ", "  │   ")
     } else {
@@ -257,11 +259,13 @@ fn fila_grupo_tools(tools: &[ToolLinea], ancho: usize) -> Line<'static> {
 
 /// Filas de las tools de un bloque del asistente: icono de estado, nombre y
 /// resumen envueltos al ancho disponible, diff plegable (`Ctrl+D`) y tarjeta
-/// agrupada cuando hay más de una tool.
+/// agrupada cuando hay más de una tool. Con detalle `intermedio` o `completo`
+/// añade argumentos y salida; `completo` despliega además el diff.
 pub(crate) fn filas_de_tools(
     tools: &[ToolLinea],
     ancho: usize,
     diffs_visibles: bool,
+    detalle: DetalleNivel,
 ) -> Vec<Line<'static>> {
     let mut filas = Vec::new();
     let agrupada = tools.len() > 1;
@@ -298,8 +302,25 @@ pub(crate) fn filas_de_tools(
         if primera {
             filas.push(fila_tool(&icono, color, String::new(), true, agrupada));
         }
+        /* [V109] Detalle de la tool (`/detalle`, `Ctrl+E`): argumentos y
+         * salida en `intermedio` y `completo`; el diff se despliega también
+         * en `completo` sin esperar a `Ctrl+D`. */
+        if detalle != DetalleNivel::Compacto {
+            if let Some(valor) = &t.argumentos {
+                filas.extend(detalle::filas_argumentos(valor, ancho, agrupada, detalle));
+            }
+            if let Some(salida) = &t.salida {
+                filas.extend(detalle::filas_salida(
+                    salida,
+                    t.resumen.as_deref(),
+                    ancho,
+                    agrupada,
+                    detalle,
+                ));
+            }
+        }
         if let Some(diff) = &t.diff {
-            if diffs_visibles {
+            if diffs_visibles || detalle == DetalleNivel::Completo {
                 filas.extend(filas_de_diff(diff, ancho, agrupada));
             } else {
                 /* [V75] Resumen plegado con el conteo `+A` verde y `−R` rojo. */
@@ -308,7 +329,9 @@ pub(crate) fn filas_de_tools(
         }
     }
     if agrupada {
-        let pista = if tools.iter().any(|t| t.diff.is_some()) {
+        let pista = if tools.iter().any(|t| t.diff.is_some())
+            && !(diffs_visibles || detalle == DetalleNivel::Completo)
+        {
             "  └ Ctrl+D ver diffs"
         } else {
             "  └"
@@ -414,8 +437,9 @@ pub(crate) fn filas_bienvenida(
         Style::default().fg(texto()),
     )));
     let atajos = [
-        "  Tab modo · Ctrl+P paleta · Ctrl+R razonamiento · Ctrl+D diffs",
-        "  Ctrl+B panel · Ctrl+T pestaña · / comandos · Ctrl+G inicio/final",
+        "  Tab modo · Ctrl+P paleta · Ctrl+E detalle",
+        "  Ctrl+R razonamiento · Ctrl+D diffs · Ctrl+B panel · Ctrl+T pestaña",
+        "  Ctrl+G inicio/final · / comandos · /ayuda",
     ];
     for linea in atajos {
         filas.push(Line::from(Span::styled(

@@ -138,6 +138,13 @@ async fn enviar_comando_ui(
         mostrar_o_cambiar_tema(ui, resto.trim());
         return;
     }
+    let detalle = limpio
+        .strip_prefix("/detalle")
+        .filter(|resto| resto.is_empty() || resto.starts_with(char::is_whitespace));
+    if let Some(resto) = detalle {
+        mostrar_o_cambiar_detalle(ui, resto.trim());
+        return;
+    }
     let _ = tx_entrada.send(texto).await;
 }
 
@@ -158,6 +165,39 @@ fn mostrar_o_cambiar_tema(ui: &mut UiEstado, nombre: &str) {
             ui.estado = match paleta::guardar_tema(canonico) {
                 Ok(()) => format!("tema: {canonico}"),
                 Err(e) => format!("tema: {canonico} (no se guardó: {e})"),
+            };
+        }
+        Err(e) => ui.estado = format!("✗ {e}"),
+    }
+}
+
+/// [V109] `Ctrl+E`: cicla el nivel de detalle y lo persiste; el estado
+/// muestra el nivel nuevo y qué despliega.
+fn alternar_detalle_ui(ui: &mut UiEstado) {
+    let nivel = ui.alternar_detalle();
+    ui.estado = match detalle::guardar_detalle(nivel) {
+        Ok(()) => format!("detalle: {} — {}", nivel.nombre(), nivel.descripcion()),
+        Err(e) => format!("detalle: {} (no se guardó: {e})", nivel.nombre()),
+    };
+}
+
+/// [V109] Resuelve `/detalle [compacto|intermedio|completo]` en la UI (sin
+/// pasar por el worker): sin nombre muestra el nivel vigente y las opciones;
+/// con nombre lo aplica y lo persiste para las próximas sesiones.
+fn mostrar_o_cambiar_detalle(ui: &mut UiEstado, nombre: &str) {
+    if nombre.is_empty() {
+        ui.estado = format!(
+            "detalle actual: {} (disponibles: {})",
+            ui.detalle.nombre(),
+            detalle::NIVELES_DETALLE.join(", ")
+        );
+        return;
+    }
+    match ui.aplicar_detalle(nombre) {
+        Ok(nivel) => {
+            ui.estado = match detalle::guardar_detalle(nivel) {
+                Ok(()) => format!("detalle: {}", nivel.nombre()),
+                Err(e) => format!("detalle: {} (no se guardó: {e})", nivel.nombre()),
             };
         }
         Err(e) => ui.estado = format!("✗ {e}"),
@@ -245,6 +285,12 @@ fn manejar_ctrl(ui: &mut UiEstado, c: char, alt: bool) -> bool {
             }
             'd' => {
                 ui.alternar_diffs();
+                return true;
+            }
+            /* [V109] Ctrl+E: cicla el detalle de tools (compacto → intermedio
+             * → completo) y lo persiste para las próximas sesiones. */
+            'e' => {
+                alternar_detalle_ui(ui);
                 return true;
             }
             'b' => {

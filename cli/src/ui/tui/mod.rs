@@ -63,6 +63,7 @@ mod bloques;
 mod bucle;
 mod cabecera;
 mod comandos;
+mod detalle;
 mod entrada;
 mod estado;
 mod gate;
@@ -75,6 +76,7 @@ mod teclado;
 mod texto;
 mod worker;
 pub use bucle::tui;
+pub(crate) use detalle::DetalleNivel;
 use texto::byte_index;
 
 /* [318A-17 B3-F5] Helpers de transcripción para `/export`: mantienen el
@@ -152,6 +154,12 @@ struct ToolLinea {
     estado: ToolEstado,
     resumen: Option<String>,
     diff: Option<String>,
+    /// [V109] Argumentos con que se llamó a la tool (`ToolStart`): los pintan
+    /// los niveles de detalle `intermedio` y `completo`.
+    argumentos: Option<serde_json::Value>,
+    /// [V109] Salida recortada de la tool (`ToolResult.salida`) para el
+    /// detalle desplegado.
+    salida: Option<String>,
 }
 
 /// [V68] Opción de un selector emergente (`/modelo`, `/sesiones`): la UI la
@@ -184,7 +192,12 @@ enum EventoTui {
     /// Tool en curso (se muestra inline en el bloque del asistente).
     /// [V71] `ruta` es el archivo que toca la tool (si lo trae) para el
     /// panel lateral de archivos tocados.
-    ToolInicio { tool: String, ruta: Option<String> },
+    ToolInicio {
+        tool: String,
+        ruta: Option<String>,
+        /// [V109] Argumentos de la llamada para el detalle de la tool.
+        argumentos: Option<serde_json::Value>,
+    },
     /// [V71] Pensamiento completo del modelo (`AgenteEvento::Razonamiento`)
     /// para el bloque plegable del asistente (`Ctrl+R`).
     RazonamientoTexto(String),
@@ -194,6 +207,8 @@ enum EventoTui {
         ok: bool,
         resumen: Option<String>,
         diff: Option<String>,
+        /// [V109] Salida recortada de la tool para el detalle desplegado.
+        salida: Option<String>,
     },
     /// Error del turno o del historial.
     Error(String),
@@ -307,6 +322,9 @@ struct UiEstado {
     razonamiento_visible: bool,
     /// [V71] ¿Diffs desplegados bajo cada tool? (Ctrl+D)
     diffs_visibles: bool,
+    /// [V109] Nivel de detalle de las tools (`/detalle`, `Ctrl+E`): compacto,
+    /// intermedio o completo; se persiste junto al tema.
+    detalle: DetalleNivel,
     /// [V71] Panel lateral derecho con contexto, uso y archivos tocados
     /// (Ctrl+B); solo se pinta con 120 columnas o más.
     panel_lateral: bool,
@@ -339,8 +357,12 @@ struct CacheFilas {
     /// [V71] Plegado con el que se generaron las filas (Ctrl+R / Ctrl+D).
     razonamiento_visible: bool,
     diffs_visibles: bool,
+    /// [V109] Nivel de detalle con el que se generaron las filas (`Ctrl+E`).
+    detalle: DetalleNivel,
 }
 
 
 #[cfg(test)]
 mod pruebas;
+#[cfg(test)]
+mod pruebas_detalle;

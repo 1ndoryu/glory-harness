@@ -133,8 +133,12 @@ pub(crate) fn aplicar_evento_tui(
         }
         EventoTui::Token(t) => ui.push_token(&t),
         EventoTui::RazonamientoTexto(t) => ui.push_razonamiento(&t),
-        EventoTui::ToolInicio { tool, ruta } => {
-            ui.tool_inicio(tool);
+        EventoTui::ToolInicio {
+            tool,
+            ruta,
+            argumentos,
+        } => {
+            ui.tool_inicio(tool, argumentos);
             if let Some(r) = ruta {
                 ui.registrar_archivo(r);
             }
@@ -144,7 +148,8 @@ pub(crate) fn aplicar_evento_tui(
             ok,
             resumen,
             diff,
-        } => ui.tool_fin(&tool, ok, resumen, diff),
+            salida,
+        } => ui.tool_fin(&tool, ok, resumen, diff, salida),
         EventoTui::Error(e) => ui.push_error(e),
         EventoTui::Estado(e) => ui.estado = e,
         EventoTui::Uso(prompt, complet) => ui.uso.sumar(prompt, complet),
@@ -215,6 +220,8 @@ pub(crate) async fn bucle_ui(
     workspace: Option<String>,
 ) -> Result<(), String> {
     let mut ui = UiEstado::nuevo();
+    /* [V109] Detalle inicial: `GLORY_DETALLE` o el guardado por `/detalle`. */
+    ui.detalle = detalle::iniciar_detalle();
     ui.modo = modo_inicial.to_string();
     ui.git = git;
     ui.workspace = workspace;

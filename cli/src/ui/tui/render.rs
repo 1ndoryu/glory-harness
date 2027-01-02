@@ -25,15 +25,26 @@ pub(crate) fn sincronizar_cache(ui: &mut UiEstado, ancho: usize) -> usize {
         (true, Some(b)) if b.rol == Rol::Asistente => n - 1,
         _ => n,
     };
-    let (razon, diffs) = (ui.razonamiento_visible, ui.diffs_visibles);
-    let plegado = (ui.cache_filas.razonamiento_visible, ui.cache_filas.diffs_visibles);
-    if ui.cache_filas.ancho != ancho || ui.cache_filas.incluidos != cerrados || plegado != (razon, diffs) {
+    let (razon, diffs, detalle) = (
+        ui.razonamiento_visible,
+        ui.diffs_visibles,
+        ui.detalle,
+    );
+    let plegado = (
+        ui.cache_filas.razonamiento_visible,
+        ui.cache_filas.diffs_visibles,
+        ui.cache_filas.detalle,
+    );
+    if ui.cache_filas.ancho != ancho
+        || ui.cache_filas.incluidos != cerrados
+        || plegado != (razon, diffs, detalle)
+    {
         let mut filas: Vec<Line<'static>> = Vec::new();
         for (i, msg) in ui.mensajes[..cerrados].iter().enumerate() {
             if i > 0 {
                 filas.push(Line::default());
             }
-            filas.extend(filas_de_bloque(msg, ancho, false, razon, diffs));
+            filas.extend(filas_de_bloque(msg, ancho, false, razon, diffs, detalle));
         }
         ui.cache_filas = CacheFilas {
             ancho,
@@ -41,6 +52,7 @@ pub(crate) fn sincronizar_cache(ui: &mut UiEstado, ancho: usize) -> usize {
             filas,
             razonamiento_visible: razon,
             diffs_visibles: diffs,
+            detalle,
         };
     }
     cerrados
@@ -65,6 +77,7 @@ pub(crate) fn filas_abiertas(ui: &UiEstado, ancho: usize) -> Vec<Line<'static>> 
             es_ultimo && ui.ocupado,
             ui.razonamiento_visible,
             ui.diffs_visibles,
+            ui.detalle,
         ));
     }
     cola

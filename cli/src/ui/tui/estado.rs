@@ -32,6 +32,7 @@ impl UiEstado {
             razonamiento: None,
             razonamiento_visible: false,
             diffs_visibles: false,
+            detalle: DetalleNivel::Compacto,
             panel_lateral: true,
             panel_tab: 0,
             workspace: None,
@@ -42,6 +43,7 @@ impl UiEstado {
                 filas: Vec::new(),
                 razonamiento_visible: false,
                 diffs_visibles: false,
+                detalle: DetalleNivel::Compacto,
             },
         }
     }
@@ -208,7 +210,7 @@ impl UiEstado {
     }
 
     /// Marca la tool como en curso (la añade al bloque del asistente actual).
-    pub(super) fn tool_inicio(&mut self, tool: String) {
+    pub(super) fn tool_inicio(&mut self, tool: String, argumentos: Option<serde_json::Value>) {
         // Garantiza un bloque de asistente en curso y toma su referencia sin
         // `.unwrap()` (si acabamos de crearlo, `last_mut` siempre es `Some`).
         if !matches!(self.mensajes.last(), Some(b) if b.rol == Rol::Asistente) {
@@ -234,13 +236,22 @@ impl UiEstado {
                 estado: ToolEstado::EnCurso,
                 resumen: None,
                 diff: None,
+                argumentos,
+                salida: None,
             });
         }
     }
 
     /// Cierra la última tool en curso con el mismo nombre (ok/error) y su
     /// resumen/diff si los trajo el evento.
-    pub(super) fn tool_fin(&mut self, tool: &str, ok: bool, resumen: Option<String>, diff: Option<String>) {
+    pub(super) fn tool_fin(
+        &mut self,
+        tool: &str,
+        ok: bool,
+        resumen: Option<String>,
+        diff: Option<String>,
+        salida: Option<String>,
+    ) {
         let bloque = match self.mensajes.last_mut() {
             Some(b) if b.rol == Rol::Asistente => b,
             _ => return,
@@ -258,6 +269,7 @@ impl UiEstado {
             };
             t.resumen = resumen;
             t.diff = diff;
+            t.salida = salida;
         } else if !ok {
             // Error sin ToolStart previo: se muestra igualmente.
             bloque.tools.push(ToolLinea {
@@ -265,6 +277,8 @@ impl UiEstado {
                 estado: ToolEstado::Error,
                 resumen,
                 diff,
+                argumentos: None,
+                salida,
             });
         }
     }
@@ -381,6 +395,35 @@ impl UiEstado {
         self.invalidar_cache();
     }
 
+    /// [V109] `Ctrl+E`: cicla el nivel de detalle (`compacto → intermedio →
+    /// completo → compacto`) e invalida la caché de filas.
+    pub(super) fn alternar_detalle(&mut self) -> DetalleNivel {
+        let nuevo = self.detalle.siguiente();
+        self.fijar_detalle(nuevo);
+        nuevo
+    }
+
+    /// [V109] Aplica un nivel de detalle ya validado e invalida la caché.
+    pub(super) fn fijar_detalle(&mut self, nivel: DetalleNivel) {
+        self.detalle = nivel;
+        self.invalidar_cache();
+    }
+
+    /// [V109] `/detalle <nombre>`: valida y aplica el nivel; error con las
+    /// opciones válidas si el nombre no existe.
+    pub(super) fn aplicar_detalle(&mut self, nombre: &str) -> Result<DetalleNivel, String> {
+        match DetalleNivel::desde_nombre(nombre) {
+            Some(nivel) => {
+                self.fijar_detalle(nivel);
+                Ok(nivel)
+            }
+            None => Err(format!(
+                "detalle desconocido `{nombre}`: usa {}",
+                detalle::NIVELES_DETALLE.join(", ")
+            )),
+        }
+    }
+
     /// [V71] `Ctrl+B`: muestra u oculta el panel lateral (>= 120 columnas).
     pub(super) fn alternar_panel(&mut self) {
         self.panel_lateral = !self.panel_lateral;
@@ -463,6 +506,7 @@ impl UiEstado {
             filas: Vec::new(),
             razonamiento_visible: false,
             diffs_visibles: false,
+            detalle: DetalleNivel::Compacto,
         };
     }
 }
