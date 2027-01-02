@@ -12,8 +12,9 @@ def ultimos_bench_v2(bv2):
     gh_v94 = bv2.get("glory_harness_v94")
     gh_v102 = bv2.get("glory_harness_v102")
     gh_v104 = bv2.get("glory_harness_v104")
-    gh_ult = gh_v104 or gh_v102 or gh_v94 or gh_v82 or gh_v74 or gh_v66
-    gh_ult_ver = "V104" if gh_v104 else ("V102" if gh_v102 else ("V94" if gh_v94 else ("V82" if gh_v82 else ("V74" if gh_v74 else "V66"))))
+    gh_v106 = bv2.get("glory_harness_v106")
+    gh_ult = gh_v106 or gh_v104 or gh_v102 or gh_v94 or gh_v82 or gh_v74 or gh_v66
+    gh_ult_ver = "V106" if gh_v106 else ("V104" if gh_v104 else ("V102" if gh_v102 else ("V94" if gh_v94 else ("V82" if gh_v82 else ("V74" if gh_v74 else "V66")))))
     cal_v50 = bv2.get("calibracion_opencode_go")
     oc_bench = bv2.get("opencode_cli_bench_v102") or bv2.get("opencode_cli_bench_v94") or bv2.get("opencode_cli_bench_v82") or bv2.get("opencode_cli_bench_v74") or bv2.get("opencode_cli_bench_v66")
     sm_ult = bv2.get("segundo_modelo_v102") or bv2.get("segundo_modelo_v94") or bv2.get("segundo_modelo_v82") or bv2.get("segundo_modelo_v74") or bv2.get("segundo_modelo_v66")

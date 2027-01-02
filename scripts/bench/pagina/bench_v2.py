@@ -105,9 +105,9 @@ def seccion_bench_v2(bv2):
     if not bv2:
         return ""
     cal = bv2.get("calibracion_opencode_go") or bv2["calibracion_opencode"]
-    gh51 = bv2.get("glory_harness_v104") or bv2.get("glory_harness_v102") or bv2.get("glory_harness_v94") or bv2.get("glory_harness_v82") or bv2.get("glory_harness_v74") or bv2.get("glory_harness_v66") or bv2.get("glory_harness_v58") or bv2.get("glory_harness_v51")
-    gh_ver = "V104" if bv2.get("glory_harness_v104") else ("V102" if bv2.get("glory_harness_v102") else ("V94" if bv2.get("glory_harness_v94") else ("V82" if bv2.get("glory_harness_v82") else ("V74" if bv2.get("glory_harness_v74") else ("V66" if bv2.get("glory_harness_v66") else ("V58" if bv2.get("glory_harness_v58") else "V51"))))))
-    gh_bin_ver = "V104" if bv2.get("glory_harness_v104") else ("V102" if bv2.get("glory_harness_v102") else ("V94" if bv2.get("glory_harness_v94") else ("V82" if bv2.get("glory_harness_v82") else ("V73" if bv2.get("glory_harness_v74") else "V65"))))
+    gh51 = bv2.get("glory_harness_v106") or bv2.get("glory_harness_v104") or bv2.get("glory_harness_v102") or bv2.get("glory_harness_v94") or bv2.get("glory_harness_v82") or bv2.get("glory_harness_v74") or bv2.get("glory_harness_v66") or bv2.get("glory_harness_v58") or bv2.get("glory_harness_v51")
+    gh_ver = "V106" if bv2.get("glory_harness_v106") else ("V104" if bv2.get("glory_harness_v104") else ("V102" if bv2.get("glory_harness_v102") else ("V94" if bv2.get("glory_harness_v94") else ("V82" if bv2.get("glory_harness_v82") else ("V74" if bv2.get("glory_harness_v74") else ("V66" if bv2.get("glory_harness_v66") else ("V58" if bv2.get("glory_harness_v58") else "V51")))))))
+    gh_bin_ver = "V106" if bv2.get("glory_harness_v106") else ("V104" if bv2.get("glory_harness_v104") else ("V102" if bv2.get("glory_harness_v102") else ("V94" if bv2.get("glory_harness_v94") else ("V82" if bv2.get("glory_harness_v82") else ("V73" if bv2.get("glory_harness_v74") else "V65")))))
     rev57 = bv2.get("revision_v57")
     autopsia = bv2.get("autopsia_v61")
     oc_bench = bv2.get("opencode_cli_bench_v102") or bv2.get("opencode_cli_bench_v94") or bv2.get("opencode_cli_bench_v82") or bv2.get("opencode_cli_bench_v74") or bv2.get("opencode_cli_bench_v66")
