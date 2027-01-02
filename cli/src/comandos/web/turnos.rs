@@ -92,6 +92,12 @@ pub(crate) async fn iniciar_turno(
     // Conversación: la indicada (con ownership) o la actual de la sesión.
     // `SesionComun` es `Clone`: se clona bajo el lock y se usa sin retenerlo.
     let comun = sesion.comun.lock().await.clone();
+    /* [V107] Comandos personalizados (`.glory/comandos/`): `/nombre args` se
+     * expande a su plantilla antes de persistir y ejecutar, igual que en la
+     * TUI; sin coincidencia el texto viaja tal cual. */
+    let espacio = std::path::Path::new(&comun.workspace);
+    let comandos = crate::comandos::web_datos::comandos_del_workspace(espacio);
+    let mensaje = crate::comandos::web_datos::expandir_si_comando(&mensaje, &comandos, espacio);
     let conv_id = match peticion.conversacion_id {
         Some(c) => {
             let propias = comun

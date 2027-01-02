@@ -4,6 +4,7 @@ import type {
   AgenteEvento,
   AjustesVista,
   ArchivoLeido,
+  ComandoPersonalizado,
   ConsolaVista,
   ContextoVista,
   DecisionAprobacion,
@@ -23,6 +24,7 @@ import type {
   Sesion,
   SesionAbierta,
   SeleccionModelo,
+  TemaVista,
 } from "./tipos";
 
 /**
@@ -107,5 +109,11 @@ export interface TransporteApp {
   obtenerAjustes(sesionId: string): Promise<AjustesVista | null>;
   /** [V101] Interruptor de `[sentinela]` o quita de una regla guardada. */
   cambiarAjustes(sesionId: string, parche: ParcheAjustes): Promise<AjustesVista | null>;
+  /** [V107] Comandos personalizados del workspace (`.glory/comandos/`). */
+  listarComandos(sesionId: string): Promise<ComandoPersonalizado[]>;
+  /** [V107] Tema guardado en la sesión (`GET /config`); `null` si no hay. */
+  obtenerTema(sesionId: string): Promise<string | null>;
+  /** [V107] Guarda el tema en la config de la sesión (`PATCH /config`). */
+  cambiarTema(sesionId: string, tema: TemaVista): Promise<void>;
   cerrar(): void;
 }

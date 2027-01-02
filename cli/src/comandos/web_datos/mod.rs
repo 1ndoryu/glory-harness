@@ -6,6 +6,7 @@
 
 mod ajustes;
 mod areas;
+mod comandos;
 mod compactar;
 mod configuracion;
 mod contexto;
@@ -23,6 +24,7 @@ pub(crate) use areas::{
     eliminar_conversaciones_proyecto, eliminar_workspace, leer_workspace, listar_workspaces,
     renombrar_workspace,
 };
+pub(crate) use comandos::{comandos_del_workspace, expandir_si_comando, listar_comandos};
 pub(crate) use compactar::compactar_web;
 pub(crate) use contexto::leer_contexto;
 pub(crate) use configuracion::{guardar_config, leer_config, leer_proveedores};

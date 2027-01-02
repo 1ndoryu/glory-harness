@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import type { EntradaBusqueda } from "../../api/tipos";
-import { acciones } from "../../estado/tienda";
+import { acciones, estado } from "../../estado/tienda";
 import type { OpcionSugerencia } from "./SugerenciasComposer";
 import {
   detectarPrefijo,
@@ -103,7 +103,7 @@ export function useSugerencias(texto: () => string, setTexto: (valor: string) =>
   const { archivos, setArchivos, errorArchivo } = useArchivos(prefijo);
   const comandos = createMemo<ComandoComposer[]>(() => {
     const p = prefijo();
-    return p !== null && p.tipo === "comando" ? filtrarComandos(p.consulta) : [];
+    return p !== null && p.tipo === "comando" ? filtrarComandos(p.consulta, estado.comandos) : [];
   });
   createEffect(() => {
     prefijo();
@@ -124,8 +124,13 @@ export function useSugerencias(texto: () => string, setTexto: (valor: string) =>
     if (p === null || item === undefined) return;
     if (p.tipo === "comando") {
       const comando = comandos()[posicion];
-      setTexto("");
       setIndice(0);
+      /* [V107] Personalizado: se inserta `/nombre ` para escribir argumentos. */
+      if (comando?.insertar === true) {
+        setTexto(comando.etiqueta + " ");
+        return;
+      }
+      setTexto("");
       comando?.ejecutar();
       return;
     }

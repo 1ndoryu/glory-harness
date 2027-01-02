@@ -440,3 +440,12 @@ export interface ParcheAjustes {
   sentinela_habilitada?: boolean;
   quitar_permiso?: { categoria: string; patron: string };
 }
+
+/** [V107] Temas de la app (`24CA-2`): los 3 de WANDORI-OS y `opencode`. */
+export type TemaVista = "opencode" | "claro" | "oscuro" | "analogico";
+
+/** [V107] Comando personalizado del workspace (`.glory/comandos/*.md`). */
+export interface ComandoPersonalizado {
+  nombre: string;
+  descripcion: string;
+}

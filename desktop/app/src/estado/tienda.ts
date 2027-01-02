@@ -26,6 +26,7 @@ import { aplicarEvento } from "./eventos";
 import { exportarSesionActual } from "./exportar";
 import { conAviso, contexto, estado, setEstado, transporte } from "./nucleo";
 import { accionesPanel } from "./panelDatos";
+import { accionesPreferencias } from "./preferencias";
 import { aplicarTema, guardarTema, siguienteTema, type TemaApp } from "./tema";
 
 export { estado };
@@ -105,6 +106,8 @@ async function activarSesion(sesionId: string): Promise<void> {
     if (evento.tipo === "done" || evento.tipo === "error") siguienteDeCola();
   });
   void cargarProveedores(abierta.sesion.id);
+  void accionesPreferencias.cargarComandos(abierta.sesion.id);
+  void accionesPreferencias.sincronizarTema(abierta.sesion.id);
 }
 
 async function activarProyecto(proyectoId: string): Promise<void> {
@@ -398,6 +401,9 @@ function fijarTema(tema: TemaApp): void {
   setEstado("tema", tema);
   aplicarTema(tema);
   guardarTema(tema);
+  const sesionId = estado.sesionActivaId;
+  /* [V107] El tema viaja con la sesión (`PATCH /config`); si falla queda el local. */
+  if (sesionId !== null) void transporte.cambiarTema(sesionId, tema).catch(() => undefined);
 }
 
 function ciclarTema(): void {
@@ -418,6 +424,7 @@ export const acciones = {
   ...accionesContexto,
   ...accionesAjustes,
   ...accionesPanel,
+  ...accionesPreferencias,
   exportarSesion: exportarSesionActual,
   responder,
   accionPlan,

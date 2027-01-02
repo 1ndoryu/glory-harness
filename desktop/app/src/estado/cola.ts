@@ -2,6 +2,7 @@
 //! corre, los mensajes nuevos se encolan; al cerrar (done o error) se envía
 //! el siguiente. «Enviar ahora» detiene el turno y pasa el mensaje al frente.
 
+import { agregarAlHistorial, guardarHistorial } from "./historial";
 import { conAviso, estado, setEstado, setError, siguienteId, transporte } from "./nucleo";
 
 /** Tope de mensajes encolados: más allá se ignora el envío. */
@@ -15,6 +16,14 @@ async function enviar(texto: string): Promise<void> {
     setEstado("cola", (actual) => (actual.length >= MAX_COLA ? actual : [...actual, limpio]));
     return;
   }
+  /* [V107] Historial del composer: solo lo que se envía de verdad; lo encolado
+   * entra al salir de la cola (evita duplicados en el recorrido ↑/↓). */
+  setEstado("historialComposer", (actual) => {
+    const nuevo = agregarAlHistorial(actual, limpio);
+    guardarHistorial(nuevo);
+    return nuevo;
+  });
+  setEstado("indiceHistorial", null);
   const id = siguienteId("u");
   const mensaje = { id, rol: "usuario" as const, texto: limpio, razonamiento: "", enCurso: false };
   setEstado("mensajes", (lista) => [...lista, mensaje]);

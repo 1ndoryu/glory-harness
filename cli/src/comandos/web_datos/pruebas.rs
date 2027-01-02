@@ -415,6 +415,103 @@ async fn workspace_relativo_e_inexistente_fallan() {
     assert_eq!(devuelto, esperado);
 }
 
+#[tokio::test]
+async fn config_tema_se_valida_y_persiste() {
+    let state = state_test();
+    let (sid, _) = sesion_memoria(&state).await;
+    let base = format!("/api/v1/session/{sid}");
+
+    // Sin tema guardado → null.
+    let app = super::super::web::router(Arc::clone(&state));
+    let res = app
+        .oneshot(peticion(&state, Method::GET, format!("{base}/config"), &sid, None))
+        .await
+        .unwrap();
+    assert_eq!(cuerpo(res).await["config"]["tema"], Value::Null);
+
+    // Tema inexistente → 400.
+    let app = super::super::web::router(Arc::clone(&state));
+    let res = app
+        .oneshot(peticion(
+            &state,
+            Method::PATCH,
+            format!("{base}/config"),
+            &sid,
+            Some(r#"{"tema":"neon"}"#.into()),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::BAD_REQUEST);
+
+    // Tema válido → 200 y persistido en la config efectiva.
+    let app = super::super::web::router(Arc::clone(&state));
+    let res = app
+        .oneshot(peticion(
+            &state,
+            Method::PATCH,
+            format!("{base}/config"),
+            &sid,
+            Some(r#"{"tema":"oscuro"}"#.into()),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    assert_eq!(cuerpo(res).await["config"]["tema"], "oscuro");
+}
+
+#[tokio::test]
+async fn comandos_personalizados_se_listan_y_expanden_en_el_turno() {
+    let state = state_test();
+    let (sid, sesion) = sesion_memoria(&state).await;
+    let dir = std::env::temp_dir().join(format!("glory-comandos-{}", Uuid::new_v4()));
+    let comandos_dir = dir.join(".glory").join("comandos");
+    std::fs::create_dir_all(&comandos_dir).unwrap();
+    std::fs::write(
+        comandos_dir.join("revisar.md"),
+        "---\ntipo: comando\ncomando: revisar\ndescripcion: Revisa el diff\n---\nRevisa $ARGUMENTOS con lupa\n",
+    )
+    .unwrap();
+    sesion.comun.lock().await.workspace = dir.to_string_lossy().into_owned();
+    let base = format!("/api/v1/session/{sid}");
+
+    // GET /comandos lista el comando del workspace.
+    let app = super::super::web::router(Arc::clone(&state));
+    let res = app
+        .oneshot(peticion(&state, Method::GET, format!("{base}/comandos"), &sid, None))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    let lista = cuerpo(res).await;
+    assert_eq!(lista["comandos"][0]["nombre"], "revisar");
+    assert_eq!(lista["comandos"][0]["descripcion"], "Revisa el diff");
+
+    // POST /turns con `/revisar src/app.py` persiste la plantilla expandida.
+    let app = super::super::web::router(Arc::clone(&state));
+    let res = app
+        .oneshot(peticion(
+            &state,
+            Method::POST,
+            format!("{base}/turns"),
+            &sid,
+            Some(r#"{"message":"/revisar src/app.py"}"#.into()),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    let conv = sesion.conversacion_id.lock().await.expect("conversación anclada");
+    // Leer del almacén (el GET /messages devuelve 409 mientras el turno
+    // recién lanzado sigue activo); preparar_turno ya persistió el mensaje.
+    use glory_harness_core::PersistenciaTurnos as _;
+    let comun = sesion.comun.lock().await.clone();
+    let mensajes = comun.persistencia.listar_mensajes(conv).await.unwrap();
+    let usuario = mensajes
+        .iter()
+        .find(|m| m.rol == "user")
+        .expect("mensaje de usuario");
+    assert_eq!(usuario.contenido, "Revisa src/app.py con lupa");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Dos handles sobre el mismo fichero (WAL + busy_timeout): el modo web
 /// y Tauri/CLI comparten la SQLite sin "database is locked".
 #[tokio::test]

@@ -5,7 +5,9 @@
  * como `data-tema` en `<html>`; `claro` es el `:root` de tokens.css (sin
  * atributo) y `opencode` elige claro u oscuro por prefers-color-scheme.
  */
-export type TemaApp = "opencode" | "claro" | "oscuro" | "analogico";
+import type { TemaVista } from "../api/tipos";
+
+export type TemaApp = TemaVista;
 
 export const ORDEN_TEMAS: readonly TemaApp[] = ["opencode", "claro", "oscuro", "analogico"];
 const CLAVE_TEMA = "glory-harness:tema";

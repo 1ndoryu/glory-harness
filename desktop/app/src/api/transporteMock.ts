@@ -4,6 +4,7 @@ import type {
   AccionPlan,
   AgenteEvento,
   AjustesVista,
+  ComandoPersonalizado,
   ContextoVista,
   DecisionAprobacion,
   EdicionPlan,
@@ -19,6 +20,7 @@ import type {
   Sesion,
   SesionAbierta,
   SeleccionModelo,
+  TemaVista,
   ToolVista,
   UsoTurnoVista,
 } from "./tipos";
@@ -201,7 +203,15 @@ interface Sala {
   pctCompactar: number;
   /** [V101] Agregado mutable del panel Ajustes (mock de GET/PATCH /ajustes). */
   ajustes: AjustesVista;
+  /** [V107] Tema persistido en la "config de la sesión" (mock de GET/PATCH /config). */
+  tema: string | null;
 }
+
+/** [V107] Comandos personalizados simulados (`.glory/comandos/*.md`). */
+const COMANDOS_MOCK: ComandoPersonalizado[] = [
+  { nombre: "revisar", descripcion: "revisa el diff contra la rama base" },
+  { nombre: "resumen", descripcion: "resume la conversación en cinco viñetas" },
+];
 
 function crearSala(): Sala {
   return {
@@ -214,6 +224,7 @@ function crearSala(): Sala {
     planes: new Map(),
     pctCompactar: 0.8,
     ajustes: ajustesMock(),
+    tema: null,
   };
 }
 
@@ -661,6 +672,11 @@ export function crearTransporteMock(): TransporteApp {
     obtenerContexto: async (_sesionId: string) => contextoMock(sala),
     cambiarPctCompactar: async (_sesionId: string, pct: number) => {
       sala.pctCompactar = pct;
+    },
+    listarComandos: async (_sesionId: string) => COMANDOS_MOCK.map((c) => ({ ...c })),
+    obtenerTema: async (_sesionId: string) => sala.tema,
+    cambiarTema: async (_sesionId: string, tema: TemaVista) => {
+      sala.tema = tema;
     },
     obtenerAjustes: async (_sesionId: string) => clonarAjustes(sala.ajustes),
     cambiarAjustes: async (_sesionId: string, parche: ParcheAjustes) => {

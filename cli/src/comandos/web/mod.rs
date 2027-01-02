@@ -196,6 +196,11 @@ fn rutas_datos() -> Router<Arc<AppState>> {
             "/api/v1/session/{id}/config",
             get(super::web_datos::leer_config).patch(super::web_datos::guardar_config),
         )
+        /* [V107] Comandos personalizados del workspace (.glory/comandos/). */
+        .route(
+            "/api/v1/session/{id}/comandos",
+            get(super::web_datos::listar_comandos),
+        )
         /* [V101] Panel Ajustes (`24CA-1` C5): agregado del entorno e
          * interruptor de `[sentinela]` / permisos guardados. */
         .route(

@@ -22,6 +22,9 @@ const PROVEEDORES: [&str; 6] = ["cerebras", "groq", "deepseek", "commandcode", "
 const MODOS: [&str; 4] = ["predeterminado", "meta", "autonomo", "plan"];
 /// Niveles de razonamiento (`TurnoConfig::nivel_razonamiento`); `none` lo borra.
 const RAZONAMIENTOS: [&str; 4] = ["none", "low", "medium", "high"];
+/// [V107] Temas de la app (`desktop/app/src/estado/tema.ts`): el backend solo
+/// los valida y persiste; el front decide cómo pintarlos.
+const TEMAS: [&str; 4] = ["opencode", "claro", "oscuro", "analogico"];
 /// Default de `contexto_max_ventana` (igual que el servicio).
 const VENTANA_DEFAULT: u32 = 150_000;
 
@@ -34,6 +37,8 @@ pub(crate) struct ParcheConfig {
     pub(crate) max_ventana: Option<u32>,
     /// [V99] Umbral de auto-compactación (fracción 0.5..=0.95).
     pub(crate) pct_compactar: Option<f32>,
+    /// [V107] Tema de la app (24CA-2): viaja con la sesión, no con el navegador.
+    pub(crate) tema: Option<String>,
     /// `None` = campo ausente; `Some(None)` = borrar; `Some(Some(_))` = actualizar.
     pub(crate) gancho_pre_compact: Option<Option<ComandoGancho>>,
 }
@@ -118,6 +123,11 @@ fn validar_parche(peticion: &ParcheConfig) -> Result<(), ApiError> {
             return Err(error("peticion_invalida", "pct_compactar fuera de rango"));
         }
     }
+    if let Some(t) = &peticion.tema {
+        if !TEMAS.contains(&t.as_str()) {
+            return Err(error("peticion_invalida", "tema no soportado"));
+        }
+    }
     if let Some(Some(hook)) = &peticion.gancho_pre_compact {
         if hook.comando.trim().is_empty() {
             return Err(error("peticion_invalida", "gancho_pre_compact vacío"));
@@ -155,6 +165,12 @@ pub(crate) async fn guardar_config(
             )
             .map_err(|e| error("sesion", e.to_string()))?;
     }
+    if let Some(t) = &peticion.tema {
+        comun
+            .persistencia
+            .config_guardar("tema", t)
+            .map_err(|e| error("sesion", e.to_string()))?;
+    }
     if let Some(hook) = &peticion.gancho_pre_compact {
         match hook {
             Some(hook) => {
@@ -181,6 +197,7 @@ pub(crate) async fn guardar_config(
         razonamiento,
         max_ventana: _,
         pct_compactar: _,
+        tema: _,
         gancho_pre_compact: _,
     } = &peticion;
     if let Some(p) = provider {
@@ -240,6 +257,11 @@ fn config_efectiva(comun: &SesionComun) -> Result<Value, ApiError> {
             .config_leer("gancho_pre_compact")
             .map_err(|e| error("sesion", e.to_string()))?
             .and_then(|raw| serde_json::from_str::<ComandoGancho>(&raw).ok()),
+        /* [V107] Tema guardado por la app; `null` si aún no eligió uno. */
+        "tema": comun
+            .persistencia
+            .config_leer("tema")
+            .map_err(|e| error("sesion", e.to_string()))?,
         "workspace": comun.workspace,
     }))
 }

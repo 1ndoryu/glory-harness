@@ -3,6 +3,7 @@ import type {
   AprobacionVista,
   AvisoVista,
   ArchivoLeido,
+  ComandoPersonalizado,
   ConsolaVista,
   ContextoVista,
   EntradaBusqueda,
@@ -24,6 +25,7 @@ import type {
   ZonaPanel,
 } from "../api/tipos";
 import { etiquetasGuardadas } from "./etiquetas";
+import { historialGuardado } from "./historial";
 import { preferenciasGuardadas, type PreferenciasOrden } from "./ordenSesiones";
 import { temaGuardado, type TemaApp } from "./tema";
 
@@ -94,6 +96,11 @@ export interface EstadoApp {
   paletaAbierta: boolean;
   /** Tema activo (24CA-1 F3a): claro, oscuro o analogico. */
   tema: TemaApp;
+  /** [V107] Comandos personalizados del workspace (`.glory/comandos/`). */
+  comandos: ComandoPersonalizado[];
+  /** [V107] Historial de prompts del composer y posición al recorrerlo (↑/↓). */
+  historialComposer: string[];
+  indiceHistorial: number | null;
   /** Orden, agrupación y fijadas de la lista de sesiones (orden-sesiones, V93). */
   preferenciasOrden: PreferenciasOrden;
   menuOrdenAbierto: boolean;
@@ -169,6 +176,9 @@ export function estadoInicial(): EstadoApp {
     zonaMovil: "chat",
     paletaAbierta: false,
     tema: temaGuardado(),
+    comandos: [],
+    historialComposer: historialGuardado(),
+    indiceHistorial: null,
     preferenciasOrden: preferenciasGuardadas(),
     menuOrdenAbierto: false,
   };

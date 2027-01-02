@@ -5,6 +5,7 @@ import type {
   AgenteEvento,
   AjustesVista,
   ArchivoLeido,
+  ComandoPersonalizado,
   ConsolaVista,
   ContextoVista,
   DecisionAprobacion,
@@ -25,6 +26,7 @@ import type {
   Sesion,
   SesionAbierta,
   SeleccionModelo,
+  TemaVista,
 } from "./tipos";
 import {
   aHistorial,
@@ -264,6 +266,31 @@ async function obtenerContextoH(estado: EstadoHttp, sesionId: string): Promise<C
 
 async function cambiarPctCompactarH(estado: EstadoHttp, pct: number): Promise<void> {
   await pedirSesion(estado, "PATCH", "/config", { pct_compactar: pct });
+}
+
+/** [V107] Comandos personalizados del workspace (`GET /comandos`). */
+async function listarComandosH(estado: EstadoHttp): Promise<ComandoPersonalizado[]> {
+  const r = await pedirSesion<RespuestaApi & { comandos?: ComandoPersonalizado[] }>(
+    estado,
+    "GET",
+    "/comandos",
+  );
+  return (r.comandos ?? []).map((c) => ({ nombre: c.nombre, descripcion: c.descripcion }));
+}
+
+/** [V107] Tema guardado en la sesión (`GET /config`); el store lo valida. */
+async function obtenerTemaH(estado: EstadoHttp): Promise<string | null> {
+  const r = await pedirSesion<RespuestaApi & { config?: { tema?: string | null } }>(
+    estado,
+    "GET",
+    "/config",
+  );
+  return typeof r.config?.tema === "string" ? r.config.tema : null;
+}
+
+/** [V107] Persiste el tema en la config de la sesión (`PATCH /config`). */
+async function cambiarTemaH(estado: EstadoHttp, tema: TemaVista): Promise<void> {
+  await pedirSesion(estado, "PATCH", "/config", { tema });
 }
 
 async function obtenerAjustesH(estado: EstadoHttp): Promise<AjustesVista | null> {
@@ -548,6 +575,9 @@ export function crearTransporteHttpSse(servidor: string): TransporteApp {
     compactar: (sesionId) => compactarH(estado, sesionId),
     obtenerContexto: (sesionId) => obtenerContextoH(estado, sesionId),
     cambiarPctCompactar: (_sesionId, pct) => cambiarPctCompactarH(estado, pct),
+    listarComandos: () => listarComandosH(estado),
+    obtenerTema: () => obtenerTemaH(estado),
+    cambiarTema: (_sesionId, tema) => cambiarTemaH(estado, tema),
     obtenerAjustes: () => obtenerAjustesH(estado),
     cambiarAjustes: (_sesionId, parche) => cambiarAjustesH(estado, parche),
     buscarArchivos: (_sesionId, consulta) => buscarArchivosH(estado, consulta),

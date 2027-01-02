@@ -1,3 +1,4 @@
+import type { ComandoPersonalizado } from "../../api/tipos";
 import { acciones } from "../../estado/tienda";
 
 /** Comando del composer disparado al elegir una sugerencia que empieza por `/`. */
@@ -6,6 +7,8 @@ export interface ComandoComposer {
   etiqueta: string;
   detalle: string;
   ejecutar: () => void;
+  /** [V107] Comando personalizado: al elegirlo se inserta `/nombre ` para darle argumentos. */
+  insertar?: boolean;
 }
 
 export const COMANDOS_COMPOSER: ComandoComposer[] = [
@@ -80,10 +83,23 @@ export function detectarPrefijo(texto: string, cursor: number): Prefijo | null {
   return null;
 }
 
-export function filtrarComandos(consulta: string): ComandoComposer[] {
+/** [V107] Fijos de la app + comandos personalizados del workspace (`/nombre`). */
+export function filtrarComandos(
+  consulta: string,
+  personalizados: readonly ComandoPersonalizado[] = [],
+): ComandoComposer[] {
   const q = consulta.trim().toLowerCase();
-  if (q.length === 0) return COMANDOS_COMPOSER;
-  return COMANDOS_COMPOSER.filter((c) => c.id.startsWith(q));
+  const fijos = q.length === 0 ? COMANDOS_COMPOSER : COMANDOS_COMPOSER.filter((c) => c.id.startsWith(q));
+  const extras = personalizados
+    .filter((c) => q.length === 0 || c.nombre.toLowerCase().startsWith(q))
+    .map((c) => ({
+      id: "personalizado:" + c.nombre,
+      etiqueta: "/" + c.nombre,
+      detalle: c.descripcion,
+      ejecutar: () => undefined,
+      insertar: true,
+    }));
+  return [...fijos, ...extras];
 }
 
 /** Reemplaza el token `@consulta` por `@ruta ` conservando el texto previo. */

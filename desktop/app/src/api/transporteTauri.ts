@@ -5,6 +5,7 @@ import type {
   AgenteEvento,
   AjustesVista,
   ArchivoLeido,
+  ComandoPersonalizado,
   ConsolaVista,
   DecisionAprobacion,
   EdicionPlan,
@@ -432,6 +433,10 @@ export function crearTransporteTauri(): TransporteApp {
     cambiarPctCompactar: async () => undefined,
     obtenerAjustes: async (): Promise<AjustesVista | null> => null,
     cambiarAjustes: async (): Promise<AjustesVista | null> => null,
+    /* [V107] Sin comando Tauri todavía: la app de escritorio usa el tema local. */
+    listarComandos: async (): Promise<ComandoPersonalizado[]> => [],
+    obtenerTema: async () => null,
+    cambiarTema: async () => undefined,
     buscarArchivos: (_sesionId, consulta) => buscarArchivosT(consulta),
     reposGit: () => reposGitT(),
     estadoGit: (_sesionId, ruta) => estadoGitT(ruta),

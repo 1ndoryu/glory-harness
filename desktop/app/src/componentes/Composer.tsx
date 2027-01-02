@@ -7,6 +7,7 @@ import { ColaMensajes } from "./composer/ColaMensajes";
 import { PanelContexto } from "./PanelContexto";
 import { SelectorModelo } from "./SelectorModelo";
 import { SugerenciasComposer } from "./composer/SugerenciasComposer";
+import { alTeclaHistorial } from "./composer/useHistorial";
 import { useSugerencias } from "./composer/useSugerencias";
 import { TarjetaAprobacion } from "./TarjetaAprobacion";
 import { TarjetaPlan } from "./TarjetaPlan";
@@ -18,6 +19,11 @@ import { TarjetaPlan } from "./TarjetaPlan";
 export function Composer() {
   const [texto, setTexto] = createSignal("");
   const sug = useSugerencias(texto, setTexto);
+  /* [V107] Primero la lista de sugerencias; si está cerrada, ↑/↓ recorren el historial. */
+  const alTecla = (evento: KeyboardEvent) => {
+    if (sug.alTecla(evento)) return;
+    alTeclaHistorial(evento, setTexto);
+  };
   /* [V98] "Editar" tras rebobinar deja el mensaje en el composer. */
   createEffect(() => {
     const borrador = estado.borradorComposer;
@@ -103,7 +109,7 @@ export function Composer() {
           valor={texto()}
           onCambio={setTexto}
           onSubmit={enviar}
-          onTecla={(evento) => sug.alTecla(evento)}
+          onTecla={alTecla}
           placeholder="Pide algo… (/ comandos, @ archivos, Enter envía)"
           filas={3}
           etiqueta="Mensaje para el agente"
